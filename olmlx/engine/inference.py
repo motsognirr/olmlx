@@ -5570,7 +5570,9 @@ async def generate_chat(
                 # (issue #307).
                 result["thinking_expected"] = thinking_expected
                 if dump_record is not None:
-                    dump_record["output"] = result.get("text")
+                    _debug_dump.set_output(
+                        dump_record, result.get("text"), result.get("raw_text")
+                    )
                     dump_record["thinking"] = result.get("thinking")
                     dump_record["stats"] = _debug_dump.stats_summary(
                         result.get("stats")
@@ -5656,9 +5658,15 @@ async def _dump_stream(
     dump_dir: Any,
     record: dict,
 ) -> AsyncGenerator[dict, None]:
-    """Forward *stream*, then write the record with the accumulated raw output."""
+    """Forward *stream*, then write the record with the accumulated raw output.
+
+    The done chunk's ``raw_text`` (the unfiltered output, e.g. gpt-oss
+    channel/tool-call tokens that the visible stream omits) wins over the
+    concatenated visible text.
+    """
     text: list[str] = []
     thinking: list[str] = []
+    raw_text: str | None = None
     try:
         async for chunk in stream:
             if isinstance(chunk, dict):
@@ -5668,14 +5676,19 @@ async def _dump_stream(
                     thinking.append(chunk["thinking"])
                 if chunk.get("done"):
                     record["stats"] = _debug_dump.stats_summary(chunk.get("stats"))
+                    if isinstance(chunk.get("raw_text"), str):
+                        raw_text = chunk["raw_text"]
             yield chunk
     finally:
-        record["output"] = "".join(text)
+        _debug_dump.set_output(record, "".join(text), raw_text)
         record["thinking"] = "".join(thinking)
-        # Synchronous: awaiting inside an async generator's finally is unsafe
-        # when it is closed by GC; the file is small and this is debug-only.
-        _debug_dump.write_dump(dump_dir, record)
-        await stream.aclose()
+        try:
+            await stream.aclose()
+        finally:
+            # Off the event loop, like the non-streaming path. Awaiting here
+            # is safe: asyncio closes abandoned async generators via aclose()
+            # on the loop (the same pattern as _prepend_meta's aclose).
+            await asyncio.to_thread(_debug_dump.write_dump, dump_dir, record)
 
 
 async def _prepend_meta(

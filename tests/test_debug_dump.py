@@ -115,6 +115,57 @@ class TestGenerateChatDump:
         assert dump["stream"] is True
 
     @pytest.mark.asyncio
+    async def test_stream_prefers_unfiltered_raw_text(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        # gpt-oss: the channel filter streams only visible text; tool calls
+        # (commentary to=functions.X) arrive only in the done chunk's raw_text.
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+        raw = "<|channel|>commentary to=functions.read_file<|message|>{}<|call|>"
+
+        async def fake_stream(*args, **kwargs):
+            yield {"text": "", "done": False}
+            yield {"done": True, "stats": None, "raw_text": raw}
+
+        with patch.object(inference, "_stream_completion", side_effect=fake_stream):
+            gen = await inference.generate_chat(
+                mock_manager,
+                "qwen3:latest",
+                [{"role": "user", "content": "hi"}],
+                stream=True,
+            )
+            async for _ in gen:
+                pass
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["output"] == raw
+        assert dump["visible_text"] == ""
+
+    @pytest.mark.asyncio
+    async def test_non_stream_prefers_unfiltered_raw_text(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+        raw = "<|channel|>analysis<|message|>hmm<|end|><|channel|>final<|message|>hi"
+
+        async def fake_full(*args, **kwargs):
+            return {"text": "hi", "raw_text": raw, "done": True, "stats": None}
+
+        with patch.object(inference, "_full_completion", side_effect=fake_full):
+            await inference.generate_chat(
+                mock_manager,
+                "qwen3:latest",
+                [{"role": "user", "content": "hi"}],
+                stream=False,
+            )
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["output"] == raw
+        assert dump["visible_text"] == "hi"
+
+    @pytest.mark.asyncio
     async def test_disabled_by_default_writes_nothing(
         self, mock_manager, monkeypatch, tmp_path
     ):

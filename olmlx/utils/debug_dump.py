@@ -60,6 +60,15 @@ def write_dump(dir_: Any, record: dict) -> Path | None:
         return None
 
 
+def set_output(record: dict, text: Any, raw_text: Any) -> None:
+    """Record the raw output: unfiltered ``raw_text`` when the engine has one
+    (gpt-oss channels / tool calls), else the generated text. The visible
+    (filtered) text is kept alongside when it differs."""
+    record["output"] = raw_text if isinstance(raw_text, str) and raw_text else text
+    if record["output"] != text:
+        record["visible_text"] = text
+
+
 def stats_summary(stats: Any) -> dict:
     """Token counts from a TimingStats-like object (missing fields skipped)."""
     out = {}
