@@ -5569,12 +5569,20 @@ async def generate_chat(
                             template_kwargs=chat_template_kwargs,
                             thinking_expected=thinking_expected,
                         )
-                    except BaseException as exc:
+                    except asyncio.CancelledError:
+                        if dump_record is not None:
+                            # A cancellation is not a failed generation.
+                            # Synchronous: awaiting while it propagates is
+                            # not reliable.
+                            dump_record["truncated"] = True
+                            _debug_dump.write_dump(dump_dir, dump_record)
+                        raise
+                    except Exception as exc:
                         if dump_record is not None:
                             dump_record["error"] = _debug_dump.error_text(exc)
-                            # Synchronous on this rare path: awaiting while a
-                            # CancelledError propagates is not reliable.
-                            _debug_dump.write_dump(dump_dir, dump_record)
+                            await asyncio.to_thread(
+                                _debug_dump.write_dump, dump_dir, dump_record
+                            )
                         raise
                 # Mirror the streaming meta chunk so non-streaming routers
                 # can gate orphan `</think>` handling on the same signal
@@ -5692,9 +5700,10 @@ async def _dump_stream(
                     if isinstance(chunk.get("raw_text"), str):
                         raw_text = chunk["raw_text"]
             yield chunk
-    except GeneratorExit:
-        # The consumer closed the stream. Not a failure, but before the done
-        # chunk it means the output is partial (e.g. a client disconnect).
+    except (GeneratorExit, asyncio.CancelledError):
+        # Closed or cancelled (client disconnect, shutdown). Not a failed
+        # generation, matching the engine's metrics, but before the done
+        # chunk the output is partial.
         if not saw_done:
             record["truncated"] = True
         raise

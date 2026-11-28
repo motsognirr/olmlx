@@ -59,6 +59,12 @@ class TestWriteDump:
         monkeypatch.setenv("OLMLX_DEBUG_DUMP_DIR", "")
         assert Settings(_env_file=None).debug_dump_dir is None
 
+    def test_non_ascii_round_trips_as_utf8(self, tmp_path):
+        text = "värmepump 日本 🔥"
+        path = debug_dump.write_dump(tmp_path, {"request_id": "r", "output": text})
+        assert path is not None
+        assert json.loads(path.read_bytes().decode("utf-8"))["output"] == text
+
     def test_prompt_token_ids_are_decoded(self):
         class Tok:
             def decode(self, ids):
@@ -338,3 +344,57 @@ class TestGenerateChatDump:
         dump = _only_dump(tmp_path / "dumps")
         assert dump["output"] == "partial"
         assert dump["error"] == "RuntimeError: prefill OOM"
+
+    @pytest.mark.asyncio
+    async def test_cancelled_stream_is_truncated_not_an_error(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        # Like the engine's metrics, a cancellation is not a failed generation.
+        import asyncio
+
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+
+        async def fake_stream(*args, **kwargs):
+            yield {"text": "partial", "done": False}
+            raise asyncio.CancelledError()
+
+        with patch.object(inference, "_stream_completion", side_effect=fake_stream):
+            gen = await inference.generate_chat(
+                mock_manager,
+                "qwen3:latest",
+                [{"role": "user", "content": "hi"}],
+                stream=True,
+            )
+            with pytest.raises(asyncio.CancelledError):
+                async for _ in gen:
+                    pass
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["truncated"] is True
+        assert "error" not in dump
+
+    @pytest.mark.asyncio
+    async def test_cancelled_non_stream_is_truncated_not_an_error(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        import asyncio
+
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+
+        async def fake_full(*args, **kwargs):
+            raise asyncio.CancelledError()
+
+        with patch.object(inference, "_full_completion", side_effect=fake_full):
+            with pytest.raises(asyncio.CancelledError):
+                await inference.generate_chat(
+                    mock_manager,
+                    "qwen3:latest",
+                    [{"role": "user", "content": "hi"}],
+                    stream=False,
+                )
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["truncated"] is True
+        assert "error" not in dump

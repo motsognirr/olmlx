@@ -69,7 +69,10 @@ def write_dump(dir_: Any, record: dict) -> Path | None:
         # members, the agent's judge) share one request id and microsecond.
         seq = next(_SEQ)
         path = d / f"{stamp}-{int(now % 1 * 1e6):06d}-{seq:05d}-{rid}-{model}.json"
-        path.write_text(json.dumps(record, ensure_ascii=False, indent=1, default=str))
+        # Explicit UTF-8 bytes: independent of the process locale (LANG=C
+        # would otherwise fail on non-ASCII prompts and lose the dump).
+        body = json.dumps(record, ensure_ascii=False, indent=1, default=str)
+        path.write_bytes(body.encode("utf-8"))
         return path
     except Exception as exc:  # noqa: BLE001 - a debug aid must never fail a request
         logger.warning("debug dump to %s failed: %s", dir_, exc)
