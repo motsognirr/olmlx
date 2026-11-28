@@ -5633,7 +5633,8 @@ def _chat_dump_record(
     stream: bool,
 ) -> dict:
     """Request half of an ``OLMLX_DEBUG_DUMP_DIR`` record (see debug_dump)."""
-    text, n_tokens = _debug_dump.prompt_text(prompt, lm.tokenizer)
+    # Token count is in the output half (stats.prompt_eval_count).
+    text, _ = _debug_dump.prompt_text(prompt, lm.tokenizer)
     return {
         "ts": time.time(),
         "request_id": request_id_var.get(),
@@ -5648,7 +5649,6 @@ def _chat_dump_record(
             if isinstance(t, dict)
         ],
         "n_messages": len(messages),
-        "prompt_token_count": n_tokens,
         "prompt": text,
     }
 
