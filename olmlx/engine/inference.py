@@ -91,9 +91,10 @@ from olmlx.engine.chat_templating import (
     _message_boundary_token_ids as _message_boundary_token_ids,
     _NATIVE_TOOL_HINT as _NATIVE_TOOL_HINT,
 )
-from olmlx.context import surface_var
+from olmlx.context import request_id_var, surface_var
 from olmlx.engine.stop_sequences import StopScanner, truncate_at_stop_match
 from olmlx.engine.template_caps import TemplateCaps
+from olmlx.utils import debug_dump as _debug_dump
 from olmlx.utils import metrics as _metrics
 from olmlx.utils import tracing as _tracing
 from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
@@ -5495,6 +5496,16 @@ async def generate_chat(
                     caps, tools, enable_thinking
                 )
 
+        dump_dir = _debug_dump.enabled_dir(settings.debug_dump_dir)
+        dump_record = None
+        if dump_dir is not None:
+            try:
+                dump_record = _chat_dump_record(
+                    lm, prompt, merged_options, tools, messages, stream
+                )
+            except Exception as exc:  # noqa: BLE001 - a debug aid never fails a request
+                logger.warning("debug dump record skipped: %s", exc)
+
         if stream:
             gen = _stream_completion(
                 lm,
@@ -5522,6 +5533,8 @@ async def generate_chat(
             streamed = _release_pin_after_gen(gen, lm)
             if _tracing.enabled():
                 streamed = _trace_inference_gen(streamed, lm)
+            if dump_record is not None:
+                streamed = _dump_stream(streamed, dump_dir, dump_record)
             return _prepend_meta(
                 streamed,
                 {"thinking_expected": thinking_expected},
@@ -5535,30 +5548,57 @@ async def generate_chat(
                     strategy=_strategy_label(lm),
                     **{"gen.stream": False},
                 ):
-                    result = await _full_completion(
-                        lm,
-                        prompt,
-                        mt,
-                        gen_kwargs,
-                        stats,
-                        images,
-                        audio,
-                        has_tools=bool(tools),
-                        use_prompt_cache=use_prompt_cache,
-                        prompt_tokens=prompt_tokens,
-                        cache_id=cache_id,
-                        keep_alive=keep_alive,
-                        grammar_active=grammar_active,
-                        adopt_pin=True,
-                        messages=messages,
-                        tokenizer=lm.tokenizer,
-                        template_kwargs=chat_template_kwargs,
-                        thinking_expected=thinking_expected,
-                    )
+                    try:
+                        result = await _full_completion(
+                            lm,
+                            prompt,
+                            mt,
+                            gen_kwargs,
+                            stats,
+                            images,
+                            audio,
+                            has_tools=bool(tools),
+                            use_prompt_cache=use_prompt_cache,
+                            prompt_tokens=prompt_tokens,
+                            cache_id=cache_id,
+                            keep_alive=keep_alive,
+                            grammar_active=grammar_active,
+                            adopt_pin=True,
+                            messages=messages,
+                            tokenizer=lm.tokenizer,
+                            template_kwargs=chat_template_kwargs,
+                            thinking_expected=thinking_expected,
+                        )
+                    except asyncio.CancelledError:
+                        if dump_record is not None:
+                            # A cancellation is not a failed generation.
+                            # Synchronous: awaiting while it propagates is
+                            # not reliable.
+                            dump_record["truncated"] = True
+                            _debug_dump.write_dump(dump_dir, dump_record)
+                        raise
+                    except Exception as exc:
+                        if dump_record is not None:
+                            dump_record["error"] = _debug_dump.error_text(exc)
+                            await asyncio.to_thread(
+                                _debug_dump.write_dump, dump_dir, dump_record
+                            )
+                        raise
                 # Mirror the streaming meta chunk so non-streaming routers
                 # can gate orphan `</think>` handling on the same signal
                 # (issue #307).
                 result["thinking_expected"] = thinking_expected
+                if dump_record is not None:
+                    _debug_dump.set_output(
+                        dump_record, result.get("text"), result.get("raw_text")
+                    )
+                    dump_record["thinking"] = result.get("thinking")
+                    dump_record["stats"] = _debug_dump.stats_summary(
+                        result.get("stats")
+                    )
+                    await asyncio.to_thread(
+                        _debug_dump.write_dump, dump_dir, dump_record
+                    )
                 return result
             finally:
                 if not pin_released_or_transferred:
@@ -5601,6 +5641,85 @@ async def generate_chat(
 # the full text), or use a model that emits the standard `<think>...`
 # opener (which is detected at any position).
 INIT_ORPHAN_DETECT_LIMIT = 1024
+
+
+def _chat_dump_record(
+    lm: LoadedModel,
+    prompt: Any,
+    options: dict,
+    tools: list[dict] | None,
+    messages: list[dict],
+    stream: bool,
+) -> dict:
+    """Request half of an ``OLMLX_DEBUG_DUMP_DIR`` record (see debug_dump)."""
+    # Token count is in the output half (stats.prompt_eval_count).
+    text, _ = _debug_dump.prompt_text(prompt, lm.tokenizer)
+    return {
+        "ts": time.time(),
+        "request_id": request_id_var.get(),
+        "surface": surface_var.get(),
+        "model": lm.name,
+        "hf_path": lm.hf_path,
+        "stream": stream,
+        "options": options,
+        "tools": [
+            (t.get("function") or t).get("name")
+            for t in tools or []
+            if isinstance(t, dict)
+        ],
+        "n_messages": len(messages),
+        "prompt": text,
+    }
+
+
+async def _dump_stream(
+    stream: AsyncGenerator[dict, None],
+    dump_dir: Any,
+    record: dict,
+) -> AsyncGenerator[dict, None]:
+    """Forward *stream*, then write the record with the accumulated raw output.
+
+    The done chunk's ``raw_text`` (the unfiltered output, e.g. gpt-oss
+    channel/tool-call tokens that the visible stream omits) wins over the
+    concatenated visible text.
+    """
+    text: list[str] = []
+    thinking: list[str] = []
+    raw_text: str | None = None
+    saw_done = False
+    try:
+        async for chunk in stream:
+            if isinstance(chunk, dict):
+                if isinstance(chunk.get("text"), str):
+                    text.append(chunk["text"])
+                if isinstance(chunk.get("thinking"), str):
+                    thinking.append(chunk["thinking"])
+                if chunk.get("done"):
+                    saw_done = True
+                    record["stats"] = _debug_dump.stats_summary(chunk.get("stats"))
+                    if isinstance(chunk.get("raw_text"), str):
+                        raw_text = chunk["raw_text"]
+            yield chunk
+    except (GeneratorExit, asyncio.CancelledError):
+        # Closed or cancelled (client disconnect, shutdown). Not a failed
+        # generation, matching the engine's metrics, but before the done
+        # chunk the output is partial.
+        if not saw_done:
+            record["truncated"] = True
+        raise
+    except BaseException as exc:
+        record["error"] = _debug_dump.error_text(exc)
+        raise
+    finally:
+        _debug_dump.set_output(record, "".join(text), raw_text)
+        record["thinking"] = "".join(thinking)
+        try:
+            await stream.aclose()
+        finally:
+            # Off the event loop, like the non-streaming path. Awaiting here
+            # is safe: asyncio closes abandoned async generators via aclose()
+            # on the loop (the same pattern as _prepend_meta's aclose).
+            await asyncio.to_thread(_debug_dump.write_dump, dump_dir, record)
 
 
 async def _prepend_meta(

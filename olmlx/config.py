@@ -5,7 +5,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
@@ -331,6 +331,12 @@ class Settings(BaseSettings):
     # Bit-identical output. Decode was 1–3% faster on Qwen3.6-35B-A3B.
     # Flash/flash-MoE, VLM and distributed loads are never fused.
     moe_gate_up_fusion: bool = True
+
+    # Debugging: when set, every chat request writes one JSON file here with
+    # the prompt as the model saw it (after the chat template) and the raw
+    # model output before tool-call/thinking parsing. Files hold full request
+    # contents, so turn it off when done. Off by default.
+    debug_dump_dir: Path | None = None
 
     # Distributed inference — split models across Apple Silicon machines.
     # Configured via hostfile (``distributed_hostfile``), launched by
@@ -799,6 +805,17 @@ class Settings(BaseSettings):
     @classmethod
     def validate_weight_quant(cls, v: str | None) -> str | None:
         return validate_weight_quant_format(v)
+
+    @field_validator("debug_dump_dir", mode="before")
+    @classmethod
+    def empty_debug_dump_dir_is_off(cls, v: Any) -> Any:
+        # ``OLMLX_DEBUG_DUMP_DIR=`` would otherwise become Path('.') and dump
+        # every request body into the working directory; a literal "~" or
+        # stray whitespace would create a surprising relative directory.
+        if isinstance(v, str):
+            v = v.strip()
+            return os.path.expanduser(v) if v else None
+        return v
 
     @field_validator("speculative_draft_model")
     @classmethod
