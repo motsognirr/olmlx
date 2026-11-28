@@ -332,6 +332,12 @@ class Settings(BaseSettings):
     # Flash/flash-MoE, VLM and distributed loads are never fused.
     moe_gate_up_fusion: bool = True
 
+    # Debugging: when set, every chat request writes one JSON file here with
+    # the prompt as the model saw it (after the chat template) and the raw
+    # model output before tool-call/thinking parsing. Files hold full request
+    # contents, so turn it off when done. Off by default.
+    debug_dump_dir: Path | None = None
+
     # Distributed inference — split models across Apple Silicon machines.
     # Configured via hostfile (``distributed_hostfile``), launched by
     # ``olmlx serve``.

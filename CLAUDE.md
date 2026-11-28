@@ -58,6 +58,7 @@ olmlx/
 ├── schemas/
 └── utils/
     ├── streaming.py / metrics.py / timing.py / tracing.py
+    └── debug_dump.py   # OLMLX_DEBUG_DUMP_DIR: per-chat-request JSON with templated prompt + raw output (written in generate_chat)
 ```
 
 ## Non-Obvious Invariants

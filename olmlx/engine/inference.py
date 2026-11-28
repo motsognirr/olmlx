@@ -91,9 +91,10 @@ from olmlx.engine.chat_templating import (
     _message_boundary_token_ids as _message_boundary_token_ids,
     _NATIVE_TOOL_HINT as _NATIVE_TOOL_HINT,
 )
-from olmlx.context import surface_var
+from olmlx.context import request_id_var, surface_var
 from olmlx.engine.stop_sequences import StopScanner, truncate_at_stop_match
 from olmlx.engine.template_caps import TemplateCaps
+from olmlx.utils import debug_dump as _debug_dump
 from olmlx.utils import metrics as _metrics
 from olmlx.utils import tracing as _tracing
 from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
@@ -5495,6 +5496,13 @@ async def generate_chat(
                     caps, tools, enable_thinking
                 )
 
+        dump_dir = _debug_dump.enabled_dir(settings.debug_dump_dir)
+        dump_record = (
+            _chat_dump_record(lm, prompt, merged_options, tools, messages, stream)
+            if dump_dir is not None
+            else None
+        )
+
         if stream:
             gen = _stream_completion(
                 lm,
@@ -5522,6 +5530,8 @@ async def generate_chat(
             streamed = _release_pin_after_gen(gen, lm)
             if _tracing.enabled():
                 streamed = _trace_inference_gen(streamed, lm)
+            if dump_record is not None:
+                streamed = _dump_stream(streamed, dump_dir, dump_record)
             return _prepend_meta(
                 streamed,
                 {"thinking_expected": thinking_expected},
@@ -5559,6 +5569,15 @@ async def generate_chat(
                 # can gate orphan `</think>` handling on the same signal
                 # (issue #307).
                 result["thinking_expected"] = thinking_expected
+                if dump_record is not None:
+                    dump_record["output"] = result.get("text")
+                    dump_record["thinking"] = result.get("thinking")
+                    dump_record["stats"] = _debug_dump.stats_summary(
+                        result.get("stats")
+                    )
+                    await asyncio.to_thread(
+                        _debug_dump.write_dump, dump_dir, dump_record
+                    )
                 return result
             finally:
                 if not pin_released_or_transferred:
@@ -5601,6 +5620,62 @@ async def generate_chat(
 # the full text), or use a model that emits the standard `<think>...`
 # opener (which is detected at any position).
 INIT_ORPHAN_DETECT_LIMIT = 1024
+
+
+def _chat_dump_record(
+    lm: LoadedModel,
+    prompt: Any,
+    options: dict,
+    tools: list[dict] | None,
+    messages: list[dict],
+    stream: bool,
+) -> dict:
+    """Request half of an ``OLMLX_DEBUG_DUMP_DIR`` record (see debug_dump)."""
+    text, n_tokens = _debug_dump.prompt_text(prompt, lm.tokenizer)
+    return {
+        "ts": time.time(),
+        "request_id": request_id_var.get(),
+        "surface": surface_var.get(),
+        "model": lm.name,
+        "hf_path": lm.hf_path,
+        "stream": stream,
+        "options": options,
+        "tools": [
+            (t.get("function") or t).get("name")
+            for t in tools or []
+            if isinstance(t, dict)
+        ],
+        "n_messages": len(messages),
+        "prompt_token_count": n_tokens,
+        "prompt": text,
+    }
+
+
+async def _dump_stream(
+    stream: AsyncGenerator[dict, None],
+    dump_dir: Any,
+    record: dict,
+) -> AsyncGenerator[dict, None]:
+    """Forward *stream*, then write the record with the accumulated raw output."""
+    text: list[str] = []
+    thinking: list[str] = []
+    try:
+        async for chunk in stream:
+            if isinstance(chunk, dict):
+                if isinstance(chunk.get("text"), str):
+                    text.append(chunk["text"])
+                if isinstance(chunk.get("thinking"), str):
+                    thinking.append(chunk["thinking"])
+                if chunk.get("done"):
+                    record["stats"] = _debug_dump.stats_summary(chunk.get("stats"))
+            yield chunk
+    finally:
+        record["output"] = "".join(text)
+        record["thinking"] = "".join(thinking)
+        # Synchronous: awaiting inside an async generator's finally is unsafe
+        # when it is closed by GC; the file is small and this is debug-only.
+        _debug_dump.write_dump(dump_dir, record)
+        await stream.aclose()
 
 
 async def _prepend_meta(
