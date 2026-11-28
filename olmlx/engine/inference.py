@@ -5678,6 +5678,7 @@ async def _dump_stream(
     text: list[str] = []
     thinking: list[str] = []
     raw_text: str | None = None
+    saw_done = False
     try:
         async for chunk in stream:
             if isinstance(chunk, dict):
@@ -5686,12 +5687,17 @@ async def _dump_stream(
                 if isinstance(chunk.get("thinking"), str):
                     thinking.append(chunk["thinking"])
                 if chunk.get("done"):
+                    saw_done = True
                     record["stats"] = _debug_dump.stats_summary(chunk.get("stats"))
                     if isinstance(chunk.get("raw_text"), str):
                         raw_text = chunk["raw_text"]
             yield chunk
     except GeneratorExit:
-        raise  # the consumer closed the stream early; not a failure
+        # The consumer closed the stream. Not a failure, but before the done
+        # chunk it means the output is partial (e.g. a client disconnect).
+        if not saw_done:
+            record["truncated"] = True
+        raise
     except BaseException as exc:
         record["error"] = _debug_dump.error_text(exc)
         raise

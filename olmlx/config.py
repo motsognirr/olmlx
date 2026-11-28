@@ -810,9 +810,11 @@ class Settings(BaseSettings):
     @classmethod
     def empty_debug_dump_dir_is_off(cls, v: Any) -> Any:
         # ``OLMLX_DEBUG_DUMP_DIR=`` would otherwise become Path('.') and dump
-        # every request body into the working directory.
-        if isinstance(v, str) and not v.strip():
-            return None
+        # every request body into the working directory; a literal "~" or
+        # stray whitespace would create a surprising relative directory.
+        if isinstance(v, str):
+            v = v.strip()
+            return os.path.expanduser(v) if v else None
         return v
 
     @field_validator("speculative_draft_model")

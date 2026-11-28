@@ -42,6 +42,16 @@ class TestWriteDump:
         assert path is not None and path.parent == d
         assert [p for p in tmp_path.rglob("*.json")] == [path]
 
+    def test_tilde_and_whitespace_are_normalized(self, monkeypatch):
+        # A literal "~" would otherwise create ./~/dumps under the cwd.
+        from pathlib import Path
+
+        from olmlx.config import Settings
+
+        monkeypatch.setenv("HOME", "/tmp/olmlx-home")
+        monkeypatch.setenv("OLMLX_DEBUG_DUMP_DIR", "  ~/dumps  ")
+        assert Settings(_env_file=None).debug_dump_dir == Path("/tmp/olmlx-home/dumps")
+
     def test_empty_env_value_leaves_dumping_off(self, monkeypatch):
         # OLMLX_DEBUG_DUMP_DIR= (commented-out style) must not become Path('.')
         from olmlx.config import Settings
@@ -127,6 +137,37 @@ class TestGenerateChatDump:
         assert dump["output"] == "<|tool_call>call:varmpump{}<tool_call|>"
         assert dump["thinking"] == "let me "
         assert dump["stream"] is True
+        assert "truncated" not in dump
+
+    @pytest.mark.asyncio
+    async def test_stream_closed_before_done_is_marked_truncated(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        # A client disconnect closes the stream early; the dump must not look
+        # like a finished turn.
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+
+        async def fake_stream(*args, **kwargs):
+            yield {"text": "part", "done": False}
+            yield {"text": "more", "done": False}
+            yield {"done": True, "stats": None}
+
+        with patch.object(inference, "_stream_completion", side_effect=fake_stream):
+            gen = await inference.generate_chat(
+                mock_manager,
+                "qwen3:latest",
+                [{"role": "user", "content": "hi"}],
+                stream=True,
+            )
+            async for chunk in gen:
+                if chunk.get("text") == "part":
+                    break
+            await gen.aclose()
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["truncated"] is True
+        assert dump["output"] == "part"
 
     @pytest.mark.asyncio
     async def test_stream_prefers_unfiltered_raw_text(
