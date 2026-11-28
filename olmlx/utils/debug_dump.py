@@ -9,6 +9,7 @@ Writing is best-effort and never fails a request.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
+_SEQ = itertools.count()  # next() is atomic under the GIL
 
 
 def enabled_dir(value: Any) -> Path | None:
@@ -43,16 +45,30 @@ def prompt_text(prompt: Any, tokenizer: Any) -> tuple[str, int | None]:
     return str(prompt), None
 
 
+def _safe(s: str) -> str:
+    """Filename-safe: only [A-Za-z0-9._-], and no leading dots."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", s).lstrip(".") or "_"
+
+
+def error_text(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"
+
+
 def write_dump(dir_: Any, record: dict) -> Path | None:
     """Write *record* as JSON into *dir_*; return the path, or None on failure."""
     try:
         d = Path(dir_)
         d.mkdir(parents=True, exist_ok=True)
-        rid = str(record.get("request_id") or "norequest")[:8]
-        model = re.sub(r"[^A-Za-z0-9._-]+", "_", str(record.get("model", "")))[:60]
+        # Both parts go through the same filter so neither can add path
+        # separators and land the file outside dir_.
+        rid = _safe(str(record.get("request_id") or "norequest"))[:8]
+        model = _safe(str(record.get("model", "")))[:60]
         now = time.time()
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
-        path = d / f"{stamp}-{int(now % 1 * 1e6):06d}-{rid}-{model}.json"
+        # The sequence number keeps names unique when internal callers (panel
+        # members, the agent's judge) share one request id and microsecond.
+        seq = next(_SEQ)
+        path = d / f"{stamp}-{int(now % 1 * 1e6):06d}-{seq:05d}-{rid}-{model}.json"
         path.write_text(json.dumps(record, ensure_ascii=False, indent=1, default=str))
         return path
     except Exception as exc:  # noqa: BLE001 - a debug aid must never fail a request

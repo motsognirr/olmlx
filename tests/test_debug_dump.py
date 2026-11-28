@@ -35,6 +35,20 @@ class TestWriteDump:
         blocker.write_text("not a directory")
         assert debug_dump.write_dump(blocker / "sub", {"request_id": "r"}) is None
 
+    def test_path_characters_in_request_id_stay_inside_the_dir(self, tmp_path):
+        d = tmp_path / "dumps"
+        (d / "x").mkdir(parents=True)
+        path = debug_dump.write_dump(d, {"request_id": "../../../x", "model": "../m"})
+        assert path is not None and path.parent == d
+        assert [p for p in tmp_path.rglob("*.json")] == [path]
+
+    def test_empty_env_value_leaves_dumping_off(self, monkeypatch):
+        # OLMLX_DEBUG_DUMP_DIR= (commented-out style) must not become Path('.')
+        from olmlx.config import Settings
+
+        monkeypatch.setenv("OLMLX_DEBUG_DUMP_DIR", "")
+        assert Settings(_env_file=None).debug_dump_dir is None
+
     def test_prompt_token_ids_are_decoded(self):
         class Tok:
             def decode(self, ids):
@@ -208,3 +222,78 @@ class TestGenerateChatDump:
                 stream=False,
             )
         assert result["text"] == "ok"
+
+    @pytest.mark.asyncio
+    async def test_record_builder_failure_does_not_fail_the_request(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+
+        def boom(*args, **kwargs):
+            raise AttributeError("malformed tool")
+
+        async def fake_full(*args, **kwargs):
+            return {"text": "ok", "done": True, "stats": None}
+
+        with (
+            patch.object(inference, "_chat_dump_record", side_effect=boom),
+            patch.object(inference, "_full_completion", side_effect=fake_full),
+        ):
+            result = await inference.generate_chat(
+                mock_manager,
+                "qwen3:latest",
+                [{"role": "user", "content": "hi"}],
+                stream=False,
+            )
+        assert result["text"] == "ok"
+
+    @pytest.mark.asyncio
+    async def test_failed_non_stream_generation_is_dumped_with_the_error(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+
+        async def fake_full(*args, **kwargs):
+            raise MemoryError("KV preflight")
+
+        with patch.object(inference, "_full_completion", side_effect=fake_full):
+            with pytest.raises(MemoryError):
+                await inference.generate_chat(
+                    mock_manager,
+                    "qwen3:latest",
+                    [{"role": "user", "content": "hi"}],
+                    stream=False,
+                )
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["error"] == "MemoryError: KV preflight"
+        assert dump.get("output") is None
+
+    @pytest.mark.asyncio
+    async def test_failed_stream_is_dumped_with_the_error(
+        self, mock_manager, monkeypatch, tmp_path
+    ):
+        from olmlx.engine import inference
+
+        monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
+
+        async def fake_stream(*args, **kwargs):
+            yield {"text": "partial", "done": False}
+            raise RuntimeError("prefill OOM")
+
+        with patch.object(inference, "_stream_completion", side_effect=fake_stream):
+            gen = await inference.generate_chat(
+                mock_manager,
+                "qwen3:latest",
+                [{"role": "user", "content": "hi"}],
+                stream=True,
+            )
+            with pytest.raises(RuntimeError):
+                async for _ in gen:
+                    pass
+        dump = _only_dump(tmp_path / "dumps")
+        assert dump["output"] == "partial"
+        assert dump["error"] == "RuntimeError: prefill OOM"

@@ -5497,11 +5497,14 @@ async def generate_chat(
                 )
 
         dump_dir = _debug_dump.enabled_dir(settings.debug_dump_dir)
-        dump_record = (
-            _chat_dump_record(lm, prompt, merged_options, tools, messages, stream)
-            if dump_dir is not None
-            else None
-        )
+        dump_record = None
+        if dump_dir is not None:
+            try:
+                dump_record = _chat_dump_record(
+                    lm, prompt, merged_options, tools, messages, stream
+                )
+            except Exception as exc:  # noqa: BLE001 - a debug aid never fails a request
+                logger.warning("debug dump record skipped: %s", exc)
 
         if stream:
             gen = _stream_completion(
@@ -5545,26 +5548,34 @@ async def generate_chat(
                     strategy=_strategy_label(lm),
                     **{"gen.stream": False},
                 ):
-                    result = await _full_completion(
-                        lm,
-                        prompt,
-                        mt,
-                        gen_kwargs,
-                        stats,
-                        images,
-                        audio,
-                        has_tools=bool(tools),
-                        use_prompt_cache=use_prompt_cache,
-                        prompt_tokens=prompt_tokens,
-                        cache_id=cache_id,
-                        keep_alive=keep_alive,
-                        grammar_active=grammar_active,
-                        adopt_pin=True,
-                        messages=messages,
-                        tokenizer=lm.tokenizer,
-                        template_kwargs=chat_template_kwargs,
-                        thinking_expected=thinking_expected,
-                    )
+                    try:
+                        result = await _full_completion(
+                            lm,
+                            prompt,
+                            mt,
+                            gen_kwargs,
+                            stats,
+                            images,
+                            audio,
+                            has_tools=bool(tools),
+                            use_prompt_cache=use_prompt_cache,
+                            prompt_tokens=prompt_tokens,
+                            cache_id=cache_id,
+                            keep_alive=keep_alive,
+                            grammar_active=grammar_active,
+                            adopt_pin=True,
+                            messages=messages,
+                            tokenizer=lm.tokenizer,
+                            template_kwargs=chat_template_kwargs,
+                            thinking_expected=thinking_expected,
+                        )
+                    except BaseException as exc:
+                        if dump_record is not None:
+                            dump_record["error"] = _debug_dump.error_text(exc)
+                            # Synchronous on this rare path: awaiting while a
+                            # CancelledError propagates is not reliable.
+                            _debug_dump.write_dump(dump_dir, dump_record)
+                        raise
                 # Mirror the streaming meta chunk so non-streaming routers
                 # can gate orphan `</think>` handling on the same signal
                 # (issue #307).
@@ -5679,6 +5690,11 @@ async def _dump_stream(
                     if isinstance(chunk.get("raw_text"), str):
                         raw_text = chunk["raw_text"]
             yield chunk
+    except GeneratorExit:
+        raise  # the consumer closed the stream early; not a failure
+    except BaseException as exc:
+        record["error"] = _debug_dump.error_text(exc)
+        raise
     finally:
         _debug_dump.set_output(record, "".join(text), raw_text)
         record["thinking"] = "".join(thinking)
