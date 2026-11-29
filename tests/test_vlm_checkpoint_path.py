@@ -489,3 +489,25 @@ def test_missing_mlx_vlm_helpers_warn_once(vlm, monkeypatch, caplog):
         _setup_without_drive(lm, monkeypatch)
         _setup_without_drive(lm, monkeypatch)
     assert caplog.text.count("VLM checkpoint path unavailable") == 1
+
+
+def test_mlx_vlm_caches_are_not_spilled_to_disk():
+    """The text store spills with mlx-lm's save/load_prompt_cache, which
+    rebuilds classes by name from mlx_lm.models.cache: QSAKVCache isn't
+    there, so a spilled qwen4_exp checkpoint could never be read back."""
+    from mlx_lm.models.cache import KVCache
+    from mlx_vlm.models.cache import ArraysCache
+    from mlx_vlm.models.qwen4_exp.language import QSAKVCache
+
+    from olmlx.engine.cache_capabilities import _is_serializable_cache
+
+    assert _is_serializable_cache([KVCache()])
+    assert not _is_serializable_cache([ArraysCache(size=4), QSAKVCache()])
+    # mlx-vlm's own KVCache/RotatingKVCache/ArraysCache load back as their
+    # mlx-lm namesakes; the VLM store's disk spill (#491) relies on that.
+    from mlx_vlm.models.cache import KVCache as VlmKVCache
+    from mlx_vlm.models.cache import RotatingKVCache as VlmRotatingKVCache
+
+    assert _is_serializable_cache(
+        [VlmKVCache(), VlmRotatingKVCache(max_size=8), ArraysCache(size=2)]
+    )
