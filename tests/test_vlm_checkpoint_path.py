@@ -234,6 +234,59 @@ def test_resuming_leaves_the_stored_checkpoint_untouched(vlm, monkeypatch):
     assert mx.allclose(got, _one_forward_logits(vlm, ids2), atol=1e-5).item()
 
 
+def _setup_without_drive(lm, monkeypatch):
+    gen_kwargs: dict = {}
+    cs = asyncio.run(
+        inference._setup_vlm_via_checkpoint_path(
+            lm, "the prompt", gen_kwargs, messages=_TURN1
+        )
+    )
+    return cs, gen_kwargs
+
+
+def test_unknown_mlx_vlm_tokenization_leaves_the_prefill_to_mlx_vlm(vlm, monkeypatch):
+    """Checkpoints keyed on ids mlx-vlm never reproduces would cost a second,
+    cold prefill while reporting a hit: fail closed instead."""
+    lm = _loaded(vlm)
+    monkeypatch.setattr(inference, "_vlm_prompt_token_ids", lambda _lm, _p: None)
+    cs, gen_kwargs = _setup_without_drive(lm, monkeypatch)
+
+    assert cs.deferred_prefill is None
+    assert "prompt_cache_state" not in gen_kwargs
+    assert cs.cache_read_tokens == 0
+    assert cs.prompt == "the prompt"
+
+
+def test_missing_mlx_vlm_rope_priming_leaves_the_prefill_to_mlx_vlm(vlm, monkeypatch):
+    import importlib
+
+    # ``mlx_vlm.generate.dispatch`` is shadowed by a function of that name in
+    # the package namespace, so take the module object itself.
+    dispatch = importlib.import_module("mlx_vlm.generate.dispatch")
+    lm = _loaded(vlm)
+    monkeypatch.setattr(
+        inference, "_vlm_prompt_token_ids", lambda _lm, _p: _prompt_ids(_TURN1)
+    )
+    monkeypatch.delattr(dispatch, "_prime_cached_prefix_rope_state")
+    cs, gen_kwargs = _setup_without_drive(lm, monkeypatch)
+
+    assert cs.deferred_prefill is None
+    assert "prompt_cache_state" not in gen_kwargs
+
+
+def test_checkpoint_vlms_cache_with_the_vlm_store_disabled(vlm):
+    """The path uses the text store, so turning off the VLM store
+    (vlm_prompt_cache_slots=0) must not turn it off."""
+    from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+
+    lm = _loaded(vlm)
+    lm.vlm_prompt_cache_store = VlmPromptCacheStore(capacity=0)
+    assert not lm.vlm_prompt_cache_store.enabled()
+    assert inference._vlm_prompt_cache_ok(lm) is True
+    lm.uses_checkpoint_persistence = False
+    assert inference._vlm_prompt_cache_ok(lm) is False
+
+
 def test_prompt_without_message_boundaries_is_left_to_mlx_vlm(vlm, monkeypatch):
     lm = _loaded(vlm)
     ids = [2, 72, 105]  # no end-of-message token: no snapshot point

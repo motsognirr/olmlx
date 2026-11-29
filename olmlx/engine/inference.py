@@ -2366,18 +2366,34 @@ def _vlm_takes_checkpoint_path(
     )
 
 
-def _vlm_prompt_token_ids(lm: LoadedModel, prompt: str) -> list[int]:
-    """The ids mlx-vlm's ``stream_generate`` tokenizes a text-only ``prompt`` to.
+def _vlm_prompt_cache_ok(lm: LoadedModel) -> bool:
+    """Whether a VLM has any cross-request KV reuse to set up: its VLM store
+    (mlx-vlm's ``PromptCacheState``), or the checkpoint path (#745), which
+    uses the text store and so still runs with the VLM store disabled
+    (``vlm_prompt_cache_slots=0``). Image requests on such a model then just
+    find the VLM store off and prefill in full.
+    """
+    if not lm.is_vlm:
+        return False
+    if lm.uses_checkpoint_persistence is True:
+        return True
+    store = getattr(lm, "vlm_prompt_cache_store", None)
+    return store is not None and store.enabled()
+
+
+def _vlm_prompt_token_ids(lm: LoadedModel, prompt: str) -> list[int] | None:
+    """The ids mlx-vlm's ``stream_generate`` tokenizes a text-only ``prompt`` to,
+    or None when mlx-vlm's private helper for that has moved.
 
     Checkpoints must be keyed on exactly these: mlx-vlm reuses a
     ``PromptCacheState`` only when its ``token_ids`` are a prefix of its own
-    tokenization, and a mismatch costs a second, cold prefill. Falls back to
-    the text tokenizer if mlx-vlm's private helper moves.
+    tokenization. Keyed on any other tokenization, every turn would pay the
+    drive and then mlx-vlm's own cold prefill, so there is no fallback.
     """
     try:
         from mlx_vlm.generate.dispatch import _prepare_generation_inputs
-    except ImportError:  # pragma: no cover - mlx-vlm internals moved
-        return tokenize_for_cache(lm.text_tokenizer, prompt)
+    except ImportError:
+        return None
     input_ids, _, _, _ = _prepare_generation_inputs(
         lm.model, lm.tokenizer, prompt, None, None, None, {}
     )
@@ -2407,7 +2423,21 @@ async def _setup_vlm_via_checkpoint_path(
 
     from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
 
+    try:
+        from mlx_vlm.generate.dispatch import _prime_cached_prefix_rope_state
+    except ImportError:
+        _prime_cached_prefix_rope_state = None
     prompt_tokens = _vlm_prompt_token_ids(lm, prompt)
+    if prompt_tokens is None or _prime_cached_prefix_rope_state is None:
+        # mlx-vlm internals moved: fail closed and let it prefill as it would
+        # without this path, rather than drive a cache it can't reuse.
+        logger.warning(
+            "VLM checkpoint path unavailable (mlx-vlm private helpers moved); "
+            "%s prefills every turn in full",
+            lm.name,
+        )
+        return _CacheSetupResult(prompt=prompt, cache_setup_done=True)
+    prime_rope_state = _prime_cached_prefix_rope_state
     segmented = tokenize_segmented_chat(
         lm.text_tokenizer, messages, full_tokens=prompt_tokens
     )
@@ -2449,15 +2479,13 @@ async def _setup_vlm_via_checkpoint_path(
         state.token_ids = None
 
     def _deferred_prefill(cancel_event: threading.Event | None = None) -> None:
-        from mlx_vlm.generate.dispatch import _prime_cached_prefix_rope_state
-
         start_ns = time.perf_counter_ns()
         # Qwen-VL language models keep their RoPE positions as model state
         # and, resuming at a cache offset, would restart them at 0. Derive
         # the full prompt's positions the way mlx-vlm does on its own prefix
         # hits; the language model slices them at each chunk's offset.
         prime_kwargs: dict = {}
-        if not _prime_cached_prefix_rope_state(
+        if not prime_rope_state(
             vlm_model, mx.array([flat], dtype=mx.int32), None, prime_kwargs
         ):
             _drop_state()
@@ -5587,15 +5615,12 @@ async def generate_chat(
         effective_prompt_cache = (
             lm.prompt_cache if lm.prompt_cache is not None else settings.prompt_cache
         )
-        # VLM now caches on both stream and non-stream via the VLM store path
-        # (mlx_vlm PromptCacheState); its KV reuse is independent of the text
-        # path's checkpoint/radix machinery. A VLM with its store disabled
-        # (vlm_prompt_cache_slots=0) is excluded so prompt_tokens stays None.
-        vlm_cache_ok = (
-            lm.is_vlm
-            and getattr(lm, "vlm_prompt_cache_store", None) is not None
-            and lm.vlm_prompt_cache_store.enabled()
-        )
+        # VLMs cache on both stream and non-stream: via the VLM store (mlx_vlm
+        # PromptCacheState), or for qwen4_exp text chat via message-boundary
+        # checkpoints in the text store (#745). A VLM with neither (store
+        # disabled with vlm_prompt_cache_slots=0, no checkpoint path) is
+        # excluded so prompt_tokens stays None.
+        vlm_cache_ok = _vlm_prompt_cache_ok(lm)
         use_prompt_cache = (
             effective_prompt_cache
             and make_prompt_cache is not None
