@@ -124,7 +124,6 @@ from olmlx.engine.kv_budget import (  # noqa: F401
     estimate_kv_cache_bytes,
     tokenize_for_cache,
 )
-from olmlx.engine.kv_budget import _is_pure_rotating_cache
 
 
 def _strategy_label(lm: "LoadedModel") -> str:
@@ -2022,7 +2021,6 @@ def _drive_segmented_prefill(
         from mlx_lm.generate import generation_stream as prefill_stream
     except ImportError:  # mlx-lm absent (pure unit-test environments)
         prefill_stream = mx.default_stream(mx.default_device())
-    pure_rotating = _is_pure_rotating_cache(cache)
 
     guard_enabled = memory_limit > 0
 
@@ -2079,96 +2077,51 @@ def _drive_segmented_prefill(
         if end <= start:
             return True
         with mx.stream(prefill_stream):
-            if pure_rotating:
-                # Sliding-window models (gpt-oss, Step-3.5, Gemma 3): feed the
-                # span in ONE call, preserving the validated single-call
-                # behavior their windowed attention depends on.
+            # Sub-chunk at _PREFILL_CHUNK to bound activation memory: a
+            # ~70k-token chunk-1 prefill fed as a single forward OOM'd Metal at
+            # 123 GB (Qwen3.6-35B-A3B-6bit). Mirrors mlx-lm's prefill loop;
+            # eval + clear per sub-chunk caps peak memory at roughly one
+            # sub-chunk's worth of activations. Sliding-window layouts are
+            # chunked too: one forward made their sliding layers attend over
+            # the whole span (a 19k Gemma 4 prefill took 54 s instead of 29 s).
+            pos = start
+            while pos < end:
                 if cancel_event is not None and cancel_event.is_set():
                     return False
                 _check_memory()
-                model(mx.array(flat[start:end], dtype=mx.int32)[None, :], cache=cache)
+                stop = min(pos + _PREFILL_CHUNK, end)
+                model(mx.array(flat[pos:stop], dtype=mx.int32)[None, :], cache=cache)
                 mx.eval(flatten_cache_state(cache))
                 mx.clear_cache()
-            else:
-                # GatedDeltaNet/ArraysCache family: sub-chunk at _PREFILL_CHUNK
-                # to bound activation memory — a ~70k-token chunk-1 prefill fed
-                # as a single forward OOM'd Metal at 123 GB (Qwen3.6-35B-A3B-6bit).
-                # Mirrors mlx-lm's prefill loop; eval + clear per sub-chunk caps
-                # peak memory at roughly one sub-chunk's worth of activations.
-                pos = start
-                while pos < end:
-                    if cancel_event is not None and cancel_event.is_set():
-                        return False
-                    _check_memory()
-                    stop = min(pos + _PREFILL_CHUNK, end)
-                    model(
-                        mx.array(flat[pos:stop], dtype=mx.int32)[None, :], cache=cache
-                    )
-                    mx.eval(flatten_cache_state(cache))
-                    mx.clear_cache()
-                    pos = stop
+                pos = stop
         return True
 
-    if pure_rotating:
-        # Sliding-window models (gpt-oss, Step-3.5, Gemma 3) must be prefilled
-        # in ONE call — splitting at an interior boundary corrupts their
-        # windowed attention (coherent-but-unrelated output, no tool calls).
-        # The two-chunk split only exists to bound GatedDeltaNet drift, which
-        # these don't have.  Snapshot at the end (KV depth == len(flat)-1, so
-        # tokens stored are flat[:final_prefill_end] — consistent, no trailing-
-        # token mismatch) so a strict-extension follow-up can still warm-start.
-        logger.debug(
-            "Pure-rotating cache: single-chunk prefill [%d..%d] (no interior split)",
-            already_covered_tokens,
-            final_prefill_end,
-        )
-        completed = _run(already_covered_tokens, final_prefill_end)
-        if (
-            completed
-            and final_prefill_end > already_covered_tokens
-            and segmented.segments
-            and _snapshot_fits()
-        ):
+    # One chunk per snapshot point, then the rest. With no snapshot
+    # point the whole tail is a single chunk and nothing is stored.
+    start = already_covered_tokens
+    for point, role in snapshot_points:
+        # A cancel mid-chunk leaves only a prefix in the cache;
+        # snapshotting it under ``flat[:point]`` would make a retry skip
+        # the unfilled context (#761).
+        if not _run(start, point):
+            return [flat[-1]]
+        # eager_eval=False because ``_run``'s inner
+        # ``mx.eval(flatten_cache_state(cache))`` just materialised the
+        # state on the prefill stream; deepcopy alone is sufficient.
+        if _snapshot_fits():
             snap = snapshot_cache_for_persistence(cache, eager_eval=False)
             insert_checkpoint(
                 CachedPromptState(
-                    tokens=flat[:final_prefill_end],
+                    tokens=flat[:point],
                     cache=snap,
-                    # Snapshot spans the whole prompt (not an interior
-                    # boundary), so tier it by the leading role — matching how
-                    # tokenize_segmented_chat tiers injected preamble segments.
-                    cache_type=segmented.segments[0].role,
+                    cache_type=role,
                     is_checkpoint=True,
                 )
             )
-    else:
-        # One chunk per snapshot point, then the rest. With no snapshot
-        # point the whole tail is a single chunk and nothing is stored.
-        start = already_covered_tokens
-        for point, role in snapshot_points:
-            # A cancel mid-chunk leaves only a prefix in the cache;
-            # snapshotting it under ``flat[:point]`` would make a retry skip
-            # the unfilled context (#761).
-            if not _run(start, point):
-                return [flat[-1]]
-            # eager_eval=False because ``_run``'s inner
-            # ``mx.eval(flatten_cache_state(cache))`` just materialised the
-            # state on the prefill stream; deepcopy alone is sufficient.
-            if _snapshot_fits():
-                snap = snapshot_cache_for_persistence(cache, eager_eval=False)
-                insert_checkpoint(
-                    CachedPromptState(
-                        tokens=flat[:point],
-                        cache=snap,
-                        cache_type=role,
-                        is_checkpoint=True,
-                    )
-                )
-            start = point
-        # Last chunk: up to the reserved trailing token (``_run`` checks
-        # cancel_event and memory before each forward).
-        _run(start, final_prefill_end)
-
+        start = point
+    # Last chunk: up to the reserved trailing token (``_run`` checks
+    # cancel_event and memory before each forward).
+    _run(start, final_prefill_end)
     return [flat[-1]]
 
 
@@ -2276,19 +2229,13 @@ async def _setup_via_checkpoint_path(
         # is len(prompt_tokens)-1: the trailing token is reserved for
         # stream_generate). A single message followed by a generation prompt
         # still has one, the end of that message, which turn 2 of the
-        # conversation starts from, so it takes the drive. Two exceptions
-        # skip the checkpoint path and let stream_generate prefill in bounded
-        # steps: no such point (nothing to store), and pure-rotating layouts,
-        # whose drive prefills the whole prompt in one forward.
-        no_snapshot_point = segmented.final_message_end() is None
-        pure_rotating = _is_pure_rotating_cache(cache)
-        if len(segmented.segments) <= 1 and (no_snapshot_point or pure_rotating):
+        # conversation starts from, so it takes the drive. Without such a
+        # point there is nothing to store, so stream_generate prefills it.
+        if len(segmented.segments) <= 1 and segmented.final_message_end() is None:
             logger.debug(
                 "Checkpoint path: single-segment cold start left to "
-                "stream_generate (%s; segments=%d); falling back to fresh cache",
-                "no snapshot point"
-                if no_snapshot_point
-                else "pure-rotating cache prefills in one forward",
+                "stream_generate (no snapshot point; segments=%d); falling "
+                "back to fresh cache",
                 len(segmented.segments),
             )
             gen_kwargs["prompt_cache"] = cache
@@ -2386,6 +2333,26 @@ async def _setup_via_checkpoint_path(
     )
 
 
+def _vlm_cache_can_roll_back(state: Any, prefix_len: int) -> bool:
+    """Whether mlx-vlm can reuse ``state`` up to ``prefix_len`` tokens.
+
+    Defers to mlx-vlm's own ``_prefix_cache_trim_amount`` (None = cold
+    prefill), so the estimate can't drift from the decision it predicts. If
+    that private helper is unavailable, assume reuse (the old estimate).
+    """
+    cache = getattr(state, "cache", None)
+    if not cache:
+        return True
+    try:
+        from mlx_vlm.generate.dispatch import _prefix_cache_trim_amount
+    except ImportError:  # pragma: no cover - mlx-vlm internals moved
+        return True
+    try:
+        return _prefix_cache_trim_amount(cache, prefix_len) is not None
+    except Exception:  # noqa: BLE001 - an estimate must never fail a request
+        return True
+
+
 async def _setup_vlm_prompt_cache(
     lm: LoadedModel,
     prompt_tokens: list[int] | None,
@@ -2424,6 +2391,19 @@ async def _setup_vlm_prompt_cache(
         # A full-prefix re-request reuses everything but the seed; clamp so we
         # never claim more reuse than there are new tokens to process.
         read = min(read, max(len(prompt_tokens) - 1, 0))
+        if read and not _vlm_cache_can_roll_back(state, read):
+            # mlx-vlm will cold-prefill: the stored state holds tokens past
+            # the shared prefix and a wrapped sliding-window layer can't be
+            # trimmed back to it. Gemma 4 hits this every agent turn because
+            # its template drops thought channels from history.
+            logger.info(
+                "VLM prompt cache: ~%d prefix tokens match, but the cached "
+                "state can't be rolled back to them (wrapped sliding-window "
+                "layers); full prefill (cache_id=%s)",
+                read,
+                cache_id,
+            )
+            read = 0
         store.note_hit(reused_tokens=read)
     else:
         state = PromptCacheState()

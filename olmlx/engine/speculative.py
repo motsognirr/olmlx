@@ -872,9 +872,9 @@ class SpeculativeDecoder(SpecDecoderBase):
             self._gdn_capture.use_buffer(None)
 
         # #421 reuse path: only when the store is enabled, the caller
-        # supplied message boundaries, and the cache is not a fragile
-        # pure-sliding-window layout (whose windowed attention an interior
-        # prefill split corrupts — those keep the legacy fresh prefill).
+        # supplied message boundaries, and the cache is not a pure
+        # sliding-window layout (reuse is unverified with rotating layers;
+        # those keep a fresh, still sub-chunked, prefill).
         use_reuse = (
             self._cache_store.enabled()
             and segmented is not None

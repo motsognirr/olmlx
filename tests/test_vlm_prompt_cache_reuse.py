@@ -1,0 +1,95 @@
+"""The VLM prompt-cache estimate must match what mlx-vlm will actually reuse.
+
+mlx-vlm cold-prefills when the cached state holds tokens past the shared
+prefix and some layer can't be rolled back (a sliding-window RotatingKVCache
+that has wrapped, e.g. Gemma 4 after a few thousand tokens). olmlx used to
+log "~19090 prefix tokens reusable" and report them as cache reads anyway.
+"""
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+from mlx_vlm.generate import PromptCacheState
+
+from olmlx.engine import inference
+from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+
+
+class _Rotating:
+    """Stands in for a wrapped RotatingKVCache (window 1024)."""
+
+    def __init__(self, offset):
+        self.offset = offset
+        self.max_size = 1024
+
+    def is_trimmable(self):
+        return self.offset < self.max_size
+
+    def trim(self, n):  # pragma: no cover - must not be reached
+        raise AssertionError("trim on a wrapped rotating cache")
+
+
+class _Flat:
+    """Stands in for a plain, trimmable KVCache."""
+
+    def __init__(self, offset):
+        self.offset = offset
+
+    def is_trimmable(self):
+        return True
+
+
+async def _setup(cache, cached_ids, prompt_ids):
+    store = VlmPromptCacheStore(capacity=2)
+    state = PromptCacheState()
+    state.update(cached_ids, cache)
+    await store.async_insert("", state)
+    lm = SimpleNamespace(vlm_prompt_cache_store=store)
+    gen_kwargs: dict = {}
+    with patch.object(
+        inference.memory_utils, "is_memory_pressure_high", return_value=False
+    ):
+        read, creation = await inference._setup_vlm_prompt_cache(
+            lm, prompt_ids, gen_kwargs, cache_id=""
+        )
+    return read, creation, gen_kwargs
+
+
+N = 2000  # cached tokens: prompt + generated; past the 1024-token window
+
+
+@pytest.mark.asyncio
+async def test_wrapped_window_needing_trim_reports_no_reuse(caplog):
+    # The next prompt diverges 10 tokens before the end of the cached
+    # sequence (the template re-renders the assistant turn), so a 10-token
+    # rollback is needed, which a wrapped window can't do.
+    cached = list(range(N))
+    prompt = list(range(N - 10)) + [90000, 90001, 90002]
+    with caplog.at_level("INFO"):
+        read, creation, gen_kwargs = await _setup(
+            [_Flat(N), _Rotating(N)], cached, prompt
+        )
+    assert read == 0
+    assert creation == len(prompt)
+    assert "full prefill" in caplog.text
+    assert "prompt_cache_state" in gen_kwargs  # mlx-vlm still refreshes it
+
+
+@pytest.mark.asyncio
+async def test_exact_extension_of_a_wrapped_window_is_reused():
+    # The new prompt starts with the whole cached sequence: no rollback, so
+    # even a wrapped window is reusable.
+    cached = list(range(N))
+    prompt = list(range(N)) + [90000, 90001]
+    read, creation, _ = await _setup([_Flat(N), _Rotating(N)], cached, prompt)
+    assert read == N
+    assert creation == 2
+
+
+@pytest.mark.asyncio
+async def test_trimmable_layout_is_reused_after_rollback():
+    cached = list(range(N))
+    prompt = list(range(N - 10)) + [90000, 90001]
+    read, _, _ = await _setup([_Flat(N), _Flat(N)], cached, prompt)
+    assert read == N - 10

@@ -224,8 +224,8 @@ def test_drive_subchunks_long_prefill(monkeypatch):
     Regression for the ~70k-token chunk-1 prefill that OOM'd Metal (123 GB) in
     ``_run`` on Qwen3.6-35B-A3B-6bit: feeding the whole span in one forward
     materializes activations for every token at once. Sub-chunking bounds that.
-    Only applies to the GatedDeltaNet/ArraysCache family (non-pure-rotating);
-    pure sliding-window models keep their single-call behavior.
+    Pure sliding-window layouts are sub-chunked the same way (see
+    ``test_drive_subchunks_pure_rotating_prefill``).
     """
     import olmlx.engine.inference as inf
 
@@ -421,6 +421,141 @@ def test_tokenize_segmented_chat_falls_back_on_unexplained_eom_shortfall():
     ]
     full = [1, 83, 9, 2, 85, 3, 65, 9, 3, 50]  # the user message lost its EOM
     sp = tokenize_segmented_chat(tok, messages, full_tokens=full)
+
+    assert len(sp.segments) == 1
+    assert sp.snapshot_points(0) == []
+
+
+class _Gemma4Tokenizer:
+    """Gemma 4-style template. ``<turn|>`` (106) ends a turn and ``eos_token_id``
+    is the base ``<eos>`` (1), which never appears in a prompt. Tool calls and
+    their responses render inside the model turn. An assistant message that
+    carries ``tool_responses`` and no content leaves that turn open, with no
+    ``<turn|>`` and no generation prompt, because the model continues it. A
+    following assistant message continues the same turn without reopening it.
+    Mirrors the shipped ``chat_template.jinja`` of gemma-4-31b-it."""
+
+    bos_token_id = None
+    eos_token_id = 1
+    unk_token_id = 3
+
+    def convert_tokens_to_ids(self, tok_str):
+        return {"<turn|>": 106}.get(tok_str, self.unk_token_id)
+
+    def apply_chat_template(self, messages, **kwargs):
+        ROLE = {"system": 10, "user": 11, "assistant": 12}
+        out: list[int] = []
+        prev = None
+        for m in messages:
+            if not (m["role"] == "assistant" and prev == "assistant"):
+                out.append(ROLE[m["role"]])
+            for call in m.get("tool_calls", []):
+                out.extend([20, *(ord(c) for c in call), 21])
+            for resp in m.get("tool_responses", []):
+                out.extend([22, *(ord(c) for c in resp), 23])
+            content = (m.get("content") or "").strip()
+            out.extend(ord(c) for c in content)
+            if content or not m.get("tool_responses"):
+                out.append(106)
+            prev = m["role"]
+        if not messages[-1].get("tool_responses"):
+            out.extend([12, 30, 31])  # <|turn>model\n<|channel>thought\n<channel|>
+        return out
+
+
+def _gemma4_tool_turn(call: str, resp: str, content: str = "") -> dict:
+    return {
+        "role": "assistant",
+        "content": content,
+        "tool_calls": [call],
+        "tool_responses": [resp],
+    }
+
+
+_GEMMA4_SYSTEM_USER = [
+    {"role": "system", "content": "S"},
+    {"role": "user", "content": "U"},
+]
+
+
+def test_message_boundary_token_ids_picks_up_gemma4_turn_end():
+    """Gemma 4 ends a turn with ``<turn|>``, not the ``<end_of_turn>`` of
+    Gemma 1-3 (which its vocabulary maps to unk). Without it a Gemma 4 prompt
+    has no boundary at all, so the text path never stores a checkpoint."""
+    assert _message_boundary_token_ids(_Gemma4Tokenizer()) == {1, 106}
+
+
+def test_tokenize_segmented_chat_gemma4_first_turn_ends_at_user_message():
+    tok = _Gemma4Tokenizer()
+    full = tok.apply_chat_template(_GEMMA4_SYSTEM_USER)
+    sp = tokenize_segmented_chat(tok, _GEMMA4_SYSTEM_USER, full_tokens=list(full))
+
+    assert sp.flatten() == full
+    assert [s.role for s in sp.segments] == ["system", "user"]
+    assert sp.final_message_end() == len(full) - 3
+
+
+def test_tokenize_segmented_chat_keeps_gemma4_open_tool_turn():
+    """After a tool call the prompt ends inside the still-open model turn: no
+    ``<turn|>`` and no generation prompt. The next request extends the whole
+    prompt, so the open turn is the final segment, with nothing trailing it.
+    Falling back to one segment here left the pure-rotating drive unused, so
+    no Gemma 4 agent turn ever stored a checkpoint."""
+    tok = _Gemma4Tokenizer()
+    messages = [*_GEMMA4_SYSTEM_USER, _gemma4_tool_turn("c1", "r1")]
+    full = tok.apply_chat_template(messages)
+    sp = tokenize_segmented_chat(tok, messages, full_tokens=list(full))
+
+    assert sp.flatten() == full
+    assert [s.role for s in sp.segments] == ["system", "user", "assistant"]
+    assert sp.segments[-1].tokens == [12, 20, 99, 49, 21, 22, 114, 49, 23]
+    assert sp.trailing_tokens == 0
+    assert sp.final_message_end() is None
+    assert sp.snapshot_points(0) == [(6, "user")]
+
+
+def test_tokenize_segmented_chat_gemma4_open_turn_spans_continued_messages():
+    """Each later tool round is another assistant message that continues the
+    same open model turn, with no ``<turn|>`` between them (the converter's
+    ``"\\n"`` placeholder trims to nothing), so they share one segment."""
+    tok = _Gemma4Tokenizer()
+    messages = [
+        *_GEMMA4_SYSTEM_USER,
+        _gemma4_tool_turn("c1", "r1", content="\n"),
+        _gemma4_tool_turn("c2", "r2"),
+    ]
+    full = tok.apply_chat_template(messages)
+    sp = tokenize_segmented_chat(tok, messages, full_tokens=list(full))
+
+    assert sp.flatten() == full
+    assert [s.role for s in sp.segments] == ["system", "user", "assistant"]
+    assert sp.segments[-1].tokens[0] == 12
+    assert sp.trailing_tokens == 0
+
+
+def test_tokenize_segmented_chat_gemma4_closed_round_keeps_its_own_segment():
+    """A round whose message has content closes the turn with ``<turn|>``; the
+    open round after it is then its own segment, with every role aligned."""
+    tok = _Gemma4Tokenizer()
+    messages = [
+        *_GEMMA4_SYSTEM_USER,
+        _gemma4_tool_turn("c1", "r1", content="A"),
+        _gemma4_tool_turn("c2", "r2"),
+    ]
+    full = tok.apply_chat_template(messages)
+    sp = tokenize_segmented_chat(tok, messages, full_tokens=list(full))
+
+    assert sp.flatten() == full
+    assert [s.role for s in sp.segments] == ["system", "user", "assistant", "assistant"]
+    assert sp.segments[2].tokens[-1] == 106
+    assert sp.trailing_tokens == 0
+
+
+def test_tokenize_segmented_chat_open_turn_without_any_boundary_falls_back():
+    tok = _Gemma4Tokenizer()
+    messages = [_gemma4_tool_turn("c1", "r1")]
+    full = tok.apply_chat_template(messages)
+    sp = tokenize_segmented_chat(tok, messages, full_tokens=list(full))
 
     assert len(sp.segments) == 1
     assert sp.snapshot_points(0) == []
@@ -1298,6 +1433,65 @@ def test_fetch_nearest_drops_checkpoint_shorter_than_key():
     assert len(store) == 0
 
 
+def test_drive_subchunks_pure_rotating_prefill(monkeypatch):
+    """Pure sliding-window layouts (Gemma 3/4, gpt-oss) used to be prefilled
+    in one forward. On the generation stream a chunked prefill matches it to
+    bf16 noise (Gemma 4 at 19k tokens: KL 3.6e-7, identical greedy output), and
+    one forward made the sliding layers attend over the whole prompt: a 19k
+    Gemma 4 prefill took 54 s instead of 29 s."""
+    import olmlx.engine.inference as inf
+
+    monkeypatch.setattr(inf, "_PREFILL_CHUNK", 2)
+    model = _DummyModel()
+    store = PromptCacheStore(max_slots=8)
+    sp = SegmentedPrompt(segments=[Segment(tokens=[1, 2, 3, 4, 5, 6, 7], role="user")])
+
+    suffix = _drive_segmented_prefill(
+        model=model,
+        segmented=sp,
+        cache=[RotatingKVCache(max_size=4, keep=0)],
+        insert_checkpoint=store.insert_checkpoint,
+    )
+
+    assert model.calls == [[1, 2], [3, 4], [5, 6]]
+    assert suffix == [7]
+
+
+def test_drive_pure_rotating_cold_start_keeps_the_usual_checkpoints():
+    """A pure sliding-window layout snapshots where every other layout does:
+    the system prompt and the end of the final message. Its old snapshot of
+    the whole prompt included the generation prompt, which the next turn
+    replaces, so turn 2 of every conversation missed the cache."""
+    tok = _FakeTokenizer()
+    messages = [
+        {"role": "system", "content": "AB"},
+        {"role": "user", "content": "CD"},
+    ]
+    flat = _prompt_with_generation_suffix(messages)
+    end_of_system = len(tok.apply_chat_template(messages[:1]))
+    end_of_user = len(tok.apply_chat_template(messages))
+    sp = tokenize_segmented_chat(tok, messages, full_tokens=flat)
+    model = _DummyModel()
+    store = PromptCacheStore(max_slots=8)
+
+    _drive_segmented_prefill(
+        model=model,
+        segmented=sp,
+        cache=[RotatingKVCache(max_size=4, keep=0)],
+        insert_checkpoint=store.insert_checkpoint,
+    )
+
+    assert model.calls == [
+        flat[:end_of_system],
+        flat[end_of_system:end_of_user],
+        flat[end_of_user:-1],
+    ]
+    hit = store.fetch_nearest(flat[:end_of_user] + [3, 99])
+    assert hit is not None
+    assert hit[0].tokens == flat[:end_of_user]
+    assert len(store) == 2
+
+
 def test_drive_pure_rotating_cancel_before_prefill_skips_snapshot():
     cancel = threading.Event()
     cancel.set()
@@ -1523,10 +1717,10 @@ def test_drive_cold_start_also_keeps_the_shared_system_prompt_checkpoint():
     assert hit[0].tokens == flat[:end_of_user]
 
 
-def test_setup_keeps_pure_rotating_single_message_on_stream_generate(monkeypatch):
-    """Pure-RotatingKVCache layouts (gpt-oss, Gemma 3) prefill the drive in one
-    forward. A single-message request must keep skipping the drive so a long
-    one-shot prompt is prefilled by stream_generate in bounded steps."""
+def test_setup_drives_pure_rotating_single_message(monkeypatch):
+    """A pure sliding-window layout takes the drive for a single message
+    followed by a generation prompt, like any other layout: the drive
+    sub-chunks now, and the end of that message is what turn 2 reuses."""
     from olmlx.engine import inference as inference_mod
     from olmlx.engine.inference import _setup_prompt_cache
 
@@ -1560,8 +1754,8 @@ def test_setup_keeps_pure_rotating_single_message_on_stream_generate(monkeypatch
         )
     )
 
-    assert cs.deferred_prefill is None
-    assert cs.prompt == tokens
+    assert cs.deferred_prefill is not None
+    assert cs.prompt == [tokens[-1]]
 
 
 def test_drive_aborts_with_memory_error_past_the_memory_limit(monkeypatch):

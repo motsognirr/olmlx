@@ -951,6 +951,24 @@ class TestModelConfig:
         mc = ModelConfig(hf_path="org/model", moe_gate_up_fusion=value)
         assert mc.resolved_moe_gate_up_fusion() is value
 
+    def test_text_only_default_none(self):
+        assert ModelConfig.from_entry({"hf_path": "org/model"}).text_only is None
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_text_only_parsed(self, value):
+        mc = ModelConfig.from_entry({"hf_path": "org/model", "text_only": value})
+        assert mc.text_only is value
+
+    def test_text_only_non_bool_rejected(self):
+        with pytest.raises(ValueError, match="text_only"):
+            ModelConfig.from_entry({"hf_path": "org/model", "text_only": "yes"})
+
+    def test_text_only_round_trip(self):
+        mc = ModelConfig(hf_path="org/model", text_only=True)
+        entry = mc.to_entry()
+        assert isinstance(entry, dict) and entry["text_only"] is True
+        assert ModelConfig.from_entry(entry).text_only is True
+
     def test_batch_sizes_default_none(self):
         """The per-model batch-size knobs default to None (globals apply)."""
         mc = ModelConfig.from_entry({"hf_path": "org/model"})
