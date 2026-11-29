@@ -57,7 +57,62 @@ class TestDetectCaps:
         tok.chat_template = "{% if enable_thinking %}<think>{% endif %}{{ messages }}"
         caps = detect_caps(tok)
         assert caps.supports_enable_thinking is True
+        assert caps.thinking_kwarg == "enable_thinking"
         assert caps.has_thinking_tags is True
+
+    def test_reasoning_switch_template(self):
+        """GigaChat 4 switches thinking with a boolean ``reasoning`` variable
+        (defaulted inside the template) instead of ``enable_thinking``."""
+        tok = MagicMock()
+        tok.chat_template = (
+            "{%- if reasoning is not defined or reasoning is none -%}"
+            "{%- set reasoning = True -%}{%- endif -%}"
+            "{{ messages }}assistant"
+            "{%- if reasoning -%}<think>{%- else -%}<think></think>{%- endif -%}"
+        )
+        caps = detect_caps(tok)
+        assert caps.supports_enable_thinking is True
+        assert caps.thinking_kwarg == "reasoning"
+
+    def test_template_with_loop_controls_is_still_parsed(self):
+        """GigaChat 4's template uses ``{% break %}``, which plain Jinja
+        can't parse. transformers renders with the loop-controls extension,
+        and detection must parse the same dialect, or it falls back to
+        substring matching and misses the ``reasoning`` switch."""
+        tok = MagicMock()
+        tok.chat_template = (
+            "{%- if reasoning is not defined -%}{%- set reasoning = True -%}"
+            "{%- endif -%}"
+            "{%- for m in messages -%}{%- if m.stop -%}{%- break -%}{%- endif -%}"
+            "{{ m.content }}{%- endfor -%}"
+            "{%- if reasoning -%}<think>{%- endif -%}"
+        )
+        caps = detect_caps(tok)
+        assert caps.supports_enable_thinking is True
+        assert caps.thinking_kwarg == "reasoning"
+
+    def test_enable_thinking_wins_over_reasoning(self):
+        tok = MagicMock()
+        tok.chat_template = (
+            "{% if enable_thinking %}<think>{% endif %}{{ reasoning }}{{ messages }}"
+        )
+        assert detect_caps(tok).thinking_kwarg == "enable_thinking"
+
+    def test_reasoning_variable_without_think_tags_is_not_a_switch(self):
+        tok = MagicMock()
+        tok.chat_template = "{% if reasoning %}R{% endif %}{{ messages }}"
+        caps = detect_caps(tok)
+        assert caps.supports_enable_thinking is False
+        assert caps.thinking_kwarg == "enable_thinking"
+
+    def test_message_reasoning_field_is_not_a_switch(self):
+        # ``message.reasoning`` is an attribute, not a template variable.
+        tok = MagicMock()
+        tok.chat_template = (
+            "{% for message in messages %}<think>{{ message.reasoning }}</think>"
+            "{% endfor %}"
+        )
+        assert detect_caps(tok).supports_enable_thinking is False
 
     def test_reasoning_effort_template(self):
         # gpt-oss / Harmony style: a reasoning_effort variable, no enable_thinking.

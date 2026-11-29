@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 # upstream model_type -> vendored module
 _BACKPORTS = {
     "flint": "olmlx.engine.backports.flint",
+    "gigachat4": "olmlx.engine.backports.gigachat4",
 }
 
 _installed = False

@@ -20,6 +20,25 @@ def _only_dump(dir_):
     return json.loads(files[0].read_text())
 
 
+class TestEnabledDir:
+    def test_real_paths_enable_it(self, tmp_path):
+        assert debug_dump.enabled_dir(str(tmp_path)) == tmp_path
+        assert debug_dump.enabled_dir(tmp_path) == tmp_path
+
+    def test_unset_is_off(self):
+        assert debug_dump.enabled_dir(None) is None
+        assert debug_dump.enabled_dir("") is None
+
+    def test_magicmock_setting_is_off(self):
+        """A MagicMock implements ``__fspath__`` (it returns
+        ``MagicMock/settings.debug_dump_dir/<id>``), so it passes an
+        ``os.PathLike`` check: every test with mocked settings then wrote
+        dumps into the working tree."""
+        from unittest.mock import MagicMock
+
+        assert debug_dump.enabled_dir(MagicMock().debug_dump_dir) is None
+
+
 class TestWriteDump:
     def test_writes_one_json_file_named_by_request_id(self, tmp_path):
         path = debug_dump.write_dump(

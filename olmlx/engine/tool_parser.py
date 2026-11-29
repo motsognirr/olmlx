@@ -7,6 +7,7 @@ Supported formats:
 - Mistral: [TOOL_CALLS] [{"name": ..., "arguments": ...}]
 - Llama 3.x: <|python_tag|>{"name": ..., "parameters": ...}
 - DeepSeek: <|tool_calls_begin|>...<|tool_calls_end|>
+- GigaChat 4: <｜GCML｜tool_calls><｜GCML｜invoke name="..."><｜GCML｜parameter name="..." string="true|false">...
 - MiniMax: <minimax:tool_call><invoke name="..."><parameter name="...">...</parameter></invoke></minimax:tool_call>
 - Bare JSON: {"name": "...", "arguments": {...}} (on its own line or at text start)
 """
@@ -15,6 +16,7 @@ import json
 import logging
 import re
 import uuid
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +104,27 @@ _MINIMAX_INVOKE_RE = re.compile(
     r'<invoke\b[^>]*\bname="([^"]*)"[^>]*>(.*?)</invoke>', re.DOTALL
 )
 _MINIMAX_PARAM_RE = re.compile(
-    r'<parameter\s+name="([^"]*)">(.*?)</parameter>', re.DOTALL
+    r'<parameter\s+name="([^"]{0,256})">(.*?)</parameter>', re.DOTALL
 )
+
+# GigaChat 4 (GCML, DeepSeek's DSML with another tag name):
+# <｜GCML｜tool_calls><｜GCML｜invoke name="Name">
+# <｜GCML｜parameter name="key" string="true">value</｜GCML｜parameter>
+# </｜GCML｜invoke></｜GCML｜tool_calls>
+# The closing tag is optional: generation can end at the last </invoke>.
+#
+# Only the opening tags are regexes. Their closing tags are found with
+# ``str.find``, and a scan stops at the first opener with no closer: an
+# ``<open>(.*?)<close>`` regex rescans to the end of the text from every
+# unclosed opener (20k of them took 53 s).
+_GCML_TOOL_OPEN = "<｜GCML｜tool_calls>"
+_GCML_TOOL_CLOSE = "</｜GCML｜tool_calls>"
+_GCML_INVOKE_OPEN_RE = re.compile(r'<｜GCML｜invoke\s+name="([^"]{0,256})"\s*>')
+_GCML_INVOKE_CLOSE = "</｜GCML｜invoke>"
+_GCML_PARAM_OPEN_RE = re.compile(
+    r'<｜GCML｜parameter\s+name="([^"]{0,256})"(?:\s+string="(true|false)")?\s*>'
+)
+_GCML_PARAM_CLOSE = "</｜GCML｜parameter>"
 
 # Bare JSON: find `{` at line start (possibly followed by whitespace/newline then "name")
 _BARE_JSON_START_RE = re.compile(r'(?:^|\n)\s*(\{)\s*"name"', re.MULTILINE)
@@ -431,6 +452,114 @@ def _try_minimax(text: str) -> tuple[list[dict], str]:
                     "_span": span,
                 }
             )
+    return tool_uses, text
+
+
+def _scan_gcml_elements(
+    text: str,
+    open_re: re.Pattern,
+    close: str,
+    start: int,
+    end: int,
+    *,
+    nested_opener_drops: bool = False,
+) -> list[tuple[re.Match, int, int]]:
+    """``(opening tag match, body end, element end)`` for each closed element
+    in ``text[start:end]``, pairing every opener with the nearest closer.
+
+    Stops at the first opener with no closer: nothing after it can close
+    either, and going on would rescan the tail once per opener.
+
+    With ``nested_opener_drops``, an element whose body holds another opener
+    is dropped and the scan resumes at that opener: the model left out a
+    closing tag, and pairing across it would hand one call the next call's
+    parameters.
+    """
+    elements = []
+    pos = start
+    body_end = -1  # the last closer found; reused while it is still ahead
+    while True:
+        opener = open_re.search(text, pos, end)
+        if opener is None:
+            break
+        if body_end < opener.end():
+            body_end = text.find(close, opener.end(), end)
+            if body_end == -1:
+                break
+        if nested_opener_drops:
+            inner = open_re.search(text, opener.end(), body_end)
+            if inner is not None:
+                pos = inner.start()
+                continue
+        pos = body_end + len(close)
+        elements.append((opener, body_end, pos))
+    return elements
+
+
+def _parse_gcml_params(text: str, start: int, end: int) -> dict:
+    """``string="true"`` values are text, verbatim; the rest are JSON."""
+    params: dict = {}
+    for opener, body_end, _ in _scan_gcml_elements(
+        text, _GCML_PARAM_OPEN_RE, _GCML_PARAM_CLOSE, start, end
+    ):
+        value: Any = text[opener.end() : body_end]
+        if opener.group(2) != "true":
+            try:
+                value = json.loads(value)
+            except (json.JSONDecodeError, ValueError):
+                value = value.strip()
+        params[opener.group(1).strip()] = value
+    return params
+
+
+def _try_gcml(text: str) -> tuple[list[dict], str]:
+    """Parse GigaChat 4 <｜GCML｜tool_calls> blocks."""
+    tool_uses = []
+    pos = 0
+    while True:
+        block_start = text.find(_GCML_TOOL_OPEN, pos)
+        if block_start == -1:
+            break
+        body_start = block_start + len(_GCML_TOOL_OPEN)
+        body_end = text.find(_GCML_TOOL_CLOSE, body_start)
+        closed = body_end != -1
+        if not closed:
+            body_end = len(text)
+        invokes = _scan_gcml_elements(
+            text,
+            _GCML_INVOKE_OPEN_RE,
+            _GCML_INVOKE_CLOSE,
+            body_start,
+            body_end,
+            nested_opener_drops=True,
+        )
+        # A block cut off before its closing tag runs to the end of the
+        # text. Only what precedes the end of its last complete invoke is
+        # the tool call; anything after stays visible.
+        if closed:
+            block_end = body_end + len(_GCML_TOOL_CLOSE)
+        elif invokes:
+            block_end = invokes[-1][2]
+        else:
+            break
+        span = (block_start, block_end)
+        for opener, invoke_body_end, _ in invokes:
+            name = opener.group(1).strip()
+            if not name:
+                logger.warning("Skipping GCML invoke with empty name")
+                continue
+            tool_uses.append(
+                {
+                    "type": "tool_use",
+                    "id": _make_tool_use_id(),
+                    "name": name,
+                    "input": _parse_gcml_params(text, opener.end(), invoke_body_end),
+                    "_span": span,
+                }
+            )
+        if not closed:
+            break
+        pos = block_end
     return tool_uses, text
 
 
@@ -864,6 +993,7 @@ def parse_model_output(
             _try_llama,
             _try_deepseek,
             _try_minimax,
+            _try_gcml,
             _try_xml_func,
             _try_bare_json,
         ]

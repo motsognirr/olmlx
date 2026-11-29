@@ -12,10 +12,9 @@ from __future__ import annotations
 import itertools
 import json
 import logging
-import os
 import re
 import time
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -26,9 +25,10 @@ def enabled_dir(value: Any) -> Path | None:
     """The dump directory if *value* is a real path setting, else None.
 
     Type check, not truthiness: a MagicMock ``settings`` in tests must not
-    turn dumping on.
+    turn dumping on. ``os.PathLike`` is too wide for that, because a
+    MagicMock implements ``__fspath__``.
     """
-    if isinstance(value, (str, os.PathLike)) and str(value):
+    if isinstance(value, (str, PurePath)) and str(value):
         return Path(value)
     return None
 

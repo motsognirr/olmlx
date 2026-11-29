@@ -485,6 +485,62 @@ def test_message_boundary_token_ids_picks_up_gemma4_turn_end():
     assert _message_boundary_token_ids(_Gemma4Tokenizer()) == {1, 106}
 
 
+class _GigaChat4Tokenizer:
+    """GigaChat 4-style template. A message ends with ``<|message_sep|>\\n\\n``
+    (one token, 201, newlines included); ``eos_token_id`` is ``</s>`` (2),
+    which a prompt never contains. Declared tools render as an extra
+    ``function descriptions`` turn after the system message, and consecutive
+    tool results share one ``function result`` turn."""
+
+    bos_token_id = 1
+    eos_token_id = 2
+    unk_token_id = None
+
+    def convert_tokens_to_ids(self, tok_str):
+        return {"<|message_sep|>\n\n": 201}.get(tok_str, self.unk_token_id)
+
+    def render(self, messages, tools=False):
+        ROLE = {"system": 10, "user": 11, "assistant": 12, "tool": 13}
+        out = [1]
+        prev = None
+        for k, m in enumerate(messages):
+            if m["role"] == "tool" and prev == "tool":
+                out.pop()  # the run's separator moves after this result
+            else:
+                out.append(ROLE[m["role"]])
+            out.extend(ord(c) for c in m["content"])
+            out.append(201)
+            if tools and k == 0:
+                out.extend([14, 99, 201])  # function descriptions turn
+            prev = m["role"]
+        return out + [12, 30]  # assistant<|role_sep|>\n<think>
+
+
+def test_message_boundary_token_ids_picks_up_gigachat4_message_sep():
+    """Without it the only boundary token is ``</s>``, which no prompt
+    contains: every request falls back to one segment and stores nothing."""
+    assert _message_boundary_token_ids(_GigaChat4Tokenizer()) == {2, 201}
+
+
+def test_tokenize_segmented_chat_gigachat4_tool_round():
+    tok = _GigaChat4Tokenizer()
+    messages = [
+        {"role": "system", "content": "S"},
+        {"role": "user", "content": "U"},
+        {"role": "assistant", "content": "call"},
+        {"role": "tool", "content": "r1"},
+        {"role": "tool", "content": "r2"},
+    ]
+    full = tok.render(messages, tools=True)
+    sp = tokenize_segmented_chat(tok, messages, full_tokens=list(full))
+
+    assert sp.flatten() == full
+    # system, function descriptions, user, assistant, one tool run.
+    assert len(sp.segments) == 5
+    assert sp.final_message_end() == len(full) - 2
+    assert full[sp.final_message_end() - 1] == 201
+
+
 def test_tokenize_segmented_chat_gemma4_first_turn_ends_at_user_message():
     tok = _Gemma4Tokenizer()
     full = tok.apply_chat_template(_GEMMA4_SYSTEM_USER)

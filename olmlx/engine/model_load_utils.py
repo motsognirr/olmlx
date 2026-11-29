@@ -220,6 +220,35 @@ def _materialize_image_model(model: Any) -> None:
     _materialize_module_buffers(model)
 
 
+def _backport_tokenizer_config(load_path: Any) -> dict[str, Any] | None:
+    """Tokenizer kwargs that keep a backported architecture's repo code unrun.
+
+    ``AutoTokenizer`` first loads the *model* config to pick a tokenizer
+    class. For a ``model_type`` transformers doesn't know, ``config.json``'s
+    ``auto_map`` sends that to a ``configuration_*.py`` shipped in the repo,
+    which the default ``trust_remote_code=True`` would import and execute.
+    The model itself comes from our vendored module, so nothing needs that
+    file: handing ``AutoTokenizer`` a blank config skips the lookup, and the
+    tokenizer class then comes from ``tokenizer_config.json``.
+
+    Returns None (keep the default) unless the directory holds a backported
+    architecture whose config names repo code.
+    """
+    from olmlx.engine.backports import _BACKPORTS
+
+    try:
+        cfg = json.loads((Path(load_path) / "config.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(cfg, dict) or cfg.get("model_type") not in _BACKPORTS:
+        return None
+    if not cfg.get("auto_map"):
+        return None
+    from transformers import PreTrainedConfig
+
+    return {"trust_remote_code": False, "config": PreTrainedConfig()}
+
+
 def _load_with_model_type_fallback(mlx_lm, load_path, **kwargs):
     """Load model + tokenizer, remapping unrecognised model_type if needed.
 
@@ -252,6 +281,14 @@ def _load_with_model_type_fallback(mlx_lm, load_path, **kwargs):
         return gemma4_unified
 
     _sanitize_model_config_in_place(load_path)
+    backport_tokenizer_config = _backport_tokenizer_config(load_path)
+    if backport_tokenizer_config is not None:
+        # Merged over a caller's ``tokenizer_config``, not defaulted under
+        # it: a caller that passes one must not switch repo code back on.
+        kwargs["tokenizer_config"] = {
+            **(kwargs.get("tokenizer_config") or {}),
+            **backport_tokenizer_config,
+        }
     kwargs.setdefault("tokenizer_config", {"trust_remote_code": True})
     try:
         model, tokenizer = mlx_lm.load(str(load_path), **kwargs)
