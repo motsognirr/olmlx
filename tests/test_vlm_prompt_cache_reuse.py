@@ -41,8 +41,8 @@ class _Flat:
         return True
 
 
-async def _setup(cache, cached_ids, prompt_ids):
-    store = VlmPromptCacheStore(capacity=2)
+async def _setup(cache, cached_ids, prompt_ids, store=None):
+    store = store if store is not None else VlmPromptCacheStore(capacity=2)
     state = PromptCacheState()
     state.update(cached_ids, cache)
     await store.async_insert("", state)
@@ -75,6 +75,21 @@ async def test_wrapped_window_needing_trim_reports_no_reuse(caplog):
     assert creation == len(prompt)
     assert "full prefill" in caplog.text
     assert "prompt_cache_state" in gen_kwargs  # mlx-vlm still refreshes it
+
+
+@pytest.mark.asyncio
+async def test_unrollable_cache_counts_as_a_miss():
+    # Counting it as a hit (with 0 tokens reused) would show the cache as
+    # effective while every Gemma 4 agent turn cold-prefills.
+    store = VlmPromptCacheStore(capacity=2)
+    cached = list(range(N))
+    prompt = list(range(N - 10)) + [90000, 90001, 90002]
+    await _setup([_Flat(N), _Rotating(N)], cached, prompt, store=store)
+    assert store.metrics() == {
+        "vlm_cache_hits": 0,
+        "vlm_cache_misses": 1,
+        "vlm_cache_tokens_reused": 0,
+    }
 
 
 @pytest.mark.asyncio

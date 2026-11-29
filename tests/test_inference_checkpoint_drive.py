@@ -1939,3 +1939,43 @@ def test_drive_memory_probe_failure_disables_the_guard(monkeypatch):
     assert suffix == [flat[-1]]
     assert sum(len(c) for c in model.calls) == len(flat) - 1
     assert len(stored) == 1
+
+
+def test_chunked_prefill_with_snapshot_matches_one_forward_on_wrapped_window():
+    """The premise for chunking pure-RotatingKVCache layouts like any other:
+    prefilling up to a message boundary, snapshotting there, and continuing
+    in sub-chunks from the snapshot gives the logits of one forward, even
+    after the sliding window has wrapped. (#414 forced one forward for these
+    layouts; the corruption it was chasing came from the wrong Metal stream.)
+    """
+    from mlx_lm.models import gemma3_text
+
+    from olmlx.engine.kv_budget import _is_pure_rotating_cache
+    from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
+
+    mx.random.seed(0)
+    args = gemma3_text.ModelArgs(
+        model_type="gemma3_text",
+        hidden_size=32,
+        num_hidden_layers=3,
+        intermediate_size=64,
+        num_attention_heads=2,
+        head_dim=16,
+        num_key_value_heads=1,
+        vocab_size=64,
+        query_pre_attn_scalar=16,
+        sliding_window=8,
+        sliding_window_pattern=3,  # layers 0-1 sliding, layer 2 global
+    )
+    model = gemma3_text.Model(args)
+    tokens = mx.array([[(7 * i + 3) % 64 for i in range(26)]])
+    ref = model(tokens, cache=model.make_cache())[:, -1]
+
+    cache = model.make_cache()
+    assert _is_pure_rotating_cache(cache)
+    boundary, chunk = 11, 4  # boundary is past the 8-token window
+    model(tokens[:, :boundary], cache=cache)
+    resumed = snapshot_cache_for_persistence(cache, eager_eval=True)
+    for start in range(boundary, tokens.shape[1], chunk):
+        out = model(tokens[:, start : start + chunk], cache=resumed)
+    assert mx.allclose(out[:, -1], ref, atol=1e-4).item()
