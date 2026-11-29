@@ -625,6 +625,8 @@ Images must be raw base64 without a `data:image/...;base64,` prefix.
 }
 ```
 
+**Qwen3.8-Flash-Next and Edge0 reuse the prompt cache in text chats.** These `qwen4_exp` models can't use `text_only` (mlx-lm has no module for them), but their text-only chat requests keep per-message checkpoints anyway, so each turn prefills only what is new. No setting is needed. Requests with images still re-read the whole conversation. Measured on Qwen3.8-Flash-Next-4bit with a 4k-token prompt: the second turn took 20 s and the third 9.6 s, against 64 s without the cache.
+
 ### Image Generation Models
 
 Text-to-image models (Qwen-Image-2.1, Qwen-Image-2512, served on

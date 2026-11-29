@@ -67,6 +67,8 @@ from olmlx.engine.cache_capabilities import (  # noqa: F401
     _layer_layout_is_mixed_excluded,
     _cache_supports_checkpoint_persistence,
     _cache_supports_persistence,
+    _VLM_CHECKPOINT_MODEL_TYPES,
+    _vlm_model_type,
 )
 from olmlx.engine.loaded_model import (  # noqa: F401
     ModelLoadTimeoutError,
@@ -2140,11 +2142,13 @@ class ModelManager(SpeculativeLoaderMixin):
             ckpt_ok = _cache_supports_checkpoint_persistence(probe_cache)
             # Checkpoint path is preferred for non-trimmable layouts; for
             # trimmable layouts the existing flat path is simpler and
-            # equivalent — keep flat.  VLMs are explicitly excluded: the
-            # path's _drive_segmented_prefill calls ``model(arr, cache=cache)``
-            # text-only, which crashes (mlx-vlm models require image inputs)
-            # or silently produces wrong cache state.  mlx-vlm also doesn't
-            # forward ``prompt_cache`` from gen_kwargs.  KV-quant wrappers
+            # equivalent — keep flat.  VLMs are excluded unless their
+            # language model is known to take text-only token input
+            # (``_VLM_CHECKPOINT_MODEL_TYPES``, #745): their text requests
+            # drive ``model.language_model`` and hand mlx-vlm the result as a
+            # ``PromptCacheState`` (``_setup_vlm_via_checkpoint_path``). For
+            # any other VLM a token-only forward may crash or build wrong
+            # cache state, so it keeps mlx-vlm's own reuse.  KV-quant wrappers
             # (TurboQuant / SpectralQuant) are no longer excluded:
             # ``TurboQuantKVCache.__deepcopy__`` handles the ``mx.Dtype``
             # pickle hazard and eager-evals the private dequant side buffers
@@ -2155,7 +2159,9 @@ class ModelManager(SpeculativeLoaderMixin):
             lm.uses_checkpoint_persistence = (
                 ckpt_ok
                 and not trim_ok
-                and not lm.is_vlm
+                and (
+                    not lm.is_vlm or _vlm_model_type(lm) in _VLM_CHECKPOINT_MODEL_TYPES
+                )
                 and not _kv_quant_blocks_snapshot(lm.kv_cache_quant)
             )
             lm.supports_cache_trim = trim_ok
