@@ -93,6 +93,17 @@ async def test_unrollable_cache_counts_as_a_miss():
 
 
 @pytest.mark.asyncio
+async def test_stored_state_sharing_no_prefix_counts_as_a_miss():
+    store = VlmPromptCacheStore(capacity=2)
+    cached = list(range(N))
+    prompt = [90000 + i for i in range(20)]
+    read, _, _ = await _setup([_Flat(N), _Flat(N)], cached, prompt, store=store)
+    assert read == 0
+    assert store.metrics()["vlm_cache_hits"] == 0
+    assert store.metrics()["vlm_cache_misses"] == 1
+
+
+@pytest.mark.asyncio
 async def test_exact_extension_of_a_wrapped_window_is_reused():
     # The new prompt starts with the whole cached sequence: no rollback, so
     # even a wrapped window is reusable.

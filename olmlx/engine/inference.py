@@ -2423,9 +2423,10 @@ async def _setup_vlm_prompt_cache(
                 cache_id,
             )
             read = 0
-            store.note_miss()
-        else:
+        if read:
             store.note_hit(reused_tokens=read)
+        else:
+            store.note_miss()
     else:
         state = PromptCacheState()
         await store.async_insert(cache_id, state)

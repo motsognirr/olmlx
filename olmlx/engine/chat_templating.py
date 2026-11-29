@@ -452,8 +452,11 @@ def tokenize_segmented_chat(
 
     A prompt that ends inside an open model turn (Gemma 4 after a tool call,
     see ``_ends_in_open_model_turn``) has no EOM for its final message: that
-    turn becomes the final segment with no ``trailing_tokens``, and runs of
-    assistant messages continuing one turn are collapsed like tool runs.
+    turn becomes the final segment, and runs of assistant messages continuing
+    one turn are collapsed like tool runs. The next request extends such a
+    prompt verbatim, so its last token, the one the drive leaves to
+    ``stream_generate``, is recorded as ``trailing_tokens=1``, which puts the
+    deepest snapshot just before it.
 
     Falls back to a single-segment prompt when the tokenizer exposes no EOM
     token or there are fewer EOMs than messages even after collapsing tool
@@ -567,8 +570,12 @@ def tokenize_segmented_chat(
 
     if open_turn:
         # The open turn is the final segment. No generation prompt follows
-        # it: the next request extends the whole prompt.
-        trailing = 0
+        # it: the next request extends the whole prompt verbatim. The drive
+        # leaves the last token to stream_generate, so count it as trailing:
+        # the deepest snapshot then lands just before it, and the next tool
+        # round prefills only its new call and response rather than the
+        # whole open turn.
+        trailing = 1
         boundaries.append(len(full))
     else:
         # Extend the last boundary to include any trailing template tokens

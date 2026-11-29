@@ -498,9 +498,10 @@ def test_tokenize_segmented_chat_gemma4_first_turn_ends_at_user_message():
 def test_tokenize_segmented_chat_keeps_gemma4_open_tool_turn():
     """After a tool call the prompt ends inside the still-open model turn: no
     ``<turn|>`` and no generation prompt. The next request extends the whole
-    prompt, so the open turn is the final segment, with nothing trailing it.
-    Falling back to one segment here left the pure-rotating drive unused, so
-    no Gemma 4 agent turn ever stored a checkpoint."""
+    prompt, so the open turn is the final segment, and its deepest snapshot
+    is just before the token the drive leaves to stream_generate. Falling
+    back to one segment here left the pure-rotating drive unused, so no
+    Gemma 4 agent turn ever stored a checkpoint."""
     tok = _Gemma4Tokenizer()
     messages = [*_GEMMA4_SYSTEM_USER, _gemma4_tool_turn("c1", "r1")]
     full = tok.apply_chat_template(messages)
@@ -509,9 +510,34 @@ def test_tokenize_segmented_chat_keeps_gemma4_open_tool_turn():
     assert sp.flatten() == full
     assert [s.role for s in sp.segments] == ["system", "user", "assistant"]
     assert sp.segments[-1].tokens == [12, 20, 99, 49, 21, 22, 114, 49, 23]
-    assert sp.trailing_tokens == 0
-    assert sp.final_message_end() is None
-    assert sp.snapshot_points(0) == [(6, "user")]
+    assert sp.trailing_tokens == 1
+    assert sp.final_message_end() == len(full) - 1
+    assert sp.snapshot_points(0) == [(3, "system"), (len(full) - 1, "assistant")]
+    assert sp.snapshot_points(6) == [(len(full) - 1, "assistant")]
+
+
+def test_gemma4_open_turn_snapshot_is_a_prefix_of_the_next_round():
+    """Each tool round extends the open turn verbatim, so the round's deepest
+    checkpoint lets the next round prefill only the new call and response.
+    Snapshotting only up to the user message re-prefilled the whole open
+    turn, every earlier call and response, on every round."""
+    tok = _Gemma4Tokenizer()
+    round1 = [*_GEMMA4_SYSTEM_USER, _gemma4_tool_turn("c1", "r1")]
+    round2 = [
+        *_GEMMA4_SYSTEM_USER,
+        _gemma4_tool_turn("c1", "r1", content="\n"),
+        _gemma4_tool_turn("c2", "r2"),
+    ]
+    full1 = tok.apply_chat_template(round1)
+    full2 = tok.apply_chat_template(round2)
+    sp1 = tokenize_segmented_chat(tok, round1, full_tokens=list(full1))
+
+    ((deepest, role),) = sp1.snapshot_points(6)
+    assert (deepest, role) == (len(full1) - 1, "assistant")
+    assert full2[:deepest] == full1[:deepest]
+
+    sp2 = tokenize_segmented_chat(tok, round2, full_tokens=list(full2))
+    assert sp2.snapshot_points(deepest) == [(len(full2) - 1, "assistant")]
 
 
 def test_tokenize_segmented_chat_gemma4_open_turn_spans_continued_messages():
@@ -530,7 +556,7 @@ def test_tokenize_segmented_chat_gemma4_open_turn_spans_continued_messages():
     assert sp.flatten() == full
     assert [s.role for s in sp.segments] == ["system", "user", "assistant"]
     assert sp.segments[-1].tokens[0] == 12
-    assert sp.trailing_tokens == 0
+    assert sp.trailing_tokens == 1
 
 
 def test_tokenize_segmented_chat_gemma4_closed_round_keeps_its_own_segment():
@@ -548,7 +574,7 @@ def test_tokenize_segmented_chat_gemma4_closed_round_keeps_its_own_segment():
     assert sp.flatten() == full
     assert [s.role for s in sp.segments] == ["system", "user", "assistant", "assistant"]
     assert sp.segments[2].tokens[-1] == 106
-    assert sp.trailing_tokens == 0
+    assert sp.trailing_tokens == 1
 
 
 def test_tokenize_segmented_chat_open_turn_without_any_boundary_falls_back():

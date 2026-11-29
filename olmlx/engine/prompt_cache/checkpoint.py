@@ -28,7 +28,10 @@ class SegmentedPrompt:
     ``\\n<|im_start|>assistant\\n``). They are part of the last segment so
     ``flatten()`` equals the full prompt, but the next turn replaces them
     with the reply, so the end of the final message is the deepest point a
-    follow-up request shares with this one.
+    follow-up request shares with this one. A prompt ending inside an open
+    model turn (Gemma 4 after a tool call) has no generation prompt; the next
+    request extends it verbatim, so it records the one token the drive leaves
+    to ``stream_generate`` instead.
     """
 
     segments: list[Segment]
