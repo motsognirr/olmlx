@@ -283,7 +283,12 @@ def _load_with_model_type_fallback(mlx_lm, load_path, **kwargs):
     _sanitize_model_config_in_place(load_path)
     backport_tokenizer_config = _backport_tokenizer_config(load_path)
     if backport_tokenizer_config is not None:
-        kwargs.setdefault("tokenizer_config", backport_tokenizer_config)
+        # Merged over a caller's ``tokenizer_config``, not defaulted under
+        # it: a caller that passes one must not switch repo code back on.
+        kwargs["tokenizer_config"] = {
+            **(kwargs.get("tokenizer_config") or {}),
+            **backport_tokenizer_config,
+        }
     kwargs.setdefault("tokenizer_config", {"trust_remote_code": True})
     try:
         model, tokenizer = mlx_lm.load(str(load_path), **kwargs)

@@ -208,11 +208,15 @@ def estimate_kv_cache_bytes(
         full_attention = getattr(args, "full_attention_layers", None)
         if isinstance(full_attention, (list, tuple)) and full_attention:
             num_layers = len(full_attention)
-        # A sparse-attention indexer caches its keys beside the latents.
+        elements = num_layers * per_token
+        # A sparse-attention indexer caches its keys beside the latents, on
+        # every attention layer not listed as dense.
         index_head_dim = getattr(args, "index_head_dim", None)
         if getattr(args, "index_topk", None) and isinstance(index_head_dim, int):
-            per_token += index_head_dim
-        raw = num_layers * per_token * num_tokens * bytes_per_element
+            dense = getattr(args, "dense_attention_layers", None)
+            n_dense = len(dense) if isinstance(dense, (list, tuple)) else 0
+            elements += max(num_layers - n_dense, 0) * index_head_dim
+        raw = elements * num_tokens * bytes_per_element
         return int(raw * MEMORY_SAFETY_FACTOR)
 
     num_heads = args.num_attention_heads

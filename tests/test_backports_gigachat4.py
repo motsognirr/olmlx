@@ -291,6 +291,18 @@ class TestTokenizerLoadsWithoutRepoCode:
         assert seen["tokenizer_config"]["trust_remote_code"] is False
         assert "config" in seen["tokenizer_config"]
 
+        # A caller's own tokenizer_config keeps its other keys, but can't
+        # switch repo code back on.
+        seen.clear()
+        model_load_utils._load_with_model_type_fallback(
+            _FakeMlxLm,
+            tmp_path,
+            tokenizer_config={"trust_remote_code": True, "use_fast": True},
+        )
+        assert seen["tokenizer_config"]["trust_remote_code"] is False
+        assert "config" in seen["tokenizer_config"]
+        assert seen["tokenizer_config"]["use_fast"] is True
+
 
 class TestCheckpointPersistence:
     def test_layout_takes_the_checkpoint_path(self, model):

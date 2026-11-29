@@ -4885,6 +4885,12 @@ class TestEstimateKvCacheBytes:
         expected_raw = 8 * (2 * (512 + 64) + 128) * 1000 * 2
         assert result == int(expected_raw * _inf_mod.MEMORY_SAFETY_FACTOR)
 
+        # A dense attention layer has no indexer, so no indexer keys.
+        args.dense_attention_layers = [3, 7]
+        result = estimate_kv_cache_bytes(model, 1000)
+        expected_raw = (8 * 2 * (512 + 64) + 6 * 128) * 1000 * 2
+        assert result == int(expected_raw * _inf_mod.MEMORY_SAFETY_FACTOR)
+
     def test_gemma4_hybrid_attention_with_sliding_window(self):
         """Gemma 4-style hybrid model: sliding-window + full attention with per-layer head_dim.
 
