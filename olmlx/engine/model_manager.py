@@ -913,6 +913,7 @@ class ModelManager(SpeculativeLoaderMixin):
                 kv_eviction = model_config.resolved_kv_eviction()
                 weight_quant_str = model_config.resolved_weight_quant()
                 moe_gate_up_fusion = model_config.resolved_moe_gate_up_fusion()
+                text_only = model_config.text_only is True
                 # Whisper models (issue #366) have no LLM KV cache — never
                 # apply KV-cache quantization / spectral calibration to them.
                 # ``_detect_model_kind`` can fall through to a blocking
@@ -1126,6 +1127,7 @@ class ModelManager(SpeculativeLoaderMixin):
                         # manifest name here, not on the load worker (#760).
                         self._manifest_name_for(hf_path),
                         moe_gate_up_fusion=moe_gate_up_fusion,
+                        text_only=text_only,
                     )
                     timeout = settings.model_load_timeout
                     is_distributed = False
@@ -2927,6 +2929,7 @@ class ModelManager(SpeculativeLoaderMixin):
         image_config: Any = None,
         manifest_name: str | None = None,
         moe_gate_up_fusion: bool | None = None,
+        text_only: bool = False,
     ) -> tuple[Any, Any, bool, TemplateCaps, Any]:
         """Load a model, using config.json inspection to choose the right library.
 
@@ -3063,6 +3066,12 @@ class ModelManager(SpeculativeLoaderMixin):
                         weight_quant_str,
                         hf_path,
                     )
+                if text_only:
+                    logger.warning(
+                        "text_only is set but %s is loaded via Flash-MoE; "
+                        "text_only is not applied on the Flash-MoE code path.",
+                        hf_path,
+                    )
                 model, tokenizer, is_vlm, caps = self._load_flash_moe_model(
                     hf_path, load_path, flash_moe_dir, flash_moe_config=flash_moe_config
                 )
@@ -3116,6 +3125,12 @@ class ModelManager(SpeculativeLoaderMixin):
                         weight_quant_str,
                         hf_path,
                     )
+                if text_only:
+                    logger.warning(
+                        "text_only is set but %s is loaded via Flash; "
+                        "text_only is not applied on the Flash code path.",
+                        hf_path,
+                    )
                 model, tokenizer, is_vlm, caps, decoder = self._load_flash_model(
                     hf_path,
                     load_path,
@@ -3148,7 +3163,19 @@ class ModelManager(SpeculativeLoaderMixin):
             tokenizer = AutoTokenizer.from_pretrained(load_path)
             return model, tokenizer, False, TemplateCaps(), None
 
-        if kind == "vlm":
+        if kind == "vlm" and text_only:
+            # ``text_only`` (models.json): serve the language tower via mlx-lm.
+            # For Gemma 4 that is what makes prompt caching work across turns:
+            # mlx-vlm stores the post-generation state and can't roll its
+            # wrapped sliding-window layers back to the next prompt (whose
+            # template drops the thought channel), so it re-prefills every
+            # turn; the text path checkpoints at message boundaries instead.
+            logger.info(
+                "Loading VLM checkpoint %s on the text path (text_only): "
+                "image/audio input is not available",
+                hf_path,
+            )
+        elif kind == "vlm":
             # VLM detected — load with mlx-vlm directly
             try:
                 from olmlx.engine.vlm_load import load_vlm
@@ -3207,6 +3234,13 @@ class ModelManager(SpeculativeLoaderMixin):
 
         # Text or unknown — try mlx-lm first, fall back to mlx-vlm
         model, tokenizer, is_vlm, caps = self._try_lm_then_vlm(load_path, hf_path)
+        if text_only and is_vlm:
+            logger.warning(
+                "text_only is set for %s but mlx-lm could not load it (for "
+                "example Gemma 4 e2b/e4b's KV-shared layers); serving it via "
+                "mlx-vlm instead",
+                hf_path,
+            )
 
         # Apply HQQ weight quantization if configured.
         # The text path (including hybrid VLMs routed through mlx-lm)
@@ -3402,6 +3436,7 @@ class ModelManager(SpeculativeLoaderMixin):
         image_config: Any = None,
         manifest_name: str | None = None,
         moe_gate_up_fusion: bool | None = None,
+        text_only: bool = False,
     ) -> tuple[Any, Any, bool, TemplateCaps, bool, Any]:
         """Load a model and optionally shard it for distributed inference.
 
@@ -3428,6 +3463,7 @@ class ModelManager(SpeculativeLoaderMixin):
             image_config=image_config,
             manifest_name=manifest_name,
             moe_gate_up_fusion=moe_gate_up_fusion,
+            text_only=text_only,
         )
         is_distributed = False
 

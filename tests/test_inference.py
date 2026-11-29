@@ -5270,19 +5270,13 @@ class TestEstimateKvCacheBytesCacheLayout:
         quant: bool,
         owned=None,
         layers=None,
-        single_chunk: bool = True,
     ) -> int:
-        """Gemma 4's layout (Rotating + KVCache, no ``ArraysCache``) is
-        prefilled in ONE ``model()`` call, and a ``RotatingKVCache`` keeps
-        that whole first chunk, so its sliding layers peak at the full prompt
-        (``single_chunk``). Without a layout the estimate can't tell, and
-        charges window + one prefill chunk."""
+        """Every prefill path chunks, Gemma 4's pure-rotating layout included,
+        and a ``RotatingKVCache`` keeps ``max_size - 1 + S`` tokens while
+        prefilling a chunk of S, so its sliding layers peak at window + one
+        prefill chunk."""
         owned = self.N_LAYERS - self.N_SHARED if owned is None else owned
-        sliding_tokens = (
-            num_tokens
-            if single_chunk
-            else min(num_tokens, self.WINDOW + PREFILL_CHUNK_TOKENS)
-        )
+        sliding_tokens = min(num_tokens, self.WINDOW + PREFILL_CHUNK_TOKENS)
         raw = 0.0
         for i in range(owned) if layers is None else layers:
             if self._is_full(i):
@@ -5333,7 +5327,7 @@ class TestEstimateKvCacheBytesCacheLayout:
     def test_kv_shared_flag_honoured_without_make_cache(self):
         model = self._model(flags="mlx_lm", make_cache=False)
         assert estimate_kv_cache_bytes(model, 40000) == self._expected(
-            40000, quant=False, single_chunk=False
+            40000, quant=False
         )
 
     def test_sliding_cap_includes_prefill_chunk_without_layout(self):
@@ -5342,9 +5336,7 @@ class TestEstimateKvCacheBytesCacheLayout:
         one chunk, not at the window."""
         model = self._model(make_cache=False)
         n = self.WINDOW + PREFILL_CHUNK_TOKENS + 100  # the cap bites
-        assert estimate_kv_cache_bytes(model, n) == self._expected(
-            n, quant=False, single_chunk=False
-        )
+        assert estimate_kv_cache_bytes(model, n) == self._expected(n, quant=False)
 
     def test_rotating_entry_in_hybrid_layout_is_chunk_capped(self):
         """With an ``ArraysCache`` in the layout the prefill is chunked, so a
@@ -5387,10 +5379,10 @@ class TestEstimateKvCacheBytesCacheLayout:
         result = estimate_kv_cache_bytes(model, n, kv_cache_quant="turboquant:4")
         assert result == int(raw * _inf_mod.MEMORY_SAFETY_FACTOR)
 
-    def test_pure_rotating_layout_charges_full_prompt(self):
-        """gpt-oss: a pure-rotating layout (no ``ArraysCache``) prefills the
-        whole prompt in one call, and ``RotatingKVCache`` keeps that whole
-        first chunk — the sliding layers hold every prompt token."""
+    def test_pure_rotating_layout_is_chunk_capped(self):
+        """gpt-oss: a pure-rotating layout (no ``ArraysCache``) is prefilled in
+        chunks like any other (it used to take one call that kept every
+        prompt token), so its sliding layers peak at window + one chunk."""
         from mlx_lm.models.cache import RotatingKVCache
 
         args = MagicMock(spec=[])
@@ -5415,7 +5407,15 @@ class TestEstimateKvCacheBytesCacheLayout:
             side_effect=lambda: [RotatingKVCache(max_size=128) for _ in range(4)]
         )
         n = 100_000
-        expected = int(4 * 2 * 2 * 64 * n * 2 * _inf_mod.MEMORY_SAFETY_FACTOR)
+        expected = int(
+            4
+            * 2
+            * 2
+            * 64
+            * (128 + PREFILL_CHUNK_TOKENS)
+            * 2
+            * _inf_mod.MEMORY_SAFETY_FACTOR
+        )
         assert estimate_kv_cache_bytes(model, n) == expected
 
     def test_plain_entry_overrides_is_sliding(self):
@@ -5513,7 +5513,10 @@ class TestEstimateKvCacheBytesCacheLayout:
             layer.self_attn.n_kv_heads = None  # breaks introspection
         n = 40000
         owned = self.N_LAYERS - self.N_SHARED
-        raw = owned * 2 * 2 * 512 * n * 2  # single-chunk: rotating hold all n
+        sliding = min(n, self.WINDOW + PREFILL_CHUNK_TOKENS)
+        raw = sum(
+            2 * 2 * 512 * (n if self._is_full(i) else sliding) * 2 for i in range(owned)
+        )
         assert estimate_kv_cache_bytes(model, n) == int(
             raw * _inf_mod.MEMORY_SAFETY_FACTOR
         )
@@ -5554,11 +5557,11 @@ class TestEstimateKvCacheBytesCacheLayout:
         raw = 0.0
         for i in range(owned):
             # args: n_kv=1, head_dim=256 for every entry; the rotating ones
-            # hold the whole single-call prefill.
+            # are capped at window + one prefill chunk.
             if self._is_full(i):
                 raw += 2 * 256 * n * 2 * self._tq4_ratio(256)
             else:
-                raw += 2 * 256 * n * 2
+                raw += 2 * 256 * min(n, self.WINDOW + PREFILL_CHUNK_TOKENS) * 2
         result = estimate_kv_cache_bytes(model, n, kv_cache_quant="turboquant:4")
         assert result == int(raw * _inf_mod.MEMORY_SAFETY_FACTOR)
 
@@ -5622,11 +5625,11 @@ class TestEstimateKvCacheBytesCacheLayout:
         model = self._model(flags="mlx_lm")
         model.make_cache = MagicMock(side_effect=RuntimeError("boom"))
         assert estimate_kv_cache_bytes(model, 40000) == self._expected(
-            40000, quant=False, single_chunk=False
+            40000, quant=False
         )
         model.make_cache = MagicMock(return_value=MagicMock())
         assert estimate_kv_cache_bytes(model, 40000) == self._expected(
-            40000, quant=False, single_chunk=False
+            40000, quant=False
         )
 
 
@@ -7220,7 +7223,7 @@ class TestIsPureRotatingCache:
         return type(name, (), {})()
 
     def test_gpt_oss_like_kv_plus_rotating_is_pure_rotating(self):
-        from olmlx.engine.inference import _is_pure_rotating_cache
+        from olmlx.engine.kv_budget import _is_pure_rotating_cache
 
         cache = [
             self._layer(n)
@@ -7229,26 +7232,26 @@ class TestIsPureRotatingCache:
         assert _is_pure_rotating_cache(cache) is True
 
     def test_pure_full_attention_is_not(self):
-        from olmlx.engine.inference import _is_pure_rotating_cache
+        from olmlx.engine.kv_budget import _is_pure_rotating_cache
 
         assert _is_pure_rotating_cache([self._layer("KVCache")] * 3) is False
 
     def test_arrays_cache_present_is_not(self):
         # Hybrid SSM (Qwen3.5) — needs the two-chunk drive for GatedDeltaNet.
-        from olmlx.engine.inference import _is_pure_rotating_cache
+        from olmlx.engine.kv_budget import _is_pure_rotating_cache
 
         cache = [self._layer("ArraysCache"), self._layer("KVCache")]
         assert _is_pure_rotating_cache(cache) is False
 
     def test_mixed_rotating_and_arrays_is_not(self):
         # Qwen3-Next: has rotating AND arrays — keep two-chunk for the SSM part.
-        from olmlx.engine.inference import _is_pure_rotating_cache
+        from olmlx.engine.kv_budget import _is_pure_rotating_cache
 
         cache = [self._layer("RotatingKVCache"), self._layer("ArraysCache")]
         assert _is_pure_rotating_cache(cache) is False
 
     def test_empty_is_not(self):
-        from olmlx.engine.inference import _is_pure_rotating_cache
+        from olmlx.engine.kv_budget import _is_pure_rotating_cache
 
         assert _is_pure_rotating_cache([]) is False
 

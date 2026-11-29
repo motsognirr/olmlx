@@ -437,6 +437,11 @@ class ModelConfig:
     #: Per-model override for stacking MoE expert gate/up projections at load
     #: (``OLMLX_MOE_GATE_UP_FUSION``). ``None`` defers to the global setting.
     moe_gate_up_fusion: bool | None = None
+    #: Load a vision-language checkpoint on the mlx-lm text path (no image /
+    #: audio input). Gemma 4 needs this for cross-turn prompt-cache reuse:
+    #: mlx-vlm can't roll its wrapped sliding-window cache back, while the
+    #: text path checkpoints at message boundaries. ``None``/False = mlx-vlm.
+    text_only: bool | None = None
     #: Per-model Flash overrides for the promoted primary knobs.
     #: ``None`` means inherit from the global ``Settings.flash*`` value.
     #: Advanced/tuning knobs still go under the ``experimental`` block.
@@ -710,6 +715,10 @@ class ModelConfig:
             raise ValueError(
                 "'moe_gate_up_fusion' must be a bool or None, got "
                 f"{self.moe_gate_up_fusion!r}"
+            )
+        if self.text_only is not None and not isinstance(self.text_only, bool):
+            raise ValueError(
+                f"'text_only' must be a bool or None, got {self.text_only!r}"
             )
         # Positive-int knobs (mirror the global ``Field(ge=1)`` constraints).
         # ``bool`` is an ``int`` subclass, so reject it explicitly.
@@ -1140,6 +1149,7 @@ class ModelConfig:
             prompt_cache_raw = entry.get("prompt_cache")
             batching_raw = entry.get("batching")
             moe_gate_up_fusion_raw = entry.get("moe_gate_up_fusion")
+            text_only_raw = entry.get("text_only")
             batch_completion_size_raw = entry.get("batch_completion_size")
             batch_prefill_size_raw = entry.get("batch_prefill_size")
             batch_prefill_step_raw = entry.get("batch_prefill_step")
@@ -1215,6 +1225,7 @@ class ModelConfig:
                 kv_eviction=kv_eviction_raw,
                 weight_quant=weight_quant_raw,
                 moe_gate_up_fusion=moe_gate_up_fusion_raw,
+                text_only=text_only_raw,
                 flash=flash,
                 flash_sparsity_threshold=flash_sparsity_threshold,
                 flash_min_active_neurons=flash_min_active_neurons,
@@ -1265,6 +1276,7 @@ class ModelConfig:
             and self.kv_eviction is None
             and self.weight_quant is None
             and self.moe_gate_up_fusion is None
+            and self.text_only is None
             and self.flash is None
             and self.flash_sparsity_threshold is None
             and self.flash_min_active_neurons is None
@@ -1333,6 +1345,8 @@ class ModelConfig:
             result["weight_quant"] = self.weight_quant
         if self.moe_gate_up_fusion is not None:
             result["moe_gate_up_fusion"] = self.moe_gate_up_fusion
+        if self.text_only is not None:
+            result["text_only"] = self.text_only
         if self.flash is not None:
             result["flash"] = self.flash
         if self.flash_sparsity_threshold is not None:

@@ -333,7 +333,28 @@ _KNOWN_EOM_TOKEN_STRINGS: tuple[str, ...] = (
     # Gemma chat template: ``eos_token_id`` is the base ``<eos>``;
     # the per-message terminator is ``<end_of_turn>``.
     "<end_of_turn>",
+    # Gemma 4 renamed it ``<turn|>`` (its vocabulary maps ``<end_of_turn>``
+    # to unk).
+    "<turn|>",
 )
+
+
+def _ends_in_open_model_turn(messages: list[dict[str, Any]]) -> bool:
+    """Whether the prompt ends inside a model turn the model will continue.
+
+    Gemma 4 renders tool calls and their responses inside the model turn. An
+    assistant message carrying ``tool_responses`` and no content gets no
+    ``<turn|>`` and no generation prompt, so the model goes on in the same
+    turn (see ``_convert_tool_messages_to_responses``). The final message then
+    has no end-of-message marker, and the next request extends the prompt
+    as is."""
+    last = messages[-1]
+    if last.get("role") != "assistant" or not last.get("tool_responses"):
+        return False
+    content = last.get("content")
+    if isinstance(content, str):
+        return not content.strip()
+    return not content
 
 
 def _message_boundary_token_ids(tokenizer: Any) -> set[int]:
@@ -429,6 +450,14 @@ def tokenize_segmented_chat(
     reuse don't read. Every boundary sits right after an EOM token, so each
     snapshot point is a real prefix of the prompt whatever its label.
 
+    A prompt that ends inside an open model turn (Gemma 4 after a tool call,
+    see ``_ends_in_open_model_turn``) has no EOM for its final message: that
+    turn becomes the final segment, and runs of assistant messages continuing
+    one turn are collapsed like tool runs. The next request extends such a
+    prompt verbatim, so its last token, the one the drive leaves to
+    ``stream_generate``, is recorded as ``trailing_tokens=1``, which puts the
+    deepest snapshot just before it.
+
     Falls back to a single-segment prompt when the tokenizer exposes no EOM
     token or there are fewer EOMs than messages even after collapsing tool
     runs. The fallback records no ``trailing_tokens``, so it
@@ -498,22 +527,37 @@ def tokenize_segmented_chat(
     # against those runs. Any other shortfall is rejected, because the
     # roles can't be aligned safely. Falling back here costs every later
     # turn of the conversation its checkpoint.
+    #
+    # Gemma 4 emits fewer too: after a tool call the prompt ends inside the
+    # still-open model turn, so the final message has no EOM, and each later
+    # tool round is another assistant message continuing that same turn.
     roles: list[Any] = [m["role"] for m in messages]
-    if len(boundaries) < len(roles):
+    open_turn = (
+        bool(boundaries)
+        and boundaries[-1] < len(full)
+        and _ends_in_open_model_turn(messages)
+    )
+    unterminated = 1 if open_turn else 0
+    if len(boundaries) < len(roles) - unterminated:
+        uncollapsed = roles
         roles = [
             role
-            for k, role in enumerate(roles)
-            if not (k > 0 and role == "tool" and roles[k - 1] == "tool")
+            for k, role in enumerate(uncollapsed)
+            if not (
+                k > 0
+                and role == uncollapsed[k - 1]
+                and (role == "tool" or (open_turn and role == "assistant"))
+            )
         ]
         if len(roles) < len(messages):
             logger.debug(
                 "tokenize_segmented_chat: %d EOMs for %d messages; aligning "
-                "against %d after collapsing tool runs",
+                "against %d after collapsing tool runs and continued turns",
                 len(boundaries),
                 len(messages),
                 len(roles),
             )
-    if len(boundaries) < len(roles):
+    if len(boundaries) < len(roles) - unterminated:
         logger.debug(
             "tokenize_segmented_chat: %d EOMs for %d messages; falling back "
             "to one segment",
@@ -524,13 +568,23 @@ def tokenize_segmented_chat(
             segments=[Segment(tokens=full, role=messages[-1]["role"])]
         )
 
-    # Extend the last boundary to include any trailing template tokens
-    # (e.g. ``\n<|im_start|>assistant\n``) so flatten() == full, and record
-    # how many there were: the end of the final message is the deepest
-    # checkpoint a follow-up turn can reuse.
-    trailing = len(full) - boundaries[-1]
-    if trailing > 0:
-        boundaries[-1] = len(full)
+    if open_turn:
+        # The open turn is the final segment. No generation prompt follows
+        # it: the next request extends the whole prompt verbatim. The drive
+        # leaves the last token to stream_generate, so count it as trailing:
+        # the deepest snapshot then lands just before it, and the next tool
+        # round prefills only its new call and response rather than the
+        # whole open turn.
+        trailing = 1
+        boundaries.append(len(full))
+    else:
+        # Extend the last boundary to include any trailing template tokens
+        # (e.g. ``\n<|im_start|>assistant\n``) so flatten() == full, and
+        # record how many there were: the end of the final message is the
+        # deepest checkpoint a follow-up turn can reuse.
+        trailing = len(full) - boundaries[-1]
+        if trailing > 0:
+            boundaries[-1] = len(full)
 
     # Build the role list, padding the front with extras using
     # ``messages[0]["role"]`` so the injected preamble gets a sensible

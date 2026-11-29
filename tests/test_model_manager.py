@@ -2292,6 +2292,100 @@ class TestLoadModel:
         assert model is mock_model
         assert "concat failed" in caplog.text
 
+    def _load_vlm_kind(self, manager, mock_store, *, text_only, lm_result_is_vlm=False):
+        """Load a checkpoint detected as a VLM; return (is_vlm, load_vlm, text_load)."""
+        self._pre_download(mock_store, "test/gemma4")
+        tok = MagicMock()
+        tok.chat_template = None
+        with patch.object(manager, "_detect_model_kind", return_value="vlm"):
+            with patch(
+                "olmlx.engine.vlm_load.load_vlm", return_value=(MagicMock(), tok)
+            ) as load_vlm:
+                with patch.object(
+                    manager,
+                    "_try_lm_then_vlm",
+                    return_value=(MagicMock(), tok, lm_result_is_vlm, TemplateCaps()),
+                ) as text_load:
+                    with patch(
+                        "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                        return_value=0,
+                    ):
+                        _, _, is_vlm, _, _ = manager._load_model(
+                            "test/gemma4", text_only=text_only
+                        )
+        return is_vlm, load_vlm, text_load
+
+    def test_text_only_loads_a_vlm_checkpoint_on_the_text_path(
+        self, registry, mock_store
+    ):
+        """Gemma 4: the mlx-lm text path gets the message-boundary checkpoint
+        prompt cache; mlx-vlm can't reuse across turns (wrapped windows)."""
+        manager = self._make_manager(registry, mock_store)
+        is_vlm, load_vlm, text_load = self._load_vlm_kind(
+            manager, mock_store, text_only=True
+        )
+        assert is_vlm is False
+        load_vlm.assert_not_called()
+        text_load.assert_called_once()
+
+    def test_vlm_checkpoint_stays_on_mlx_vlm_by_default(self, registry, mock_store):
+        manager = self._make_manager(registry, mock_store)
+        is_vlm, load_vlm, text_load = self._load_vlm_kind(
+            manager, mock_store, text_only=False
+        )
+        assert is_vlm is True
+        load_vlm.assert_called_once()
+        text_load.assert_not_called()
+
+    def test_text_only_warns_when_text_load_falls_back_to_mlx_vlm(
+        self, registry, mock_store, caplog
+    ):
+        # e.g. gemma-4-e2b: mlx-lm rejects its KV-shared layers' weights, so
+        # _try_lm_then_vlm falls back to mlx-vlm; say text_only had no effect.
+        manager = self._make_manager(registry, mock_store)
+        with caplog.at_level("WARNING"):
+            is_vlm, _, _ = self._load_vlm_kind(
+                manager, mock_store, text_only=True, lm_result_is_vlm=True
+            )
+        assert is_vlm is True
+        assert "text_only" in caplog.text
+
+    def test_load_model_and_shard_forwards_text_only(self, registry, mock_store):
+        manager = self._make_manager(registry, mock_store)
+        with patch.object(
+            manager,
+            "_load_model",
+            return_value=(MagicMock(), MagicMock(), False, TemplateCaps(), None),
+        ) as mock_load:
+            manager._load_model_and_shard("test/path", text_only=True)
+        assert mock_load.call_args.kwargs["text_only"] is True
+
+    @pytest.mark.asyncio
+    async def test_ensure_loaded_passes_per_model_text_only(
+        self, registry, mock_store, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "olmlx.engine.model_manager.settings.model_load_timeout", None
+        )
+        manager = self._make_manager(registry, mock_store)
+        manager.registry.resolve = MagicMock(  # type: ignore[method-assign]
+            return_value=ModelConfig(hf_path="new/repo", text_only=True)
+        )
+        manager.registry.normalize_name = MagicMock(  # type: ignore[method-assign]
+            side_effect=lambda n: f"{n}:latest"
+        )
+        monkeypatch.setattr(manager, "_detect_model_kind", lambda _p: "vlm")
+        seen = {}
+
+        def _shard(*args, **kwargs):
+            seen.update(kwargs)
+            raise RuntimeError("stop before load")
+
+        monkeypatch.setattr(manager, "_load_model_and_shard", _shard)
+        with pytest.raises(RuntimeError, match="stop before load"):
+            await manager.ensure_loaded("new")
+        assert seen["text_only"] is True
+
     @pytest.mark.parametrize("per_model", [True, False])
     def test_per_model_fusion_overrides_global(
         self, registry, mock_store, monkeypatch, per_model
@@ -5933,6 +6027,80 @@ class TestSpeculativeLoading:
         assert result == sentinel
         assert "OLMLX_SPECULATIVE" in caplog.text
         assert "Flash" in caplog.text
+
+    def test_flash_path_warns_that_text_only_is_not_applied(self, monkeypatch, caplog):
+        """The Flash loader returns before the text_only branch; say so
+        instead of silently serving the checkpoint as a VLM."""
+        import logging
+
+        from olmlx.config import ExperimentalSettings
+
+        registry = MagicMock()
+        store = MagicMock()
+        store.ensure_downloaded.return_value = Path("/tmp/test-flash")
+
+        manager = ModelManager(registry, store)
+        monkeypatch.setattr(manager, "_is_flash_moe_enabled", lambda *a: False)
+        monkeypatch.setattr(manager, "_is_flash_enabled", lambda *a: True)
+        monkeypatch.setattr(
+            manager, "_flash_dir", lambda hf_path: Path("/tmp/test-flash/flash")
+        )
+        sentinel = (object(), object(), True, TemplateCaps(), None)
+        monkeypatch.setattr(
+            manager,
+            "_load_flash_model",
+            lambda hf_path, load_path, flash_dir, *, model_exp, flash_config: sentinel,
+        )
+
+        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+            result = manager._load_model(
+                "test/flash-model",
+                model_exp=ExperimentalSettings(_env_file=None),
+                spec_config=SpeculativeConfig(False, None, 4),
+                text_only=True,
+            )
+        assert result == sentinel
+        assert "text_only" in caplog.text
+        assert "Flash" in caplog.text
+
+    def test_flash_moe_path_warns_that_text_only_is_not_applied(
+        self, monkeypatch, caplog
+    ):
+        import logging
+
+        from olmlx.config import ExperimentalSettings
+
+        registry = MagicMock()
+        store = MagicMock()
+        store.ensure_downloaded.return_value = Path("/tmp/test-moe")
+
+        manager = ModelManager(registry, store)
+        monkeypatch.setattr(manager, "_is_flash_moe_enabled", lambda *a: True)
+        monkeypatch.setattr(
+            manager, "_flash_moe_dir", lambda hf_path: Path("/tmp/test-moe/flash_moe")
+        )
+        sentinel_load = (object(), object(), True, TemplateCaps())
+        monkeypatch.setattr(
+            manager,
+            "_load_flash_moe_model",
+            lambda hf_path, load_path, flash_moe_dir, *, flash_moe_config: (
+                sentinel_load
+            ),
+        )
+
+        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+            model, tokenizer, is_vlm, caps, decoder = manager._load_model(
+                "test/moe-model",
+                model_exp=ExperimentalSettings(_env_file=None),
+                spec_config=SpeculativeConfig(False, None, 4),
+                flash_moe_config=FlashMoeConfig(
+                    enabled=True, cache_budget_experts=48, io_threads=32
+                ),
+                text_only=True,
+            )
+        assert (model, tokenizer, is_vlm, caps) == sentinel_load
+        assert "text_only" in caplog.text
+        assert "Flash-MoE" in caplog.text
 
     def test_flash_path_swaps_in_pld_decoder(self, monkeypatch, caplog):
         """Flash (non-MoE) + PLD should swap the flash-returned decoder

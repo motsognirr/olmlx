@@ -614,6 +614,17 @@ curl http://localhost:11434/api/chat -d '{
 
 Images must be raw base64 without a `data:image/...;base64,` prefix.
 
+**Text-only serving (`text_only`).** A VLM served through mlx-vlm gets no prompt-cache reuse in an agent loop on a sliding-window model such as Gemma 4. mlx-vlm stores the state after generation, and Gemma 4's chat template drops thought blocks from earlier turns, so the cache holds tokens the next prompt doesn't have. A wrapped sliding-window layer can't be trimmed back to the shared prefix, so every turn re-prefills the whole prompt. Set `"text_only": true` at the top level of the model's `models.json` entry to load the checkpoint's language model through mlx-lm instead. You lose image and audio input, and you gain the per-message checkpoint cache. Measured on gemma-4-26B-A4B with a 19k-token agent prompt: every turn after the first took 0.7–0.9 s instead of ~29 s. If mlx-lm can't load the checkpoint (Gemma 4 e2b/e4b, whose KV-shared layers mlx-lm doesn't model), olmlx logs a warning and serves it through mlx-vlm as before.
+
+```json
+{
+  "mlx-community/gemma-4-31b-it-4bit:latest": {
+    "hf_path": "mlx-community/gemma-4-31b-it-4bit",
+    "text_only": true
+  }
+}
+```
+
 ### Image Generation Models
 
 Text-to-image models (Qwen-Image-2.1, Qwen-Image-2512, served on

@@ -1121,11 +1121,10 @@ class TestDFlashChunkedPrefill:
         assert mx.allclose(decoder._hidden, ref_hidden, atol=1e-5).item()
         decoder.reset()
 
-    def test_pure_rotating_target_prefills_in_one_forward(
-        self, components, monkeypatch
-    ):
-        """Pure sliding-window targets (gpt-oss, Gemma 3) must prefill in a
-        single forward (CLAUDE.md invariant) — keep the pre-#759 path."""
+    def test_pure_rotating_target_prefill_is_chunked(self, components, monkeypatch):
+        """Pure sliding-window targets (gpt-oss, Gemma 3/4) are sub-chunked like
+        any other: on the generation stream a chunked prefill matches one
+        forward to bf16 noise, and one forward OOMs on a long prompt."""
         from olmlx.engine import speculative
         from olmlx.engine.dflash import decoder as dmod
 
@@ -1146,7 +1145,7 @@ class TestDFlashChunkedPrefill:
         monkeypatch.setattr(type(target), "__call__", recording_call)
         decoder = DFlashDecoder(target, draft, cfg, block_size=2)
         decoder.prefill(mx.arange(1, 21, dtype=mx.int32)[None, :])
-        assert seq_lens == [19, 1]
+        assert seq_lens == [4, 4, 4, 4, 3, 1]
         assert decoder._hidden.shape[1] == 20
         decoder.reset()
 

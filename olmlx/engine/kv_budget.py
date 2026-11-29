@@ -279,9 +279,6 @@ def estimate_kv_cache_bytes(
         _is_plain_kv_cache = None  # type: ignore[assignment]
     else:
         layout = _default_cache_layout(args_owner)
-    # Pure-rotating models (gpt-oss, Gemma 3) prefill the whole prompt in ONE
-    # call, so their rotating layers briefly hold every prompt token.
-    single_chunk_prefill = layout is not None and _is_pure_rotating_cache(layout)
     # Whether a layer with no layout entry is quantized: without a layout
     # mlx-lm builds a plain ``KVCache`` per layer (yes); with an all-plain
     # layout every cache is (yes); with a mixed layout that couldn't be mapped
@@ -332,7 +329,7 @@ def estimate_kv_cache_bytes(
             if _is_rotating_cache(entry):
                 size = getattr(entry, "max_size", None)
                 window = size if isinstance(size, int) and size > 0 else None
-        if window is None or single_chunk_prefill:
+        if window is None:
             tokens = num_tokens
         else:
             tokens = min(num_tokens, window + PREFILL_CHUNK_TOKENS)
@@ -499,16 +496,17 @@ def _is_rotating_cache(cache: Any) -> bool:
 
 def _is_pure_rotating_cache(cache: list) -> bool:
     """True iff the cache is a sliding-window layout (has a
-    ``RotatingKVCache``) with no ``ArraysCache`` (GatedDeltaNet/SSM) layers.
+    ``RotatingKVCache``) with no ``ArraysCache`` (GatedDeltaNet/SSM) layers:
+    gpt-oss, Step-3.5, Gemma 3/4. Mixed Rotating+Arrays layouts (Qwen3-Next)
+    return False.
 
-    These models — gpt-oss, Step-3.5, Gemma 3/4 — must be prefilled in a
-    SINGLE ``model(...)`` call: splitting at an interior message boundary
-    corrupts sliding-window attention (coherent-but-unrelated output, skipped
-    tool calls). Speculative cache reuse skips them for the same reason, and
-    the KV budget estimate charges their rotating layers the whole prompt
-    (a single-call prefill holds it all). Mixed Rotating+Arrays layouts
-    (Qwen3-Next) return False. Pure Python, so ``inference``/``speculative``
-    can import it without mlx-lm.
+    Speculative cache reuse (#421) skips these layouts: it has not been
+    verified with rotating layers. They used to be prefilled in one
+    ``model()`` call everywhere, on the theory that a split corrupts windowed
+    attention. That theory dates from when the checkpoint drive prefilled on
+    the wrong Metal stream (#414, fixed in #415). On the generation stream a
+    chunked prefill matches one forward to bf16 noise. Pure Python, so
+    ``speculative`` can import it without mlx-lm.
     """
     return any(_is_rotating_cache(layer) for layer in cache) and not any(
         _has_cache_class(layer, "ArraysCache") for layer in cache
