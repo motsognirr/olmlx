@@ -89,6 +89,57 @@ def test_probe_excludes_vlm_from_checkpoint_path_regardless_of_layer_layout(
     assert lm.supports_cache_persistence is False
 
 
+def _probe_vlm(model_type, layout, monkeypatch, *, outer_vlm=True):
+    from types import SimpleNamespace
+
+    model = SimpleNamespace(config=SimpleNamespace(model_type=model_type))
+    if outer_vlm:
+        model.language_model = object()
+    lm = LoadedModel(
+        name="vlm",
+        hf_path="y",
+        model=model,
+        tokenizer=None,
+        is_vlm=True,
+    )
+    monkeypatch.setattr("mlx_lm.models.cache.make_prompt_cache", lambda model: layout)
+    mgr = ModelManager.__new__(ModelManager)
+    mgr._pending_cleanups = {"skip_metal_flush": True}
+    asyncio.run(mgr._probe_cache_capabilities(lm))
+    return lm
+
+
+def test_probe_lets_qwen4_exp_vlms_use_the_checkpoint_path(monkeypatch):
+    """#745: mlx-vlm's qwen4_exp language model takes text-only token input,
+    so its non-trimmable GDN + QSA layout can checkpoint like a text model."""
+    from mlx_vlm.models.cache import ArraysCache as VlmArraysCache
+    from mlx_vlm.models.qwen4_exp.language import QSAKVCache
+
+    lm = _probe_vlm("qwen4_exp", [VlmArraysCache(size=4), QSAKVCache()], monkeypatch)
+    assert lm.uses_checkpoint_persistence is True
+    assert lm.supports_cache_persistence is True
+
+
+def test_probe_needs_the_outer_vlm_for_the_checkpoint_path(monkeypatch):
+    """The dense-Flash mlx-vlm fallback serves the bare language model with
+    is_vlm=True; the drive needs ``lm.model.language_model``."""
+    from mlx_vlm.models.cache import ArraysCache as VlmArraysCache
+    from mlx_vlm.models.qwen4_exp.language import QSAKVCache
+
+    lm = _probe_vlm(
+        "qwen4_exp",
+        [VlmArraysCache(size=4), QSAKVCache()],
+        monkeypatch,
+        outer_vlm=False,
+    )
+    assert lm.uses_checkpoint_persistence is False
+
+
+def test_probe_keeps_other_vlms_off_the_checkpoint_path(monkeypatch):
+    lm = _probe_vlm("gemma4", _fake_cache_with(RotatingKVCache), monkeypatch)
+    assert lm.uses_checkpoint_persistence is False
+
+
 def test_probe_does_not_exclude_turboquant_from_checkpoint_path(monkeypatch):
     """``TurboQuantKVCache._dequant_dtype`` carries an ``mx.Dtype`` singleton
     that the default ``copy.deepcopy`` walk can't pickle. The cache class

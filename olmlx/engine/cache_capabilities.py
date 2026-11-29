@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 
 from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore  # noqa: F401
@@ -23,15 +23,35 @@ logger = logging.getLogger(__name__)
 
 
 def _is_serializable_cache(cache: list) -> bool:
-    """Check if a cache list can be serialized with mlx-lm's save_prompt_cache."""
+    """Check if a cache list can be serialized with mlx-lm's save_prompt_cache.
+
+    Also rejects an mlx-vlm cache class with no namesake in
+    ``mlx_lm.models.cache``: ``load_prompt_cache`` rebuilds each layer by
+    name from that module's globals. mlx-vlm's ``KVCache``/``RotatingKVCache``
+    /``ArraysCache`` load back as their mlx-lm namesakes (the VLM store's
+    disk spill relies on that), but ``QSAKVCache`` (a ``qwen4_exp``
+    checkpoint, #745) has none, so a spilled entry could never be read back.
+    """
     from olmlx.engine.shardquant_cache import ShardKVCache
     from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
     from olmlx.engine.turboquant_cache import TurboQuantKVCache
 
     return not any(
         isinstance(c, (TurboQuantKVCache, SpectralQuantKVCache, ShardKVCache))
+        or _mlx_vlm_class_without_mlx_lm_namesake(c)
         for c in cache
     )
+
+
+def _mlx_vlm_class_without_mlx_lm_namesake(layer: Any) -> bool:
+    cls = type(layer)
+    if not cls.__module__.startswith("mlx_vlm."):
+        return False
+    try:
+        import mlx_lm.models.cache as mlx_lm_cache
+    except ImportError:  # pragma: no cover - mlx-lm is a hard dependency
+        return True
+    return not hasattr(mlx_lm_cache, cls.__name__)
 
 
 # KV-quant config string prefixes whose backing cache class cannot be
@@ -170,7 +190,10 @@ _PERSISTABLE_CACHE_CLASSES = frozenset(
 # _PERSISTABLE_CACHE_CLASSES: RotatingKVCache is safe because the
 # checkpoint mechanism avoids trim entirely (#343); ArraysCache is
 # safe when the snapshot helper materialises the lazy gated_delta_kernel
-# graph via mx.eval before storage (#284).
+# graph via mx.eval before storage (#284). QSAKVCache (mlx-vlm qwen4_exp's
+# sparse attention, #745) is a KVCache plus indexer keys, positions and
+# block summaries, all exposed in its ``state`` tuple, so the snapshot's
+# eval + deepcopy covers them; it is never trimmed on this path.
 _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
     {
         "KVCache",
@@ -179,8 +202,34 @@ _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
         "RotatingKVCache",
         "ChunkedKVCache",
         "ArraysCache",
+        "QSAKVCache",
     }
 )
+
+# VLM model types whose mlx-vlm ``language_model`` takes text-only token
+# input, so the checkpoint drive can prefill it directly (#745). Any other
+# VLM keeps mlx-vlm's own ``PromptCacheState`` reuse: a token-only forward
+# may need image/audio state, or embeddings built by the outer model.
+_VLM_CHECKPOINT_MODEL_TYPES = frozenset({"qwen4_exp"})
+
+
+def _vlm_model_type(lm: Any) -> str | None:
+    """``model.config.model_type`` of a loaded VLM (also through the
+    Flash-MoE wrapper, which proxies ``config``), or None."""
+    model_type = getattr(getattr(lm.model, "config", None), "model_type", None)
+    return model_type if isinstance(model_type, str) else None
+
+
+def _vlm_checkpoint_capable(lm: Any) -> bool:
+    """Whether a VLM can take the checkpoint path (#745): a listed model type,
+    served as the whole VLM. The dense-Flash mlx-vlm fallback serves the bare
+    language model with ``is_vlm=True``, and the drive needs
+    ``lm.model.language_model``."""
+    return (
+        _vlm_model_type(lm) in _VLM_CHECKPOINT_MODEL_TYPES
+        and getattr(lm.model, "language_model", None) is not None
+    )
+
 
 # Layer-class compositions that are individually safe via the checkpoint
 # path but combine into a layout we can't currently snapshot consistently.

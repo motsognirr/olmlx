@@ -511,6 +511,17 @@ def async_mlx_stream(
         if is_vlm:
             import mlx_vlm
 
+            if deferred_prefill is not None:
+                # Checkpoint path on a VLM (#745): the drive fills the
+                # ``prompt_cache_state`` mlx-vlm then resumes from, on this
+                # worker for the same thread-local stream as decode.
+                deferred_prefill(cancel_event)
+                if cancel_event is not None and cancel_event.is_set():
+                    # Only a prefix was prefilled: don't decode from it (#761).
+                    return _finalize_lazy_caches(
+                        iter(()), generation_caches(kwargs), shed=True
+                    )
+
             gen = mlx_vlm.stream_generate(  # pyright: ignore[reportPrivateImportUsage]
                 model,
                 tokenizer,

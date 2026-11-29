@@ -27,6 +27,7 @@ from olmlx.utils import memory as memory_utils
 
 if TYPE_CHECKING:
     from olmlx.engine.prompt_cache.checkpoint import SegmentedPrompt
+    from olmlx.engine.prompt_cache.store import PromptCacheStore
 
 try:
     from mlx_lm.models.cache import (
@@ -1922,9 +1923,14 @@ def _drive_segmented_prefill(
     already_covered_tokens: int = 0,
     cancel_event: threading.Event | None = None,
     memory_limit: int = 0,
+    resolve_stream: Callable[[], Any] | None = None,
 ) -> list[int]:
     """Prefill the uncovered tail in a few chunks, snapshotting the cache at
     the chunk boundaries; return the suffix to hand off to stream_generate.
+
+    ``resolve_stream`` returns the stream the caller's generator decodes on,
+    called here on the worker thread. The default is mlx-lm's
+    ``generation_stream``; mlx-vlm decodes on its own (#745).
 
     Snapshot points: the end of the final message when a generation prompt
     follows it (the deepest point the next turn shares), else the deepest
@@ -2017,10 +2023,13 @@ def _drive_segmented_prefill(
     # resolving here yields the same underlying stream ``stream_generate``
     # decodes on — the #284 same-stream contract, now expressed as
     # same-thread (#499).
-    try:
-        from mlx_lm.generate import generation_stream as prefill_stream
-    except ImportError:  # mlx-lm absent (pure unit-test environments)
-        prefill_stream = mx.default_stream(mx.default_device())
+    if resolve_stream is not None:
+        prefill_stream = resolve_stream()
+    else:
+        try:
+            from mlx_lm.generate import generation_stream as prefill_stream
+        except ImportError:  # mlx-lm absent (pure unit-test environments)
+            prefill_stream = mx.default_stream(mx.default_device())
 
     guard_enabled = memory_limit > 0
 
@@ -2179,6 +2188,30 @@ def _cache_list_contains_lazy_state(cache: list[Any]) -> bool:
     )
 
 
+def _loop_checkpoint_inserter(
+    store: "PromptCacheStore",
+) -> Callable[[CachedPromptState], None]:
+    """An ``insert_checkpoint`` for the drive that is safe to call from the
+    generation worker. Call it on the event loop (it captures the loop).
+
+    PromptCacheStore is loop-affine (assert_loop_thread, #463), so the insert
+    is marshalled back to the loop. The snapshot is already materialized on
+    the worker (mx.eval per chunk), so its arrays may cross threads.
+    """
+    loop = asyncio.get_running_loop()
+
+    def _insert(state: CachedPromptState) -> None:
+        def _do_insert() -> None:
+            try:
+                store.insert_checkpoint(state)
+            except Exception:
+                logger.warning("checkpoint insert failed", exc_info=True)
+
+        loop.call_soon_threadsafe(_do_insert)
+
+    return _insert
+
+
 async def _setup_via_checkpoint_path(
     lm: LoadedModel,
     prompt: str | list[int],
@@ -2274,22 +2307,7 @@ async def _setup_via_checkpoint_path(
     # exactly the trailing token for stream_generate), so they are computed
     # here; only the model() forwards move.
     flat = segmented.flatten()
-
-    loop = asyncio.get_running_loop()
-    store = lm.prompt_cache_store
-
-    def _insert_checkpoint_threadsafe(state: CachedPromptState) -> None:
-        # PromptCacheStore is loop-affine (assert_loop_thread, #463); the
-        # drive runs on the worker thread, so marshal insertion back to the
-        # loop. The snapshot is already materialized on the worker (mx.eval
-        # per chunk), so the arrays may cross threads.
-        def _do_insert() -> None:
-            try:
-                store.insert_checkpoint(state)
-            except Exception:
-                logger.warning("checkpoint insert failed", exc_info=True)
-
-        loop.call_soon_threadsafe(_do_insert)
+    _insert_checkpoint_threadsafe = _loop_checkpoint_inserter(lm.prompt_cache_store)
 
     model = lm.model
 
@@ -2329,6 +2347,220 @@ async def _setup_via_checkpoint_path(
         cache_creation_tokens=max(0, len(prompt_tokens) - already_covered),
         cache_setup_done=True,
         deferred_prefill=_deferred_prefill if flat else None,
+        deferred_prefill_timing=timing,
+    )
+
+
+def _vlm_takes_checkpoint_path(
+    lm: LoadedModel,
+    messages: list[dict] | None,
+    images: list | None,
+    audio: list | None,
+) -> bool:
+    """Whether a VLM request reuses KV through message-boundary checkpoints
+    (#745) instead of mlx-vlm's per-conversation ``PromptCacheState``.
+
+    Only text chat on a VLM the probe cleared for it (``qwen4_exp``): the
+    drive prefills through ``language_model`` with token ids, which can't
+    carry image or audio features, and segmenting needs the messages.
+    ``is True``: a MagicMock ``lm`` must not route every test here.
+    """
+    return (
+        lm.is_vlm is True
+        and lm.uses_checkpoint_persistence is True
+        and bool(messages)
+        and not images
+        and not audio
+    )
+
+
+_vlm_checkpoint_unavailable_warned = False
+
+
+def _mlx_vlm_generation_stream() -> Any:
+    """The stream ``mlx_vlm.stream_generate`` decodes on. A thread-local proxy
+    under mlx >= 0.32, so resolve it on the worker thread that will decode."""
+    from mlx_vlm.generate.common import generation_stream
+
+    return generation_stream
+
+
+def _vlm_prompt_cache_ok(lm: LoadedModel) -> bool:
+    """Whether a VLM has any cross-request KV reuse to set up: its VLM store
+    (mlx-vlm's ``PromptCacheState``), or the checkpoint path (#745), which
+    uses the text store and so still runs with the VLM store disabled
+    (``vlm_prompt_cache_slots=0``). Image requests on such a model then just
+    find the VLM store off and prefill in full.
+    """
+    if not lm.is_vlm:
+        return False
+    if lm.uses_checkpoint_persistence is True:
+        return True
+    store = getattr(lm, "vlm_prompt_cache_store", None)
+    return store is not None and store.enabled()
+
+
+def _vlm_prompt_token_ids(lm: LoadedModel, prompt: str) -> list[int] | None:
+    """The ids mlx-vlm's ``stream_generate`` tokenizes a text-only ``prompt`` to,
+    or None when mlx-vlm's private helper for that has moved.
+
+    Checkpoints must be keyed on exactly these: mlx-vlm reuses a
+    ``PromptCacheState`` only when its ``token_ids`` are a prefix of its own
+    tokenization. Keyed on any other tokenization, every turn would pay the
+    drive and then mlx-vlm's own cold prefill, so there is no fallback.
+    """
+    try:
+        from mlx_vlm.generate.dispatch import _prepare_generation_inputs
+
+        input_ids, _, _, _ = _prepare_generation_inputs(
+            lm.model, lm.tokenizer, prompt, None, None, None, {}
+        )
+        return input_ids.flatten().tolist()
+    except Exception:  # noqa: BLE001 - drift in a private helper: fail closed
+        logger.debug("mlx-vlm prompt tokenization failed", exc_info=True)
+        return None
+
+
+async def _setup_vlm_via_checkpoint_path(
+    lm: LoadedModel,
+    prompt: str,
+    gen_kwargs: dict,
+    *,
+    messages: list[dict],
+) -> _CacheSetupResult:
+    """Checkpoint path for a text-only request on a hybrid VLM (#745).
+
+    mlx-vlm's own reuse keeps the state after generation, and a hybrid
+    ``ArraysCache`` + ``QSAKVCache`` layout can't be rolled back from there
+    to the next prompt, so every turn re-prefilled. Instead this resumes
+    from the deepest stored checkpoint that prefixes the prompt, and the
+    drive prefills the rest through ``model.language_model`` up to the last
+    token, snapshotting at message boundaries on the way. mlx-vlm gets the
+    result as a ``PromptCacheState`` whose tokens are all but the last of
+    its own tokenization: it reuses that without a trim and runs one token.
+    ``prompt`` stays the full string, which mlx-vlm tokenizes itself.
+    """
+    from mlx_vlm.generate import PromptCacheState
+
+    from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
+
+    try:
+        from mlx_vlm.generate.common import generation_stream  # noqa: F401
+        from mlx_vlm.generate.dispatch import _prime_cached_prefix_rope_state
+    except ImportError:
+        _prime_cached_prefix_rope_state = None
+    prompt_tokens = _vlm_prompt_token_ids(lm, prompt)
+    if prompt_tokens is None or _prime_cached_prefix_rope_state is None:
+        # mlx-vlm internals moved: fail closed and let it prefill as it would
+        # without this path, rather than drive a cache it can't reuse.
+        global _vlm_checkpoint_unavailable_warned
+        if not _vlm_checkpoint_unavailable_warned:
+            _vlm_checkpoint_unavailable_warned = True
+            logger.warning(
+                "VLM checkpoint path unavailable (mlx-vlm private helpers "
+                "moved); %s prefills every turn in full",
+                lm.name,
+            )
+        return _CacheSetupResult(prompt=prompt, cache_setup_done=True)
+    prime_rope_state = _prime_cached_prefix_rope_state
+    segmented = tokenize_segmented_chat(
+        lm.text_tokenizer, messages, full_tokens=prompt_tokens
+    )
+    hit = lm.prompt_cache_store.fetch_nearest(prompt_tokens)
+    if hit is None:
+        if len(segmented.segments) <= 1 and segmented.final_message_end() is None:
+            # Nothing to snapshot: mlx-vlm prefills it, nothing is stored.
+            logger.debug(
+                "VLM checkpoint path: no snapshot point (segments=%d); "
+                "leaving the prefill to mlx-vlm",
+                len(segmented.segments),
+            )
+            return _CacheSetupResult(
+                prompt=prompt,
+                full_prompt_tokens=prompt_tokens,
+                cache_creation_tokens=len(prompt_tokens),
+                cache_setup_done=True,
+            )
+        cache = _make_prompt_cache_for_lm(lm)
+        already_covered = 0
+    else:
+        # Copy the stored snapshot so the drive can't mutate it; eager eval
+        # because the GDN ArraysCache holds lazy, thread-bound state (#284).
+        cached_state, _ = hit
+        cache = snapshot_cache_for_persistence(cached_state.cache, eager_eval=True)
+        already_covered = len(cached_state.tokens)
+
+    flat = segmented.flatten()
+    insert_checkpoint = _loop_checkpoint_inserter(lm.prompt_cache_store)
+    state = PromptCacheState()
+    state.update(flat[:-1], cache)
+    vlm_model = lm.model
+    memory_limit = _prefill_memory_limit()
+    timing = _PrefillTiming()
+
+    def _drop_state() -> None:
+        # mlx-vlm then cold-prefills, as it would without this path.
+        state.cache = None
+        state.token_ids = None
+
+    def _deferred_prefill(cancel_event: threading.Event | None = None) -> None:
+        start_ns = time.perf_counter_ns()
+        # Qwen-VL language models keep their RoPE positions as model state
+        # and, resuming at a cache offset, would restart them at 0. Derive
+        # the full prompt's positions the way mlx-vlm does on its own prefix
+        # hits; the language model slices them at each chunk's offset.
+        prime_kwargs: dict = {}
+        try:
+            primed = prime_rope_state(
+                vlm_model, mx.array([flat], dtype=mx.int32), None, prime_kwargs
+            )
+        except Exception:  # noqa: BLE001 - private helper drifted: fail closed
+            logger.warning("mlx-vlm RoPE priming failed", exc_info=True)
+            primed = False
+        if not primed:
+            _drop_state()
+            return
+        forward_kwargs = (
+            {"position_ids": prime_kwargs["position_ids"]}
+            if "position_ids" in prime_kwargs
+            else {}
+        )
+        language_model = vlm_model.language_model
+
+        def _forward(inputs: mx.array, cache: list | None = None) -> Any:
+            return language_model(inputs, cache=cache, **forward_kwargs)
+
+        _drive_segmented_prefill(
+            model=_forward,
+            segmented=segmented,
+            cache=cache,
+            insert_checkpoint=insert_checkpoint,
+            already_covered_tokens=already_covered,
+            cancel_event=cancel_event,
+            memory_limit=memory_limit,
+            # mlx-vlm decodes on its own thread-local generation stream, not
+            # mlx-lm's: prefilling elsewhere is the #284/#415 hazard for
+            # GDN/MoE hybrids like qwen4_exp.
+            resolve_stream=_mlx_vlm_generation_stream,
+        )
+        timing.duration_ns = time.perf_counter_ns() - start_ns
+        if cancel_event is not None and cancel_event.is_set():
+            # Only a prefix was prefilled; never let mlx-vlm resume from it.
+            _drop_state()
+            return
+        timing.tokens = max(0, len(flat) - 1 - already_covered)
+
+    gen_kwargs["prompt_cache_state"] = state
+    return _CacheSetupResult(
+        prompt=prompt,
+        # mlx-vlm's own tokenization of a text-only prompt, so the size is
+        # exact. Without it the reported size would be mlx-vlm's full count
+        # (it counts reused tokens) plus the drive's tokens on top.
+        full_prompt_tokens=prompt_tokens,
+        cache_read_tokens=already_covered,
+        cache_creation_tokens=max(0, len(prompt_tokens) - already_covered),
+        cache_setup_done=True,
+        deferred_prefill=_deferred_prefill,
         deferred_prefill_timing=timing,
     )
 
@@ -3909,7 +4141,15 @@ async def _stream_completion(
     try:
         audio_paths, _audio_temps = materialize_audio(audio)
         # Cache setup — must happen after lock to prevent concurrent cache corruption
-        if use_prompt_cache and lm.is_vlm:
+        if use_prompt_cache and _vlm_takes_checkpoint_path(
+            lm, messages, images, audio_paths
+        ):
+            # Hybrid VLM text chat (#745): message-boundary checkpoints, the
+            # deepest handed to mlx-vlm as its PromptCacheState.
+            cs = await _setup_vlm_via_checkpoint_path(
+                lm, prompt, gen_kwargs, messages=messages
+            )
+        elif use_prompt_cache and lm.is_vlm:
             # VLM: attach an mlx_vlm PromptCacheState. ``prompt`` stays the full
             # str — mlx_vlm tokenizes it and reuses the KV prefix internally.
             read, creation = await _setup_vlm_prompt_cache(
@@ -3975,6 +4215,9 @@ async def _stream_completion(
         memory_limit = pf.memory_limit
         if pf.cache_dropped:
             cs.deferred_prefill = None
+            # A VLM checkpoint state the drive won't fill must not reach
+            # mlx-vlm, which would resume from it (#745).
+            gen_kwargs.pop("prompt_cache_state", None)
         if pf.cache_read_tokens is not None:
             cache_read_tokens = pf.cache_read_tokens
         if pf.cache_creation_tokens is not None:
@@ -4541,7 +4784,44 @@ async def _full_completion(
                 grammar_active=grammar_active,
             )
             try:
-                if use_prompt_cache and lm.is_vlm:
+                if use_prompt_cache and _vlm_takes_checkpoint_path(
+                    lm, messages, images, audio
+                ):
+                    # Hybrid VLM text chat (#745): see the streaming path.
+                    cs = await _setup_vlm_via_checkpoint_path(
+                        lm, prompt, gen_kwargs, messages=messages
+                    )
+                    cache_read_tokens = cs.cache_read_tokens
+                    cache_creation_tokens = cs.cache_creation_tokens
+                    full_prompt_tokens = cs.full_prompt_tokens
+                    cache_setup_done = True
+                    deferred_prefill = cs.deferred_prefill
+                    deferred_prefill_timing = cs.deferred_prefill_timing
+                    # The KV memory guard the streaming path applies to every
+                    # request, applied the same way.
+                    pf = await _kv_cache_preflight_check(
+                        lm,
+                        prompt,
+                        max_tokens,
+                        gen_kwargs,
+                        cache_read_tokens=cache_read_tokens,
+                        cache_creation_tokens=cache_creation_tokens,
+                        full_prompt_tokens=full_prompt_tokens,
+                        cache_id=cache_id,
+                        has_deferred_prefill=deferred_prefill is not None,
+                        will_speculate=will_speculate,
+                    )
+                    prompt = pf.prompt
+                    if pf.cache_dropped:
+                        # Never let mlx-vlm resume from a cache the drive
+                        # won't fill.
+                        deferred_prefill = None
+                        gen_kwargs.pop("prompt_cache_state", None)
+                    if pf.cache_read_tokens is not None:
+                        cache_read_tokens = pf.cache_read_tokens
+                    if pf.cache_creation_tokens is not None:
+                        cache_creation_tokens = pf.cache_creation_tokens
+                elif use_prompt_cache and lm.is_vlm:
                     # VLM: attach an mlx_vlm PromptCacheState. Leave ``prompt``
                     # as the full str — mlx_vlm tokenizes it and reuses the KV
                     # prefix internally (no suffix-only trimming on this path).
@@ -5396,15 +5676,12 @@ async def generate_chat(
         effective_prompt_cache = (
             lm.prompt_cache if lm.prompt_cache is not None else settings.prompt_cache
         )
-        # VLM now caches on both stream and non-stream via the VLM store path
-        # (mlx_vlm PromptCacheState); its KV reuse is independent of the text
-        # path's checkpoint/radix machinery. A VLM with its store disabled
-        # (vlm_prompt_cache_slots=0) is excluded so prompt_tokens stays None.
-        vlm_cache_ok = (
-            lm.is_vlm
-            and getattr(lm, "vlm_prompt_cache_store", None) is not None
-            and lm.vlm_prompt_cache_store.enabled()
-        )
+        # VLMs cache on both stream and non-stream: via the VLM store (mlx_vlm
+        # PromptCacheState), or for qwen4_exp text chat via message-boundary
+        # checkpoints in the text store (#745). A VLM with neither (store
+        # disabled with vlm_prompt_cache_slots=0, no checkpoint path) is
+        # excluded so prompt_tokens stays None.
+        vlm_cache_ok = _vlm_prompt_cache_ok(lm)
         use_prompt_cache = (
             effective_prompt_cache
             and make_prompt_cache is not None
