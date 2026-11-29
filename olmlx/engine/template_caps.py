@@ -166,7 +166,13 @@ def _probe_validates_tool_call_ids(tokenizer: Any, tpl: str) -> bool:
     try:
         apply(_probe_tool_round(with_ids=False), **kwargs)
     except Exception as exc:
-        logger.debug("Tool-id probe could not render a tool round: %s", exc)
+        # Info, like the positional-system probe: an unrenderable round and
+        # "doesn't validate ids" both leave the flag off.
+        logger.info(
+            "Tool-id probe could not render a tool round (tool-call ids will "
+            "be passed through as sent): %s",
+            exc,
+        )
         return False
     try:
         apply(_probe_tool_round(with_ids=True), **kwargs)

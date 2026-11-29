@@ -214,8 +214,14 @@ def estimate_kv_cache_bytes(
         index_head_dim = getattr(args, "index_head_dim", None)
         if getattr(args, "index_topk", None) and isinstance(index_head_dim, int):
             dense = getattr(args, "dense_attention_layers", None)
-            n_dense = len(dense) if isinstance(dense, (list, tuple)) else 0
-            elements += max(num_layers - n_dense, 0) * index_head_dim
+            n_dense = 0
+            # Only a dense layer that is an attention layer has an indexer
+            # to leave out; counting any other would undercharge.
+            if isinstance(dense, (list, tuple)) and isinstance(
+                full_attention, (list, tuple)
+            ):
+                n_dense = len(set(dense) & set(full_attention))
+            elements += (num_layers - n_dense) * index_head_dim
         raw = elements * num_tokens * bytes_per_element
         return int(raw * MEMORY_SAFETY_FACTOR)
 

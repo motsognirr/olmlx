@@ -4886,7 +4886,8 @@ class TestEstimateKvCacheBytes:
         assert result == int(expected_raw * _inf_mod.MEMORY_SAFETY_FACTOR)
 
         # A dense attention layer has no indexer, so no indexer keys.
-        args.dense_attention_layers = [3, 7]
+        # (Layer 5 is not an attention layer, so it has none to leave out.)
+        args.dense_attention_layers = [3, 5, 7]
         result = estimate_kv_cache_bytes(model, 1000)
         expected_raw = (8 * 2 * (512 + 64) + 6 * 128) * 1000 * 2
         assert result == int(expected_raw * _inf_mod.MEMORY_SAFETY_FACTOR)

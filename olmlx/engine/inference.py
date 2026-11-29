@@ -1589,6 +1589,11 @@ def count_chat_tokens(
     """
     if caps is not None and caps.rejects_positional_system is True:
         messages = _fold_system_messages_to_front(messages)
+    # Likewise for a template that validates tool-call ids: counting must
+    # not 400 on a tool round that generation accepts. The reconcile reads
+    # the normalised layout, and the template needs dict arguments.
+    if caps is not None and caps.validates_tool_call_ids is True:
+        messages = _reconcile_tool_call_ids(_normalize_tool_calls_in_messages(messages))
     result = _apply_chat_template(
         tokenizer, messages, tools, caps, tokenize=True, enable_thinking=enable_thinking
     )

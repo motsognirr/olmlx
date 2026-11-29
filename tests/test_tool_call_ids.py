@@ -207,6 +207,38 @@ class TestStrictTemplateRenders:
             _render(_round([_call("a"), _call("b")], [_result("ra")]))
 
 
+class TestCountTokens:
+    def test_counting_accepts_what_generation_accepts(self):
+        """``/v1/messages/count_tokens`` renders through the same template.
+        Clients count before they send, so a 400 here blocks a request the
+        server would have served."""
+        from olmlx.engine.inference import count_chat_tokens
+
+        class Tok(_JinjaTokenizer):
+            def apply_chat_template(self, messages, tokenize=False, **kwargs):
+                text = super().apply_chat_template(messages, **kwargs)
+                return list(text.encode()) if tokenize else text
+
+        tok = Tok(STRICT_ID_TEMPLATE)
+        caps = detect_caps(tok)
+        messages = [
+            {"role": "user", "content": "u"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "1",
+                        "type": "function",
+                        "function": {"name": "a", "arguments": "{}"},
+                    }
+                ],
+            },
+            {"role": "tool", "content": "ra", "tool_call_id": "other"},
+        ]
+        assert count_chat_tokens(tok, messages, caps=caps) > 0
+
+
 class TestReconcile:
     def test_consistent_round_is_returned_untouched(self):
         messages = _normalize_tool_calls_in_messages(
