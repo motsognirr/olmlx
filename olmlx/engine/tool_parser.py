@@ -7,6 +7,7 @@ Supported formats:
 - Mistral: [TOOL_CALLS] [{"name": ..., "arguments": ...}]
 - Llama 3.x: <|python_tag|>{"name": ..., "parameters": ...}
 - DeepSeek: <|tool_calls_begin|>...<|tool_calls_end|>
+- GigaChat 4: <｜GCML｜tool_calls><｜GCML｜invoke name="..."><｜GCML｜parameter name="..." string="true|false">...
 - MiniMax: <minimax:tool_call><invoke name="..."><parameter name="...">...</parameter></invoke></minimax:tool_call>
 - Bare JSON: {"name": "...", "arguments": {...}} (on its own line or at text start)
 """
@@ -103,6 +104,23 @@ _MINIMAX_INVOKE_RE = re.compile(
 )
 _MINIMAX_PARAM_RE = re.compile(
     r'<parameter\s+name="([^"]*)">(.*?)</parameter>', re.DOTALL
+)
+
+# GigaChat 4 (GCML, DeepSeek's DSML with another tag name):
+# <｜GCML｜tool_calls><｜GCML｜invoke name="Name">
+# <｜GCML｜parameter name="key" string="true">value</｜GCML｜parameter>
+# </｜GCML｜invoke></｜GCML｜tool_calls>
+# The closing tag is optional: generation can end at the last </invoke>.
+_GCML_TOOL_RE = re.compile(
+    r"<｜GCML｜tool_calls>(.*?)(?:</｜GCML｜tool_calls>|\Z)", re.DOTALL
+)
+_GCML_INVOKE_RE = re.compile(
+    r'<｜GCML｜invoke\s+name="([^"]*)"\s*>(.*?)</｜GCML｜invoke>', re.DOTALL
+)
+_GCML_PARAM_RE = re.compile(
+    r'<｜GCML｜parameter\s+name="([^"]*)"(?:\s+string="(true|false)")?\s*>'
+    r"(.*?)</｜GCML｜parameter>",
+    re.DOTALL,
 )
 
 # Bare JSON: find `{` at line start (possibly followed by whitespace/newline then "name")
@@ -428,6 +446,42 @@ def _try_minimax(text: str) -> tuple[list[dict], str]:
                     "id": _make_tool_use_id(),
                     "name": name,
                     "input": _extract_params(invoke_match.group(2), _MINIMAX_PARAM_RE),
+                    "_span": span,
+                }
+            )
+    return tool_uses, text
+
+
+def _parse_gcml_params(inner: str) -> dict:
+    """``string="true"`` values are text, verbatim; the rest are JSON."""
+    params: dict = {}
+    for pm in _GCML_PARAM_RE.finditer(inner):
+        name, is_string, value = pm.group(1).strip(), pm.group(2), pm.group(3)
+        if is_string != "true":
+            try:
+                value = json.loads(value)
+            except (json.JSONDecodeError, ValueError):
+                value = value.strip()
+        params[name] = value
+    return params
+
+
+def _try_gcml(text: str) -> tuple[list[dict], str]:
+    """Parse GigaChat 4 <｜GCML｜tool_calls> blocks."""
+    tool_uses = []
+    for block_match in _GCML_TOOL_RE.finditer(text):
+        span = (block_match.start(), block_match.end())
+        for invoke_match in _GCML_INVOKE_RE.finditer(block_match.group(1)):
+            name = invoke_match.group(1).strip()
+            if not name:
+                logger.warning("Skipping GCML invoke with empty name")
+                continue
+            tool_uses.append(
+                {
+                    "type": "tool_use",
+                    "id": _make_tool_use_id(),
+                    "name": name,
+                    "input": _parse_gcml_params(invoke_match.group(2)),
                     "_span": span,
                 }
             )
@@ -864,6 +918,7 @@ def parse_model_output(
             _try_llama,
             _try_deepseek,
             _try_minimax,
+            _try_gcml,
             _try_xml_func,
             _try_bare_json,
         ]

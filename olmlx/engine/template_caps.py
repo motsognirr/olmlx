@@ -11,6 +11,9 @@ logger = logging.getLogger(__name__)
 class TemplateCaps:
     supports_tools: bool = False
     supports_enable_thinking: bool = False
+    #: The template variable that switches thinking. Most templates read
+    #: ``enable_thinking``; GigaChat 4 reads a boolean ``reasoning``.
+    thinking_kwarg: str = "enable_thinking"
     #: Channel-format reasoners (gpt-oss / Harmony) take a ``reasoning_effort``
     #: kwarg ("low"/"medium"/"high") instead of a boolean ``enable_thinking``.
     supports_reasoning_effort: bool = False
@@ -27,6 +30,10 @@ class TemplateCaps:
     # late system/developer turns are folded into the leading one (#740);
     # templates that render a positional system turn keep it in place.
     rejects_positional_system: bool = False
+    # Whether the template raises on tool-call ids that don't line up
+    # (GigaChat 4). For those, a tool round with inconsistent ids has them
+    # dropped, and the template pairs calls and results by position.
+    validates_tool_call_ids: bool = False
 
 
 def _find_template_variables(tpl: str) -> set[str] | None:
@@ -38,7 +45,9 @@ def _find_template_variables(tpl: str) -> set[str] | None:
         import jinja2
         import jinja2.meta
 
-        env = jinja2.Environment()
+        # The dialect transformers renders with: ``{% break %}`` and
+        # ``{% continue %}`` (GigaChat 4) don't parse without the extension.
+        env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
         ast = env.parse(tpl)
         return jinja2.meta.find_undeclared_variables(ast)
     except Exception:
@@ -115,6 +124,57 @@ def _probe_rejects_positional_system(tokenizer: Any, tpl: str) -> bool:
     return False
 
 
+def _probe_tool_round(with_ids: bool) -> list[dict]:
+    """A two-call tool round in the layout ``_normalize_tool_calls_in_messages``
+    produces; with ids, both are the ``""`` it fills in for a missing one."""
+
+    def call(name: str) -> dict:
+        tc: dict = {
+            "name": name,
+            "arguments": {},
+            "function": {"name": name, "arguments": {}},
+            "type": "function",
+        }
+        if with_ids:
+            tc["id"] = ""
+        return tc
+
+    return [
+        {"role": "user", "content": "u"},
+        {"role": "assistant", "content": "", "tool_calls": [call("a"), call("b")]},
+        {"role": "tool", "content": "r"},
+        {"role": "tool", "content": "r"},
+    ]
+
+
+def _probe_validates_tool_call_ids(tokenizer: Any, tpl: str) -> bool:
+    """Render a tool round with and without ids; report whether only the one
+    with (empty, hence duplicate) ids is rejected.
+
+    Like ``_probe_rejects_positional_system``: a template that rejects both
+    (no tool role) or neither isn't flagged, since dropping ids wouldn't
+    change the outcome.
+    """
+    if "raise_exception" not in tpl or "tool_call" not in tpl:
+        return False
+    apply = getattr(tokenizer, "apply_chat_template", None)
+    if not callable(apply):
+        return False
+    kwargs = {"tokenize": False, "add_generation_prompt": True}
+    try:
+        apply(_probe_tool_round(with_ids=False), **kwargs)
+    except Exception as exc:
+        logger.debug("Tool-id probe could not render a tool round: %s", exc)
+        return False
+    try:
+        apply(_probe_tool_round(with_ids=True), **kwargs)
+    except Exception as exc:
+        if _is_template_raise(exc):
+            logger.debug("Template validates tool-call ids: %s", exc)
+            return True
+    return False
+
+
 def detect_caps(tokenizer: Any) -> TemplateCaps:
     """Inspect the tokenizer's chat_template to determine supported features."""
     tpl = getattr(tokenizer, "chat_template", None)
@@ -149,6 +209,20 @@ def detect_caps(tokenizer: Any) -> TemplateCaps:
     # has_thinking_tags checks for literal output, not a variable — keep string check
     has_thinking_tags = "<think>" in tpl or "thinking" in tpl.lower()
 
+    # GigaChat 4 switches thinking with a boolean ``reasoning`` variable.
+    # Accepted only from the parsed template (a substring would match
+    # ``message.reasoning``) and only beside literal ``<think>`` output, so
+    # an unrelated variable of that name isn't handed a boolean.
+    thinking_kwarg = "enable_thinking"
+    if (
+        not supports_enable_thinking
+        and variables is not None
+        and "reasoning" in variables
+        and "<think>" in tpl
+    ):
+        supports_enable_thinking = True
+        thinking_kwarg = "reasoning"
+
     has_channel_format = "<|channel|>" in tpl
 
     # tool_responses is accessed as message.tool_responses (dot notation) or
@@ -177,10 +251,12 @@ def detect_caps(tokenizer: Any) -> TemplateCaps:
     return TemplateCaps(
         supports_tools=supports_tools,
         supports_enable_thinking=supports_enable_thinking,
+        thinking_kwarg=thinking_kwarg,
         supports_reasoning_effort=supports_reasoning_effort,
         has_thinking_tags=has_thinking_tags,
         has_channel_format=has_channel_format,
         uses_tool_responses=uses_tool_responses,
         handles_tool_role=handles_tool_role,
         rejects_positional_system=_probe_rejects_positional_system(tokenizer, tpl),
+        validates_tool_call_ids=_probe_validates_tool_call_ids(tokenizer, tpl),
     )

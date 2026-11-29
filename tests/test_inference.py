@@ -4863,6 +4863,28 @@ class TestEstimateKvCacheBytes:
         naive_raw = 61 * 2 * 128 * naive_head_dim * 1000 * 2
         assert result < naive_raw  # MLA should be ~25x smaller
 
+    def test_mla_hybrid_charges_only_its_attention_layers(self):
+        """GigaChat 4: 8 of 32 layers are MLA (the rest are Gated DeltaNet,
+        whose state doesn't grow with the prompt), and each MLA layer also
+        caches the sparse indexer's keys. Charging all 32 layers would 503
+        long prompts that fit."""
+        args = MagicMock(spec=[])
+        args.num_hidden_layers = 32
+        args.num_attention_heads = 32
+        args.hidden_size = 2560
+        args.kv_lora_rank = 512
+        args.qk_rope_head_dim = 64
+        args.full_attention_layers = [3, 7, 11, 15, 19, 23, 27, 31]
+        args.index_topk = 2048
+        args.index_head_dim = 128
+        model = MagicMock(spec=[])
+        model.args = args
+
+        result = estimate_kv_cache_bytes(model, 1000)
+
+        expected_raw = 8 * (2 * (512 + 64) + 128) * 1000 * 2
+        assert result == int(expected_raw * _inf_mod.MEMORY_SAFETY_FACTOR)
+
     def test_gemma4_hybrid_attention_with_sliding_window(self):
         """Gemma 4-style hybrid model: sliding-window + full attention with per-layer head_dim.
 

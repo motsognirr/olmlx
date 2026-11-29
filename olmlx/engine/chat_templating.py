@@ -265,7 +265,7 @@ def _apply_chat_template(
         messages = _inject_tools_into_system(messages, tools)
 
     if caps.supports_enable_thinking:
-        kwargs["enable_thinking"] = _resolve_thinking_active(
+        kwargs[caps.thinking_kwarg] = _resolve_thinking_active(
             caps, tools, enable_thinking
         )
 
@@ -336,6 +336,9 @@ _KNOWN_EOM_TOKEN_STRINGS: tuple[str, ...] = (
     # Gemma 4 renamed it ``<turn|>`` (its vocabulary maps ``<end_of_turn>``
     # to unk).
     "<turn|>",
+    # GigaChat 4: ``eos_token_id`` is ``</s>``, which only ends a generation.
+    # Messages end with this single token, newlines included.
+    "<|message_sep|>\n\n",
 )
 
 
@@ -656,6 +659,55 @@ def _normalize_tool_calls_in_messages(messages: list[dict]) -> list[dict]:
             result.append(m)
         else:
             result.append(m)
+    return result
+
+
+def _reconcile_tool_call_ids(messages: list[dict]) -> list[dict]:
+    """Drop tool-call ids from every tool round where they don't line up.
+
+    For templates that validate ids (``TemplateCaps.validates_tool_call_ids``,
+    GigaChat 4): such a template pairs results with calls by id and raises on
+    a missing, duplicate or unmatched one, but pairs by position when a round
+    carries no ids at all. A round keeps its ids only when every call has a
+    distinct non-empty id and the results that follow carry exactly those
+    ids. Anything else (the Ollama API has no ids, and
+    ``_normalize_tool_calls_in_messages`` fills a missing one with ``""``)
+    loses them, so the round renders in the order the client sent it.
+
+    Runs after ``_normalize_tool_calls_in_messages``. Messages it changes are
+    copied; the input is not mutated.
+    """
+    result = list(messages)
+    i = 0
+    while i < len(result):
+        m = result[i]
+        calls = m.get("tool_calls") if m.get("role") == "assistant" else None
+        if not calls:
+            i += 1
+            continue
+        end = i + 1
+        while end < len(result) and result[end].get("role") == "tool":
+            end += 1
+        call_ids = [tc.get("id") for tc in calls]
+        result_ids = [r.get("tool_call_id") for r in result[i + 1 : end]]
+        consistent = (
+            all(isinstance(c, str) and c for c in call_ids)
+            and len(set(call_ids)) == len(call_ids)
+            and all(isinstance(r, str) for r in result_ids)
+            and sorted(result_ids) == sorted(call_ids)
+        )
+        if not consistent:
+            result[i] = {
+                **m,
+                "tool_calls": [
+                    {k: v for k, v in tc.items() if k != "id"} for tc in calls
+                ],
+            }
+            for k in range(i + 1, end):
+                result[k] = {
+                    key: v for key, v in result[k].items() if key != "tool_call_id"
+                }
+        i = end
     return result
 
 

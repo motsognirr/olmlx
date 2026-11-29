@@ -106,6 +106,22 @@ class SegmentedPrompt:
         return out
 
 
+def leaf_cache_layers(cache: list[Any]) -> list[Any]:
+    """The cache objects that hold state, with each ``CacheList`` expanded.
+
+    mlx-lm wraps several caches for one layer in a ``CacheList`` (DeepSeek
+    V3.2 and GigaChat 4 attention: the MLA latents plus the sparse indexer's
+    keys). Matched by class name like the allowlists, so a mock can't match.
+    """
+    leaves: list[Any] = []
+    for layer in cache:
+        if type(layer).__name__ == "CacheList":
+            leaves.extend(leaf_cache_layers(list(layer.caches)))
+        else:
+            leaves.append(layer)
+    return leaves
+
+
 def flatten_cache_state(cache: list[Any]) -> list[Any]:
     """Return the flat list of state arrays across all cache layers.
 
@@ -213,7 +229,9 @@ def _pin_snapshot_state(snapshot: list[Any]) -> None:
     not support restoration), so it exposes ``_pin_state_to_offset``
     instead to trim its packed buffers the same way.
     """
-    for layer in snapshot:
+    # Pin the leaves: a ``CacheList``'s own state is a list of fresh slices
+    # of its members' buffers, and it has nothing to pin them on.
+    for layer in leaf_cache_layers(snapshot):
         state = layer.state
         if not state:
             continue

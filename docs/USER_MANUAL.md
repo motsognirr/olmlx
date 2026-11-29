@@ -1641,6 +1641,7 @@ olmlx parses tool calls from model output in multiple formats, supporting a wide
 | Llama | `<\|python_tag\|>{"name": ..., "parameters": ...}` | Llama 3.1, 3.2 |
 | DeepSeek | `<\|tool_calls_begin\|>...<\|tool_calls_end\|>` | DeepSeek |
 | MiniMax | `<minimax:tool_call><invoke name="..."><parameter name="...">...</parameter></invoke></minimax:tool_call>` | MiniMax |
+| GigaChat 4 (GCML) | `<｜GCML｜tool_calls><｜GCML｜invoke name="..."><｜GCML｜parameter name="..." string="true">...</｜GCML｜parameter></｜GCML｜invoke></｜GCML｜tool_calls>` | GigaChat 4 |
 | GLM | `<tool_call>Name<arg_key>k</arg_key><arg_value>v</arg_value>...</tool_call>` | GLM-4.5, GLM-4.6 |
 | gpt-oss (Harmony) | `<\|channel\|>commentary to=functions.NAME<\|message\|>{...}<\|call\|>` | gpt-oss |
 | Gemma 4 | `<\|tool_call>call:Name{key:<\|"\|>val<\|"\|>}<tool_call\|>` | Gemma 4 |
@@ -2497,6 +2498,7 @@ Run `olmlx flash prepare <model>` before enabling flash inference.
 | gpt-oss (Harmony) | Yes | Yes | Yes | No |
 | Gemma 2 / 3 | Yes | No | No | No |
 | Gemma 4 | Yes | Yes | Yes | Yes |
+| GigaChat 4 | Yes | Yes | Yes | No |
 | Step-3.5 | Yes | Yes | No | No |
 | Phi 3 | Yes | No | No | No |
 | LLaVA / other mlx-vlm VLMs | Yes | No | No | Yes |
@@ -2505,6 +2507,7 @@ Notes:
 
 - **Tools** cover the native tool-call formats parsed by `engine/tool_parser.py` (see [Tool Call Parsing](#tool-call-parsing)); whether a given checkpoint actually emits them still depends on its chat template.
 - **Thinking** is exposed for templates with a `<think>` channel (Qwen 3+), the gpt-oss Harmony `analysis` channel, and Gemma 4's `<|channel>thought` state machine.
+- **GigaChat 4** (`ai-sage/GigaChat4-37B-A4B`) needs an MLX conversion, for example `Xylolabs/GigaChat4-37B-A4B-MLX-4bit` (22 GB). No mlx-lm release ships the architecture; olmlx carries its own module, so nothing has to be copied into mlx-lm and the repo's bundled Python files are never executed. The MTP head and the DFlash2 drafter are not used.
 - **Vision** is auto-detected from `config.json` and routed through mlx-vlm. Gemma 4 (VLM + tools + images) and LLaVA are verified end-to-end. Qwen 3.5 text towers with `linear_attention` deliberately route through mlx-lm instead — the mlx-vlm path crashes with a Metal stream error on that hybrid.
 
 Check a model's chat template on HuggingFace to verify feature support. Models from the [mlx-community](https://huggingface.co/mlx-community) organization are pre-converted to MLX format and work best.

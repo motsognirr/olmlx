@@ -202,13 +202,17 @@ def estimate_kv_cache_bytes(
         bytes_per_element = 2  # float16/bfloat16
         # MLA stores compressed_kv (kv_lora_rank dims) as keys and
         # k_pe (qk_rope_head_dim dims) as values, each with 1 effective head.
-        raw = (
-            num_layers
-            * 2
-            * (kv_lora_rank + qk_rope_head_dim)
-            * num_tokens
-            * bytes_per_element
-        )
+        per_token = 2 * (kv_lora_rank + qk_rope_head_dim)
+        # MLA hybrids (GigaChat 4) list their attention layers; the others
+        # are Gated DeltaNet, whose state doesn't grow with the prompt.
+        full_attention = getattr(args, "full_attention_layers", None)
+        if isinstance(full_attention, (list, tuple)) and full_attention:
+            num_layers = len(full_attention)
+        # A sparse-attention indexer caches its keys beside the latents.
+        index_head_dim = getattr(args, "index_head_dim", None)
+        if getattr(args, "index_topk", None) and isinstance(index_head_dim, int):
+            per_token += index_head_dim
+        raw = num_layers * per_token * num_tokens * bytes_per_element
         return int(raw * MEMORY_SAFETY_FACTOR)
 
     num_heads = args.num_attention_heads

@@ -1234,3 +1234,114 @@ class TestExtractThinkBlocks:
         cleaned, blocks = _extract_think_blocks(text)
         assert blocks == ["done"]
         assert cleaned == "visible <think>partial no close"
+
+
+def _gcml(*invokes: str) -> str:
+    return "<｜GCML｜tool_calls>\n" + "\n".join(invokes) + "\n</｜GCML｜tool_calls>"
+
+
+def _gcml_invoke(name: str, *params: str) -> str:
+    body = "".join(p + "\n" for p in params)
+    return f'<｜GCML｜invoke name="{name}">\n{body}</｜GCML｜invoke>'
+
+
+def _gcml_param(name: str, value: str, string: bool) -> str:
+    flag = "true" if string else "false"
+    return (
+        f'<｜GCML｜parameter name="{name}" string="{flag}">{value}</｜GCML｜parameter>'
+    )
+
+
+class TestTryGcml:
+    """GigaChat 4: <｜GCML｜tool_calls> with typed <｜GCML｜parameter> values."""
+
+    def test_string_and_json_parameters(self):
+        text = _gcml(
+            _gcml_invoke(
+                "read_file",
+                _gcml_param("path", "/tmp/a.txt", True),
+                _gcml_param("limit", "20", False),
+                _gcml_param("opts", '{"follow": true}', False),
+            )
+        )
+        thinking, visible, tool_uses = parse_model_output(text, has_tools=True)
+        assert visible == ""
+        assert [(t["name"], t["input"]) for t in tool_uses] == [
+            (
+                "read_file",
+                {"path": "/tmp/a.txt", "limit": 20, "opts": {"follow": True}},
+            )
+        ]
+
+    def test_string_parameter_is_never_json_decoded(self):
+        # string="true" marks the value as text even when it looks like JSON.
+        text = _gcml(
+            _gcml_invoke(
+                "write",
+                _gcml_param("content", "123", True),
+                _gcml_param("flag", "true", True),
+                _gcml_param("body", '{"a": 1}', True),
+            )
+        )
+        _, _, tool_uses = parse_model_output(text, has_tools=True)
+        assert tool_uses[0]["input"] == {
+            "content": "123",
+            "flag": "true",
+            "body": '{"a": 1}',
+        }
+
+    def test_string_parameter_keeps_whitespace_and_newlines(self):
+        code = "def f():\n    return 1\n"
+        text = _gcml(_gcml_invoke("write", _gcml_param("content", code, True)))
+        _, _, tool_uses = parse_model_output(text, has_tools=True)
+        assert tool_uses[0]["input"] == {"content": code}
+
+    def test_parallel_calls_and_surrounding_text(self):
+        text = "Let me check both.\n\n" + _gcml(
+            _gcml_invoke("a", _gcml_param("x", "1", False)),
+            _gcml_invoke("b"),
+        )
+        _, visible, tool_uses = parse_model_output(text, has_tools=True)
+        assert visible == "Let me check both."
+        assert [(t["name"], t["input"]) for t in tool_uses] == [
+            ("a", {"x": 1}),
+            ("b", {}),
+        ]
+
+    def test_block_cut_off_before_its_closing_tag(self):
+        # Generation can stop at the last </invoke> (max_tokens, or EOS
+        # emitted in place of the closing tag).
+        text = "<｜GCML｜tool_calls>\n" + _gcml_invoke(
+            "a", _gcml_param("x", "hi", True)
+        )
+        _, visible, tool_uses = parse_model_output(text, has_tools=True)
+        assert visible == ""
+        assert [(t["name"], t["input"]) for t in tool_uses] == [("a", {"x": "hi"})]
+
+    def test_invoke_cut_off_mid_call_is_dropped(self):
+        text = (
+            '<｜GCML｜tool_calls>\n<｜GCML｜invoke name="a">\n'
+            '<｜GCML｜parameter name="x" string="true">hal'
+        )
+        _, _, tool_uses = parse_model_output(text, has_tools=True)
+        assert tool_uses == []
+
+    def test_malformed_json_parameter_falls_back_to_text(self):
+        text = _gcml(_gcml_invoke("a", _gcml_param("x", "{not json", False)))
+        _, _, tool_uses = parse_model_output(text, has_tools=True)
+        assert tool_uses[0]["input"] == {"x": "{not json"}
+
+    def test_thinking_before_the_call_is_split_off(self):
+        text = "need the file</think>\n\n" + _gcml(_gcml_invoke("a"))
+        thinking, visible, tool_uses = parse_model_output(
+            text, has_tools=True, thinking_expected=True
+        )
+        assert thinking == "need the file"
+        assert visible == ""
+        assert [t["name"] for t in tool_uses] == ["a"]
+
+    def test_not_parsed_without_tools(self):
+        text = _gcml(_gcml_invoke("a"))
+        _, visible, tool_uses = parse_model_output(text, has_tools=False)
+        assert tool_uses == []
+        assert "GCML" in visible

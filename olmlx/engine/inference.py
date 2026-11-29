@@ -85,6 +85,7 @@ from olmlx.engine.chat_templating import (
     _get_chat_template_text,
     _inject_tools_into_system,
     _normalize_tool_calls_in_messages,
+    _reconcile_tool_call_ids,
     _resolve_thinking_active,
     apply_chat_template_text,
     tokenize_segmented_chat,
@@ -5559,6 +5560,11 @@ async def generate_chat(
         # the model's own chat template so the helper can suppress patterns the
         # template uses natively (e.g. Mistral's `[TOOL_CALLS]`).
         caps = lm.template_caps or TemplateCaps()
+        # A template that validates tool-call ids rejects what clients
+        # commonly send (no ids, or ids that don't line up). ``is True``: a
+        # MagicMock caps must not switch this on.
+        if caps.validates_tool_call_ids is True:
+            messages = _reconcile_tool_call_ids(messages)
         if tools and caps.supports_tools:
             template_text = _get_chat_template_text(lm.tokenizer)
             messages = _add_native_tool_hint(messages, template_text)
@@ -5771,7 +5777,7 @@ async def generate_chat(
                 "add_generation_prompt": True,
             }
             if caps.supports_enable_thinking:
-                chat_template_kwargs["enable_thinking"] = _resolve_thinking_active(
+                chat_template_kwargs[caps.thinking_kwarg] = _resolve_thinking_active(
                     caps, tools, enable_thinking
                 )
 

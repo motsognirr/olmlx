@@ -34,7 +34,8 @@ olmlx/
 │   ├── proxy_tuning.py # Decode-time logit arithmetic (base + α·(expert−antiexpert))
 │   ├── grammar.py      # xgrammar JSON-mode / JSON-Schema logits processor
 │   ├── chat_templating.py
-│   ├── tool_parser.py  # Qwen/GLM/Mistral/Llama/DeepSeek/MiniMax/bare-JSON
+│   ├── backports/      # mlx-lm architectures the pinned release lacks (flint, gigachat4), registered as mlx_lm.models.<type>
+│   ├── tool_parser.py  # Qwen/GLM/Mistral/Llama/DeepSeek/MiniMax/GigaChat-GCML/bare-JSON
 │   ├── template_caps.py
 │   ├── prompt_cache/   # cache_id LRU + radix prefix index + disk spill
 │   ├── turboquant*.py / spectralquant*.py / shardquant*.py
@@ -121,6 +122,15 @@ Since mlx 0.32.0 (#499) streams are **thread-local**: `generation_stream` is a p
 - **Streaming:** the VLM branch of `async_mlx_stream` runs `deferred_prefill` before `mlx_vlm.stream_generate`, as the text branch does.
 - **Measured** on Flash-Next-4bit with a 4k-token prompt: turn 2 took 13 s and turn 3 9.5 s, against 63 s for turn 2 without the cache.
 - **Not bit-identical to a cold prefill, by design of the model, not the snapshot.** On Flash-Next, the next-token distribution depends on where the prompt is split. Re-chunking at multiples of 1024 is bit-exact. Any other split point gives KL 7–9e-3 against a cold prefill (same top 5), with or without a snapshot, even when 64-aligned. A resumed snapshot is bit-identical to continuing the same cache. The likely cause is QSA's discrete top-k block selection flipping at near-ties. mlx-vlm's own prefix reuse splits the same way.
+
+**GigaChat 4 (`gigachat4`) is a vendored architecture** — `ai-sage/GigaChat4-37B-A4B` is a hybrid no mlx-lm release ships: 24 Gated DeltaNet layers and 8 MLA layers that DeepSeek's sparse indexer restricts to `index_topk` (2048) cached positions. `engine/backports/gigachat4.py` assembles it from mlx-lm's `qwen3_next` and `deepseek_v32` modules; the differences from those (gated norms before *and* after each block, float32 sigmoid gates, latent scaling, non-interleaved RoPE and an RMSNorm in the indexer, clamped SwiGLU, `tanh` logit cap) follow the reference `modeling_gigachat4.py`. It loads the MLX conversions on the Hub (e.g. `Xylolabs/GigaChat4-37B-A4B-MLX-4bit`); the MTP layer and DFlash2 drafter are dropped.
+- **The repo's Python files are never executed.** `config.json` carries an `auto_map` to a bundled `configuration_gigachat4.py`, and transformers doesn't know the model type, so the default `trust_remote_code=True` tokenizer load would import it. `_backport_tokenizer_config` hands `AutoTokenizer` a blank config for a backported architecture with an `auto_map`; the tokenizer class then comes from `tokenizer_config.json`.
+- **Cache layout:** `ArraysCache` for the linear layers, `CacheList(KVCache, KVCache)` for MLA (latents, then the indexer's keys with zero-width values). The checkpoint allowlist judges a `CacheList` by its members (`leaf_cache_layers`), and `_pin_snapshot_state` pins each member, so agent turns reuse per-message checkpoints. The flat path stays off: the Gated DeltaNet state can't be trimmed.
+- **Template:** messages end with the single token `<|message_sep|>\n\n` (in `_KNOWN_EOM_TOKEN_STRINGS`; `eos_token_id` is `</s>`, which no prompt contains). Thinking is switched by a boolean `reasoning` variable, not `enable_thinking`: `TemplateCaps.thinking_kwarg` names the variable, and both places that build template kwargs use it. The template uses `{% break %}`, so `_find_template_variables` parses with Jinja's loop-controls extension, as transformers renders; without it detection fell back to substring matching and the model always thought.
+- **Tool-call ids:** the template pairs results with calls by id and raises on a missing, duplicate or unmatched one. The Ollama API has no ids, and `_normalize_tool_calls_in_messages` fills a missing id with `""`, which the template rejected as duplicates (every second tool round was a 400). `TemplateCaps.validates_tool_call_ids` is probed by rendering a tool round with and without ids. When set, `_reconcile_tool_call_ids` drops the ids of any round where they don't line up, and the template pairs by position.
+- **Tool calls** come out as `<｜GCML｜tool_calls>` blocks (DeepSeek's DSML with another tag). `string="true"` parameters are text and are never JSON-decoded; the rest are JSON (`_try_gcml`).
+- **KV estimate:** the MLA branch charges only `full_attention_layers`, plus the indexer keys.
+- **Measured** on the 4-bit conversion (M4 Pro, 64 GB): 7 s load, ~560 tok/s prefill, 47–53 tok/s decode. An agent turn on an 8.1k-token prompt took 16.7 s cold and 1.2–1.4 s for the following turns.
 
 **Hybrid VLM routing** — VLMs whose `text_config.layer_types` contains `"linear_attention"` (Qwen3.5, Qwen3_5_moe) route through mlx-lm, not mlx-vlm. The mlx-vlm path crashes with a Metal stream error on text inference. **Exception:** `_MLX_VLM_NATIVE_HYBRIDS` (`qwen4_exp`) stays on mlx-vlm — mlx-lm has no module for it, and only mlx-vlm carries its mmap PLE storage. Verified clean on real hardware (no stream crash) under mlx-vlm 0.7.4.
 

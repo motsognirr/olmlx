@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 
 from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore  # noqa: F401
+from olmlx.engine.prompt_cache.checkpoint import leaf_cache_layers
 
 # Speculative-decoder draft loaders live in a focused mixin module (#454).
 # ``_resolve_attention_causal`` is re-exported for back-compat with tests that
@@ -193,7 +194,9 @@ _PERSISTABLE_CACHE_CLASSES = frozenset(
 # graph via mx.eval before storage (#284). QSAKVCache (mlx-vlm qwen4_exp's
 # sparse attention, #745) is a KVCache plus indexer keys, positions and
 # block summaries, all exposed in its ``state`` tuple, so the snapshot's
-# eval + deepcopy covers them; it is never trimmed on this path.
+# eval + deepcopy covers them; it is never trimmed on this path. A
+# ``CacheList`` (DeepSeek V3.2 / GigaChat 4 attention) is judged by its
+# members, see ``_cache_supports_checkpoint_persistence``.
 _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
     {
         "KVCache",
@@ -260,7 +263,10 @@ def _cache_supports_checkpoint_persistence(cache_list: list) -> bool:
     """
     if not cache_list:
         return False
-    if _layer_layout_is_mixed_excluded(cache_list):
+    # A ``CacheList`` is as safe as its members: the snapshot deep-copies
+    # them with it, and ``_pin_snapshot_state`` pins each one.
+    cache_list = leaf_cache_layers(cache_list)
+    if not cache_list or _layer_layout_is_mixed_excluded(cache_list):
         return False
     return all(
         type(layer).__name__ in _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT

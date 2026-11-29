@@ -39,3 +39,35 @@ class TestReasoningEffortPlumbing:
         caps = TemplateCaps(supports_reasoning_effort=True)
         apply_chat_template_text(tok, _MSGS, None, caps, reasoning_effort=None)
         assert "reasoning_effort" not in captured
+
+
+class TestThinkingSwitchName:
+    """The thinking switch goes to the template under the name it reads."""
+
+    def test_reasoning_switch_gets_the_resolved_value(self):
+        tok, captured = _capturing_tokenizer()
+        caps = TemplateCaps(supports_enable_thinking=True, thinking_kwarg="reasoning")
+        apply_chat_template_text(tok, _MSGS, None, caps, enable_thinking=False)
+        assert captured.get("reasoning") is False
+        assert "enable_thinking" not in captured
+
+    def test_reasoning_switch_defaults_like_enable_thinking(self):
+        # No explicit choice: think, unless tools were declared.
+        caps = TemplateCaps(
+            supports_enable_thinking=True,
+            supports_tools=True,
+            thinking_kwarg="reasoning",
+        )
+        tok, captured = _capturing_tokenizer()
+        apply_chat_template_text(tok, _MSGS, None, caps)
+        assert captured.get("reasoning") is True
+        tok, captured = _capturing_tokenizer()
+        apply_chat_template_text(tok, _MSGS, [{"type": "function"}], caps)
+        assert captured.get("reasoning") is False
+
+    def test_default_switch_name_is_enable_thinking(self):
+        tok, captured = _capturing_tokenizer()
+        caps = TemplateCaps(supports_enable_thinking=True)
+        apply_chat_template_text(tok, _MSGS, None, caps, enable_thinking=True)
+        assert captured.get("enable_thinking") is True
+        assert "reasoning" not in captured
