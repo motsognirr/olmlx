@@ -1318,6 +1318,17 @@ class TestTryGcml:
         assert visible == ""
         assert [(t["name"], t["input"]) for t in tool_uses] == [("a", {"x": "hi"})]
 
+    def test_text_after_an_unterminated_block_is_kept(self):
+        # Only the block up to its last complete invoke is a tool call.
+        text = (
+            "<｜GCML｜tool_calls>\n"
+            + _gcml_invoke("a", _gcml_param("x", "hi", True))
+            + "\n\nAnd then some prose."
+        )
+        _, visible, tool_uses = parse_model_output(text, has_tools=True)
+        assert [t["name"] for t in tool_uses] == ["a"]
+        assert visible == "And then some prose."
+
     def test_invoke_cut_off_mid_call_is_dropped(self):
         text = (
             '<｜GCML｜tool_calls>\n<｜GCML｜invoke name="a">\n'

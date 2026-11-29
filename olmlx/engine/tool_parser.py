@@ -470,8 +470,17 @@ def _try_gcml(text: str) -> tuple[list[dict], str]:
     """Parse GigaChat 4 <｜GCML｜tool_calls> blocks."""
     tool_uses = []
     for block_match in _GCML_TOOL_RE.finditer(text):
-        span = (block_match.start(), block_match.end())
-        for invoke_match in _GCML_INVOKE_RE.finditer(block_match.group(1)):
+        invokes = list(_GCML_INVOKE_RE.finditer(block_match.group(1)))
+        if not invokes:
+            continue
+        # A block cut off before its closing tag matches to the end of the
+        # text. Only what precedes the end of its last complete invoke is
+        # the tool call; anything after stays visible.
+        end = block_match.end()
+        if not block_match.group(0).endswith("</｜GCML｜tool_calls>"):
+            end = block_match.start(1) + invokes[-1].end()
+        span = (block_match.start(), end)
+        for invoke_match in invokes:
             name = invoke_match.group(1).strip()
             if not name:
                 logger.warning("Skipping GCML invoke with empty name")
