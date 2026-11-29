@@ -2374,6 +2374,9 @@ def _vlm_takes_checkpoint_path(
     )
 
 
+_vlm_checkpoint_unavailable_warned = False
+
+
 def _mlx_vlm_generation_stream() -> Any:
     """The stream ``mlx_vlm.stream_generate`` decodes on. A thread-local proxy
     under mlx >= 0.32, so resolve it on the worker thread that will decode."""
@@ -2450,11 +2453,14 @@ async def _setup_vlm_via_checkpoint_path(
     if prompt_tokens is None or _prime_cached_prefix_rope_state is None:
         # mlx-vlm internals moved: fail closed and let it prefill as it would
         # without this path, rather than drive a cache it can't reuse.
-        logger.warning(
-            "VLM checkpoint path unavailable (mlx-vlm private helpers moved); "
-            "%s prefills every turn in full",
-            lm.name,
-        )
+        global _vlm_checkpoint_unavailable_warned
+        if not _vlm_checkpoint_unavailable_warned:
+            _vlm_checkpoint_unavailable_warned = True
+            logger.warning(
+                "VLM checkpoint path unavailable (mlx-vlm private helpers "
+                "moved); %s prefills every turn in full",
+                lm.name,
+            )
         return _CacheSetupResult(prompt=prompt, cache_setup_done=True)
     prime_rope_state = _prime_cached_prefix_rope_state
     segmented = tokenize_segmented_chat(
@@ -2504,9 +2510,14 @@ async def _setup_vlm_via_checkpoint_path(
         # the full prompt's positions the way mlx-vlm does on its own prefix
         # hits; the language model slices them at each chunk's offset.
         prime_kwargs: dict = {}
-        if not prime_rope_state(
-            vlm_model, mx.array([flat], dtype=mx.int32), None, prime_kwargs
-        ):
+        try:
+            primed = prime_rope_state(
+                vlm_model, mx.array([flat], dtype=mx.int32), None, prime_kwargs
+            )
+        except Exception:  # noqa: BLE001 - private helper drifted: fail closed
+            logger.warning("mlx-vlm RoPE priming failed", exc_info=True)
+            primed = False
+        if not primed:
             _drop_state()
             return
         forward_kwargs = (

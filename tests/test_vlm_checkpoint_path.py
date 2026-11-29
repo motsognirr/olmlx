@@ -461,3 +461,31 @@ def test_vlm_drive_prefills_on_mlx_vlms_generation_stream(vlm, monkeypatch):
 
     assert recorded, "the drive ran no prefill"
     assert all(s is vlm_stream for s in recorded)
+
+
+def test_rope_priming_failure_at_drive_time_falls_back_to_cold_prefill(
+    vlm, monkeypatch
+):
+    import importlib
+
+    dispatch = importlib.import_module("mlx_vlm.generate.dispatch")
+
+    def broken(*args, **kwargs):
+        raise TypeError("signature changed")
+
+    monkeypatch.setattr(dispatch, "_prime_cached_prefix_rope_state", broken)
+    lm = _loaded(vlm)
+    _, gen_kwargs, _ = _setup(lm, _TURN1, monkeypatch)
+
+    # mlx-vlm reuses a state only when its cache is set: this cold-prefills.
+    assert gen_kwargs["prompt_cache_state"].cache is None
+
+
+def test_missing_mlx_vlm_helpers_warn_once(vlm, monkeypatch, caplog):
+    monkeypatch.setattr(inference, "_vlm_checkpoint_unavailable_warned", False)
+    monkeypatch.setattr(inference, "_vlm_prompt_token_ids", lambda _lm, _p: None)
+    lm = _loaded(vlm)
+    with caplog.at_level("WARNING"):
+        _setup_without_drive(lm, monkeypatch)
+        _setup_without_drive(lm, monkeypatch)
+    assert caplog.text.count("VLM checkpoint path unavailable") == 1
