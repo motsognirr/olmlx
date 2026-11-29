@@ -6,6 +6,7 @@ that has wrapped, e.g. Gemma 4 after a few thousand tokens). olmlx used to
 log "~19090 prefix tokens reusable" and report them as cache reads anyway.
 """
 
+import importlib
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -93,3 +94,22 @@ async def test_trimmable_layout_is_reused_after_rollback():
     prompt = list(range(N - 10)) + [90000, 90001]
     read, _, _ = await _setup([_Flat(N), _Flat(N)], cached, prompt)
     assert read == N - 10
+
+
+def test_rollback_check_failure_assumes_reuse_and_warns(monkeypatch, caplog):
+    # mlx-vlm drift (helper renamed / signature changed) must not fail the
+    # request, but the fallback to the optimistic estimate must be visible.
+    monkeypatch.setattr(inference, "_vlm_rollback_check_warned", False)
+
+    def _broken(*args, **kwargs):
+        raise TypeError("signature changed")
+
+    # ``mlx_vlm.generate.dispatch`` is shadowed by a function of that name in
+    # the package namespace, so patch the module object itself.
+    dispatch = importlib.import_module("mlx_vlm.generate.dispatch")
+    monkeypatch.setattr(dispatch, "_prefix_cache_trim_amount", _broken)
+    state = SimpleNamespace(cache=[_Flat(N)])
+    with caplog.at_level("WARNING"):
+        assert inference._vlm_cache_can_roll_back(state, N - 10) is True
+        assert inference._vlm_cache_can_roll_back(state, N - 10) is True
+    assert caplog.text.count("_prefix_cache_trim_amount") == 1

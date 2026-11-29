@@ -2333,23 +2333,42 @@ async def _setup_via_checkpoint_path(
     )
 
 
+_vlm_rollback_check_warned = False
+
+
+def _warn_vlm_rollback_check_unavailable(reason: object) -> None:
+    global _vlm_rollback_check_warned
+    if _vlm_rollback_check_warned:
+        return
+    _vlm_rollback_check_warned = True
+    logger.warning(
+        "Can't ask mlx-vlm whether its prompt cache can be rolled back "
+        "(mlx_vlm.generate.dispatch._prefix_cache_trim_amount: %s); VLM "
+        "prompt-cache reuse estimates may overstate cache hits",
+        reason,
+    )
+
+
 def _vlm_cache_can_roll_back(state: Any, prefix_len: int) -> bool:
     """Whether mlx-vlm can reuse ``state`` up to ``prefix_len`` tokens.
 
     Defers to mlx-vlm's own ``_prefix_cache_trim_amount`` (None = cold
     prefill), so the estimate can't drift from the decision it predicts. If
-    that private helper is unavailable, assume reuse (the old estimate).
+    that private helper is unavailable, assume reuse (the old estimate) and
+    warn once, so mlx-vlm drift doesn't silently bring back overstated hits.
     """
     cache = getattr(state, "cache", None)
     if not cache:
         return True
     try:
         from mlx_vlm.generate.dispatch import _prefix_cache_trim_amount
-    except ImportError:  # pragma: no cover - mlx-vlm internals moved
+    except ImportError as exc:  # pragma: no cover - mlx-vlm internals moved
+        _warn_vlm_rollback_check_unavailable(exc)
         return True
     try:
         return _prefix_cache_trim_amount(cache, prefix_len) is not None
-    except Exception:  # noqa: BLE001 - an estimate must never fail a request
+    except Exception as exc:  # noqa: BLE001 - an estimate must never fail a request
+        _warn_vlm_rollback_check_unavailable(exc)
         return True
 
 

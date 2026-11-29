@@ -6028,6 +6028,80 @@ class TestSpeculativeLoading:
         assert "OLMLX_SPECULATIVE" in caplog.text
         assert "Flash" in caplog.text
 
+    def test_flash_path_warns_that_text_only_is_not_applied(self, monkeypatch, caplog):
+        """The Flash loader returns before the text_only branch; say so
+        instead of silently serving the checkpoint as a VLM."""
+        import logging
+
+        from olmlx.config import ExperimentalSettings
+
+        registry = MagicMock()
+        store = MagicMock()
+        store.ensure_downloaded.return_value = Path("/tmp/test-flash")
+
+        manager = ModelManager(registry, store)
+        monkeypatch.setattr(manager, "_is_flash_moe_enabled", lambda *a: False)
+        monkeypatch.setattr(manager, "_is_flash_enabled", lambda *a: True)
+        monkeypatch.setattr(
+            manager, "_flash_dir", lambda hf_path: Path("/tmp/test-flash/flash")
+        )
+        sentinel = (object(), object(), True, TemplateCaps(), None)
+        monkeypatch.setattr(
+            manager,
+            "_load_flash_model",
+            lambda hf_path, load_path, flash_dir, *, model_exp, flash_config: sentinel,
+        )
+
+        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+            result = manager._load_model(
+                "test/flash-model",
+                model_exp=ExperimentalSettings(_env_file=None),
+                spec_config=SpeculativeConfig(False, None, 4),
+                text_only=True,
+            )
+        assert result == sentinel
+        assert "text_only" in caplog.text
+        assert "Flash" in caplog.text
+
+    def test_flash_moe_path_warns_that_text_only_is_not_applied(
+        self, monkeypatch, caplog
+    ):
+        import logging
+
+        from olmlx.config import ExperimentalSettings
+
+        registry = MagicMock()
+        store = MagicMock()
+        store.ensure_downloaded.return_value = Path("/tmp/test-moe")
+
+        manager = ModelManager(registry, store)
+        monkeypatch.setattr(manager, "_is_flash_moe_enabled", lambda *a: True)
+        monkeypatch.setattr(
+            manager, "_flash_moe_dir", lambda hf_path: Path("/tmp/test-moe/flash_moe")
+        )
+        sentinel_load = (object(), object(), True, TemplateCaps())
+        monkeypatch.setattr(
+            manager,
+            "_load_flash_moe_model",
+            lambda hf_path, load_path, flash_moe_dir, *, flash_moe_config: (
+                sentinel_load
+            ),
+        )
+
+        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+            model, tokenizer, is_vlm, caps, decoder = manager._load_model(
+                "test/moe-model",
+                model_exp=ExperimentalSettings(_env_file=None),
+                spec_config=SpeculativeConfig(False, None, 4),
+                flash_moe_config=FlashMoeConfig(
+                    enabled=True, cache_budget_experts=48, io_threads=32
+                ),
+                text_only=True,
+            )
+        assert (model, tokenizer, is_vlm, caps) == sentinel_load
+        assert "text_only" in caplog.text
+        assert "Flash-MoE" in caplog.text
+
     def test_flash_path_swaps_in_pld_decoder(self, monkeypatch, caplog):
         """Flash (non-MoE) + PLD should swap the flash-returned decoder
         for a PLD decoder — PLD doesn't conflict with the flash forward

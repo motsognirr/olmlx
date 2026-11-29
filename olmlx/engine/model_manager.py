@@ -3066,6 +3066,12 @@ class ModelManager(SpeculativeLoaderMixin):
                         weight_quant_str,
                         hf_path,
                     )
+                if text_only:
+                    logger.warning(
+                        "text_only is set but %s is loaded via Flash-MoE; "
+                        "text_only is not applied on the Flash-MoE code path.",
+                        hf_path,
+                    )
                 model, tokenizer, is_vlm, caps = self._load_flash_moe_model(
                     hf_path, load_path, flash_moe_dir, flash_moe_config=flash_moe_config
                 )
@@ -3117,6 +3123,12 @@ class ModelManager(SpeculativeLoaderMixin):
                         "Flash; weight quantization is not applied on "
                         "the Flash code path.",
                         weight_quant_str,
+                        hf_path,
+                    )
+                if text_only:
+                    logger.warning(
+                        "text_only is set but %s is loaded via Flash; "
+                        "text_only is not applied on the Flash code path.",
                         hf_path,
                     )
                 model, tokenizer, is_vlm, caps, decoder = self._load_flash_model(
