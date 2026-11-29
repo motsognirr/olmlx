@@ -25,24 +25,33 @@ logger = logging.getLogger(__name__)
 def _is_serializable_cache(cache: list) -> bool:
     """Check if a cache list can be serialized with mlx-lm's save_prompt_cache.
 
-    Also requires every class name to exist in ``mlx_lm.models.cache``:
-    ``load_prompt_cache`` rebuilds each layer by name from that module's
-    globals. mlx-vlm's ``KVCache``/``RotatingKVCache``/``ArraysCache`` load
-    back as their mlx-lm namesakes (the VLM store's disk spill relies on
-    that), but ``QSAKVCache`` (a ``qwen4_exp`` checkpoint, #745) has none, so
-    a spilled entry could never be read back.
+    Also rejects an mlx-vlm cache class with no namesake in
+    ``mlx_lm.models.cache``: ``load_prompt_cache`` rebuilds each layer by
+    name from that module's globals. mlx-vlm's ``KVCache``/``RotatingKVCache``
+    /``ArraysCache`` load back as their mlx-lm namesakes (the VLM store's
+    disk spill relies on that), but ``QSAKVCache`` (a ``qwen4_exp``
+    checkpoint, #745) has none, so a spilled entry could never be read back.
     """
-    import mlx_lm.models.cache as mlx_lm_cache
-
     from olmlx.engine.shardquant_cache import ShardKVCache
     from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
     from olmlx.engine.turboquant_cache import TurboQuantKVCache
 
     return not any(
         isinstance(c, (TurboQuantKVCache, SpectralQuantKVCache, ShardKVCache))
-        or not hasattr(mlx_lm_cache, type(c).__name__)
+        or _mlx_vlm_class_without_mlx_lm_namesake(c)
         for c in cache
     )
+
+
+def _mlx_vlm_class_without_mlx_lm_namesake(layer: Any) -> bool:
+    cls = type(layer)
+    if not cls.__module__.startswith("mlx_vlm."):
+        return False
+    try:
+        import mlx_lm.models.cache as mlx_lm_cache
+    except ImportError:  # pragma: no cover - mlx-lm is a hard dependency
+        return True
+    return not hasattr(mlx_lm_cache, cls.__name__)
 
 
 # KV-quant config string prefixes whose backing cache class cannot be
