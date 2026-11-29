@@ -434,3 +434,30 @@ def test_non_streaming_checkpoint_path_runs_the_kv_preflight(vlm, monkeypatch):
         )
     assert preflight.await_args.kwargs["has_deferred_prefill"] is True
     inner.assert_not_called()
+
+
+def test_vlm_drive_prefills_on_mlx_vlms_generation_stream(vlm, monkeypatch):
+    """mlx-vlm decodes on its own thread-local generation stream, not
+    mlx-lm's. Prefilling on another stream than decode is the #284/#415
+    hazard that corrupted GDN/MoE hybrids, and qwen4_exp is one."""
+    import importlib
+
+    mlx_vlm_common = importlib.import_module("mlx_vlm.generate.common")
+    mlx_lm_generate = importlib.import_module("mlx_lm.generate")
+
+    vlm_stream = mx.new_stream(mx.default_device())
+    lm_stream = mx.new_stream(mx.default_device())
+    monkeypatch.setattr(mlx_vlm_common, "generation_stream", vlm_stream)
+    monkeypatch.setattr(mlx_lm_generate, "generation_stream", lm_stream)
+    recorded: list = []
+    real_stream = mx.stream
+
+    def spy_stream(s):
+        recorded.append(s)
+        return real_stream(s)
+
+    monkeypatch.setattr(inference.mx, "stream", spy_stream)
+    _setup(_loaded(vlm), _TURN1, monkeypatch)
+
+    assert recorded, "the drive ran no prefill"
+    assert all(s is vlm_stream for s in recorded)

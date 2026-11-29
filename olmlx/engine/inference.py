@@ -1923,9 +1923,14 @@ def _drive_segmented_prefill(
     already_covered_tokens: int = 0,
     cancel_event: threading.Event | None = None,
     memory_limit: int = 0,
+    resolve_stream: Callable[[], Any] | None = None,
 ) -> list[int]:
     """Prefill the uncovered tail in a few chunks, snapshotting the cache at
     the chunk boundaries; return the suffix to hand off to stream_generate.
+
+    ``resolve_stream`` returns the stream the caller's generator decodes on,
+    called here on the worker thread. The default is mlx-lm's
+    ``generation_stream``; mlx-vlm decodes on its own (#745).
 
     Snapshot points: the end of the final message when a generation prompt
     follows it (the deepest point the next turn shares), else the deepest
@@ -2018,10 +2023,13 @@ def _drive_segmented_prefill(
     # resolving here yields the same underlying stream ``stream_generate``
     # decodes on — the #284 same-stream contract, now expressed as
     # same-thread (#499).
-    try:
-        from mlx_lm.generate import generation_stream as prefill_stream
-    except ImportError:  # mlx-lm absent (pure unit-test environments)
-        prefill_stream = mx.default_stream(mx.default_device())
+    if resolve_stream is not None:
+        prefill_stream = resolve_stream()
+    else:
+        try:
+            from mlx_lm.generate import generation_stream as prefill_stream
+        except ImportError:  # mlx-lm absent (pure unit-test environments)
+            prefill_stream = mx.default_stream(mx.default_device())
 
     guard_enabled = memory_limit > 0
 
@@ -2366,6 +2374,14 @@ def _vlm_takes_checkpoint_path(
     )
 
 
+def _mlx_vlm_generation_stream() -> Any:
+    """The stream ``mlx_vlm.stream_generate`` decodes on. A thread-local proxy
+    under mlx >= 0.32, so resolve it on the worker thread that will decode."""
+    from mlx_vlm.generate.common import generation_stream
+
+    return generation_stream
+
+
 def _vlm_prompt_cache_ok(lm: LoadedModel) -> bool:
     """Whether a VLM has any cross-request KV reuse to set up: its VLM store
     (mlx-vlm's ``PromptCacheState``), or the checkpoint path (#745), which
@@ -2426,6 +2442,7 @@ async def _setup_vlm_via_checkpoint_path(
     from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
 
     try:
+        from mlx_vlm.generate.common import generation_stream  # noqa: F401
         from mlx_vlm.generate.dispatch import _prime_cached_prefix_rope_state
     except ImportError:
         _prime_cached_prefix_rope_state = None
@@ -2510,6 +2527,10 @@ async def _setup_vlm_via_checkpoint_path(
             already_covered_tokens=already_covered,
             cancel_event=cancel_event,
             memory_limit=memory_limit,
+            # mlx-vlm decodes on its own thread-local generation stream, not
+            # mlx-lm's: prefilling elsewhere is the #284/#415 hazard for
+            # GDN/MoE hybrids like qwen4_exp.
+            resolve_stream=_mlx_vlm_generation_stream,
         )
         timing.duration_ns = time.perf_counter_ns() - start_ns
         if cancel_event is not None and cancel_event.is_set():
@@ -4183,6 +4204,9 @@ async def _stream_completion(
         memory_limit = pf.memory_limit
         if pf.cache_dropped:
             cs.deferred_prefill = None
+            # A VLM checkpoint state the drive won't fill must not reach
+            # mlx-vlm, which would resume from it (#745).
+            gen_kwargs.pop("prompt_cache_state", None)
         if pf.cache_read_tokens is not None:
             cache_read_tokens = pf.cache_read_tokens
         if pf.cache_creation_tokens is not None:
@@ -4763,9 +4787,8 @@ async def _full_completion(
                     deferred_prefill = cs.deferred_prefill
                     deferred_prefill_timing = cs.deferred_prefill_timing
                     # The KV memory guard the streaming path applies to every
-                    # request. It never drops this cache: it pops only
-                    # ``prompt_cache``, and this path uses ``prompt_cache_state``.
-                    await _kv_cache_preflight_check(
+                    # request, applied the same way.
+                    pf = await _kv_cache_preflight_check(
                         lm,
                         prompt,
                         max_tokens,
@@ -4777,6 +4800,16 @@ async def _full_completion(
                         has_deferred_prefill=deferred_prefill is not None,
                         will_speculate=will_speculate,
                     )
+                    prompt = pf.prompt
+                    if pf.cache_dropped:
+                        # Never let mlx-vlm resume from a cache the drive
+                        # won't fill.
+                        deferred_prefill = None
+                        gen_kwargs.pop("prompt_cache_state", None)
+                    if pf.cache_read_tokens is not None:
+                        cache_read_tokens = pf.cache_read_tokens
+                    if pf.cache_creation_tokens is not None:
+                        cache_creation_tokens = pf.cache_creation_tokens
                 elif use_prompt_cache and lm.is_vlm:
                     # VLM: attach an mlx_vlm PromptCacheState. Leave ``prompt``
                     # as the full str — mlx_vlm tokenizes it and reuses the KV
