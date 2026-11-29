@@ -220,6 +220,17 @@ def _vlm_model_type(lm: Any) -> str | None:
     return model_type if isinstance(model_type, str) else None
 
 
+def _vlm_checkpoint_capable(lm: Any) -> bool:
+    """Whether a VLM can take the checkpoint path (#745): a listed model type,
+    served as the whole VLM. The dense-Flash mlx-vlm fallback serves the bare
+    language model with ``is_vlm=True``, and the drive needs
+    ``lm.model.language_model``."""
+    return (
+        _vlm_model_type(lm) in _VLM_CHECKPOINT_MODEL_TYPES
+        and getattr(lm.model, "language_model", None) is not None
+    )
+
+
 # Layer-class compositions that are individually safe via the checkpoint
 # path but combine into a layout we can't currently snapshot consistently.
 # Empty since #396 was lifted: the Qwen3-Next mix (RotatingKVCache +

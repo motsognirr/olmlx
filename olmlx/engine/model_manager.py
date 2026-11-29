@@ -68,6 +68,7 @@ from olmlx.engine.cache_capabilities import (  # noqa: F401
     _cache_supports_checkpoint_persistence,
     _cache_supports_persistence,
     _VLM_CHECKPOINT_MODEL_TYPES,
+    _vlm_checkpoint_capable,
     _vlm_model_type,
 )
 from olmlx.engine.loaded_model import (  # noqa: F401
@@ -2159,9 +2160,7 @@ class ModelManager(SpeculativeLoaderMixin):
             lm.uses_checkpoint_persistence = (
                 ckpt_ok
                 and not trim_ok
-                and (
-                    not lm.is_vlm or _vlm_model_type(lm) in _VLM_CHECKPOINT_MODEL_TYPES
-                )
+                and (not lm.is_vlm or _vlm_checkpoint_capable(lm))
                 and not _kv_quant_blocks_snapshot(lm.kv_cache_quant)
             )
             lm.supports_cache_trim = trim_ok
