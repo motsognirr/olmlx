@@ -1329,6 +1329,18 @@ class TestTryGcml:
         assert [t["name"] for t in tool_uses] == ["a"]
         assert visible == "And then some prose."
 
+    def test_many_unclosed_openers_parse_in_linear_time(self):
+        # A regex ``<open>(.*?)<close>`` rescans to the end from every
+        # opener; 20k unclosed ones took minutes that way.
+        import time
+
+        opener = '<｜GCML｜invoke name="a">\n<｜GCML｜parameter name="x" string="true">'
+        text = "<｜GCML｜tool_calls>\n" + opener * 20000
+        start = time.perf_counter()
+        _, _, tool_uses = parse_model_output(text, has_tools=True)
+        assert tool_uses == []
+        assert time.perf_counter() - start < 2.0
+
     def test_invoke_cut_off_mid_call_is_dropped(self):
         text = (
             '<｜GCML｜tool_calls>\n<｜GCML｜invoke name="a">\n'

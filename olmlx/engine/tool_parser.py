@@ -16,6 +16,7 @@ import json
 import logging
 import re
 import uuid
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +104,7 @@ _MINIMAX_INVOKE_RE = re.compile(
     r'<invoke\b[^>]*\bname="([^"]*)"[^>]*>(.*?)</invoke>', re.DOTALL
 )
 _MINIMAX_PARAM_RE = re.compile(
-    r'<parameter\s+name="([^"]*)">(.*?)</parameter>', re.DOTALL
+    r'<parameter\s+name="([^"]{0,256})">(.*?)</parameter>', re.DOTALL
 )
 
 # GigaChat 4 (GCML, DeepSeek's DSML with another tag name):
@@ -111,17 +112,19 @@ _MINIMAX_PARAM_RE = re.compile(
 # <｜GCML｜parameter name="key" string="true">value</｜GCML｜parameter>
 # </｜GCML｜invoke></｜GCML｜tool_calls>
 # The closing tag is optional: generation can end at the last </invoke>.
-_GCML_TOOL_RE = re.compile(
-    r"<｜GCML｜tool_calls>(.*?)(?:</｜GCML｜tool_calls>|\Z)", re.DOTALL
+#
+# Only the opening tags are regexes. Their closing tags are found with
+# ``str.find``, and a scan stops at the first opener with no closer: an
+# ``<open>(.*?)<close>`` regex rescans to the end of the text from every
+# unclosed opener (20k of them took 53 s).
+_GCML_TOOL_OPEN = "<｜GCML｜tool_calls>"
+_GCML_TOOL_CLOSE = "</｜GCML｜tool_calls>"
+_GCML_INVOKE_OPEN_RE = re.compile(r'<｜GCML｜invoke\s+name="([^"]{0,256})"\s*>')
+_GCML_INVOKE_CLOSE = "</｜GCML｜invoke>"
+_GCML_PARAM_OPEN_RE = re.compile(
+    r'<｜GCML｜parameter\s+name="([^"]{0,256})"(?:\s+string="(true|false)")?\s*>'
 )
-_GCML_INVOKE_RE = re.compile(
-    r'<｜GCML｜invoke\s+name="([^"]*)"\s*>(.*?)</｜GCML｜invoke>', re.DOTALL
-)
-_GCML_PARAM_RE = re.compile(
-    r'<｜GCML｜parameter\s+name="([^"]*)"(?:\s+string="(true|false)")?\s*>'
-    r"(.*?)</｜GCML｜parameter>",
-    re.DOTALL,
-)
+_GCML_PARAM_CLOSE = "</｜GCML｜parameter>"
 
 # Bare JSON: find `{` at line start (possibly followed by whitespace/newline then "name")
 _BARE_JSON_START_RE = re.compile(r'(?:^|\n)\s*(\{)\s*"name"', re.MULTILINE)
@@ -452,36 +455,73 @@ def _try_minimax(text: str) -> tuple[list[dict], str]:
     return tool_uses, text
 
 
-def _parse_gcml_params(inner: str) -> dict:
+def _scan_gcml_elements(
+    text: str, open_re: re.Pattern, close: str, start: int, end: int
+) -> list[tuple[re.Match, int, int]]:
+    """``(opening tag match, body end, element end)`` for each closed element
+    in ``text[start:end]``, pairing every opener with the nearest closer.
+
+    Stops at the first opener with no closer: nothing after it can close
+    either, and going on would rescan the tail once per opener.
+    """
+    elements = []
+    pos = start
+    while True:
+        opener = open_re.search(text, pos, end)
+        if opener is None:
+            break
+        body_end = text.find(close, opener.end(), end)
+        if body_end == -1:
+            break
+        pos = body_end + len(close)
+        elements.append((opener, body_end, pos))
+    return elements
+
+
+def _parse_gcml_params(text: str, start: int, end: int) -> dict:
     """``string="true"`` values are text, verbatim; the rest are JSON."""
     params: dict = {}
-    for pm in _GCML_PARAM_RE.finditer(inner):
-        name, is_string, value = pm.group(1).strip(), pm.group(2), pm.group(3)
-        if is_string != "true":
+    for opener, body_end, _ in _scan_gcml_elements(
+        text, _GCML_PARAM_OPEN_RE, _GCML_PARAM_CLOSE, start, end
+    ):
+        value: Any = text[opener.end() : body_end]
+        if opener.group(2) != "true":
             try:
                 value = json.loads(value)
             except (json.JSONDecodeError, ValueError):
                 value = value.strip()
-        params[name] = value
+        params[opener.group(1).strip()] = value
     return params
 
 
 def _try_gcml(text: str) -> tuple[list[dict], str]:
     """Parse GigaChat 4 <｜GCML｜tool_calls> blocks."""
     tool_uses = []
-    for block_match in _GCML_TOOL_RE.finditer(text):
-        invokes = list(_GCML_INVOKE_RE.finditer(block_match.group(1)))
-        if not invokes:
-            continue
-        # A block cut off before its closing tag matches to the end of the
+    pos = 0
+    while True:
+        block_start = text.find(_GCML_TOOL_OPEN, pos)
+        if block_start == -1:
+            break
+        body_start = block_start + len(_GCML_TOOL_OPEN)
+        body_end = text.find(_GCML_TOOL_CLOSE, body_start)
+        closed = body_end != -1
+        if not closed:
+            body_end = len(text)
+        invokes = _scan_gcml_elements(
+            text, _GCML_INVOKE_OPEN_RE, _GCML_INVOKE_CLOSE, body_start, body_end
+        )
+        # A block cut off before its closing tag runs to the end of the
         # text. Only what precedes the end of its last complete invoke is
         # the tool call; anything after stays visible.
-        end = block_match.end()
-        if not block_match.group(0).endswith("</｜GCML｜tool_calls>"):
-            end = block_match.start(1) + invokes[-1].end()
-        span = (block_match.start(), end)
-        for invoke_match in invokes:
-            name = invoke_match.group(1).strip()
+        if closed:
+            block_end = body_end + len(_GCML_TOOL_CLOSE)
+        elif invokes:
+            block_end = invokes[-1][2]
+        else:
+            break
+        span = (block_start, block_end)
+        for opener, invoke_body_end, _ in invokes:
+            name = opener.group(1).strip()
             if not name:
                 logger.warning("Skipping GCML invoke with empty name")
                 continue
@@ -490,10 +530,13 @@ def _try_gcml(text: str) -> tuple[list[dict], str]:
                     "type": "tool_use",
                     "id": _make_tool_use_id(),
                     "name": name,
-                    "input": _parse_gcml_params(invoke_match.group(2)),
+                    "input": _parse_gcml_params(text, opener.end(), invoke_body_end),
                     "_span": span,
                 }
             )
+        if not closed:
+            break
+        pos = block_end
     return tool_uses, text
 
 

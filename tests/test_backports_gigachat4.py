@@ -352,6 +352,27 @@ class TestCheckpointPersistence:
             tail = model(toks[:, 24:], cache=resumed)
             assert mx.allclose(full[:, 24:], tail, atol=1e-4).item()
 
+    def test_layout_survives_the_disk_round_trip(self, model, tmp_path):
+        """Disk spill writes with mlx-lm's ``save_prompt_cache``. A
+        ``CacheList`` (and the indexer's zero-width values) must come back
+        as the same state, or a spilled checkpoint could not be read."""
+        from mlx_lm.models.cache import load_prompt_cache, save_prompt_cache
+
+        from olmlx.engine.cache_capabilities import _is_serializable_cache
+
+        toks = _tokens(40)
+        full = model(toks, cache=model.make_cache())
+        cache = model.make_cache()
+        model(toks[:, :24], cache=cache)
+        assert _is_serializable_cache(cache)
+
+        path = str(tmp_path / "cache.safetensors")
+        save_prompt_cache(path, cache)
+        loaded = load_prompt_cache(path)
+        assert [type(c).__name__ for c in loaded] == [type(c).__name__ for c in cache]
+        tail = model(toks[:, 24:], cache=loaded)
+        assert mx.allclose(full[:, 24:], tail, atol=1e-4).item()
+
     def test_snapshot_pins_the_members_of_a_cachelist(self, model):
         from olmlx.engine.prompt_cache.checkpoint import (
             snapshot_cache_for_persistence,

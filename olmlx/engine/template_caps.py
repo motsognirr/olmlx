@@ -12,7 +12,9 @@ class TemplateCaps:
     supports_tools: bool = False
     supports_enable_thinking: bool = False
     #: The template variable that switches thinking. Most templates read
-    #: ``enable_thinking``; GigaChat 4 reads a boolean ``reasoning``.
+    #: ``enable_thinking``; GigaChat 4 reads a boolean ``reasoning``. Only the
+    #: text path honours it: the mlx-vlm path passes ``enable_thinking``, and
+    #: no VLM template with another switch name is known.
     thinking_kwarg: str = "enable_thinking"
     #: Channel-format reasoners (gpt-oss / Harmony) take a ``reasoning_effort``
     #: kwarg ("low"/"medium"/"high") instead of a boolean ``enable_thinking``.
