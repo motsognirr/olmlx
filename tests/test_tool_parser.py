@@ -1341,6 +1341,22 @@ class TestTryGcml:
         assert tool_uses == []
         assert time.perf_counter() - start < 2.0
 
+    def test_invoke_missing_its_closing_tag_does_not_take_the_next_calls_params(
+        self,
+    ):
+        # Pairing "a" with the next </invoke> would give it b's parameter
+        # and lose "b". The malformed call is dropped instead.
+        text = (
+            "<｜GCML｜tool_calls>\n"
+            '<｜GCML｜invoke name="a">\n'
+            + _gcml_param("x", "1", False)
+            + "\n"
+            + _gcml_invoke("b", _gcml_param("y", "2", False))
+            + "\n</｜GCML｜tool_calls>"
+        )
+        _, _, tool_uses = parse_model_output(text, has_tools=True)
+        assert [(t["name"], t["input"]) for t in tool_uses] == [("b", {"y": 2})]
+
     def test_invoke_cut_off_mid_call_is_dropped(self):
         text = (
             '<｜GCML｜tool_calls>\n<｜GCML｜invoke name="a">\n'

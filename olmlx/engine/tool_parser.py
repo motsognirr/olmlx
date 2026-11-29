@@ -456,23 +456,41 @@ def _try_minimax(text: str) -> tuple[list[dict], str]:
 
 
 def _scan_gcml_elements(
-    text: str, open_re: re.Pattern, close: str, start: int, end: int
+    text: str,
+    open_re: re.Pattern,
+    close: str,
+    start: int,
+    end: int,
+    *,
+    nested_opener_drops: bool = False,
 ) -> list[tuple[re.Match, int, int]]:
     """``(opening tag match, body end, element end)`` for each closed element
     in ``text[start:end]``, pairing every opener with the nearest closer.
 
     Stops at the first opener with no closer: nothing after it can close
     either, and going on would rescan the tail once per opener.
+
+    With ``nested_opener_drops``, an element whose body holds another opener
+    is dropped and the scan resumes at that opener: the model left out a
+    closing tag, and pairing across it would hand one call the next call's
+    parameters.
     """
     elements = []
     pos = start
+    body_end = -1  # the last closer found; reused while it is still ahead
     while True:
         opener = open_re.search(text, pos, end)
         if opener is None:
             break
-        body_end = text.find(close, opener.end(), end)
-        if body_end == -1:
-            break
+        if body_end < opener.end():
+            body_end = text.find(close, opener.end(), end)
+            if body_end == -1:
+                break
+        if nested_opener_drops:
+            inner = open_re.search(text, opener.end(), body_end)
+            if inner is not None:
+                pos = inner.start()
+                continue
         pos = body_end + len(close)
         elements.append((opener, body_end, pos))
     return elements
@@ -508,7 +526,12 @@ def _try_gcml(text: str) -> tuple[list[dict], str]:
         if not closed:
             body_end = len(text)
         invokes = _scan_gcml_elements(
-            text, _GCML_INVOKE_OPEN_RE, _GCML_INVOKE_CLOSE, body_start, body_end
+            text,
+            _GCML_INVOKE_OPEN_RE,
+            _GCML_INVOKE_CLOSE,
+            body_start,
+            body_end,
+            nested_opener_drops=True,
         )
         # A block cut off before its closing tag runs to the end of the
         # text. Only what precedes the end of its last complete invoke is
