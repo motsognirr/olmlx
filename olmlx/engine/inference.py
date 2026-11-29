@@ -2392,12 +2392,14 @@ def _vlm_prompt_token_ids(lm: LoadedModel, prompt: str) -> list[int] | None:
     """
     try:
         from mlx_vlm.generate.dispatch import _prepare_generation_inputs
-    except ImportError:
+
+        input_ids, _, _, _ = _prepare_generation_inputs(
+            lm.model, lm.tokenizer, prompt, None, None, None, {}
+        )
+        return input_ids.flatten().tolist()
+    except Exception:  # noqa: BLE001 - drift in a private helper: fail closed
+        logger.debug("mlx-vlm prompt tokenization failed", exc_info=True)
         return None
-    input_ids, _, _, _ = _prepare_generation_inputs(
-        lm.model, lm.tokenizer, prompt, None, None, None, {}
-    )
-    return input_ids.flatten().tolist()
 
 
 async def _setup_vlm_via_checkpoint_path(
@@ -4760,6 +4762,21 @@ async def _full_completion(
                     cache_setup_done = True
                     deferred_prefill = cs.deferred_prefill
                     deferred_prefill_timing = cs.deferred_prefill_timing
+                    # The KV memory guard the streaming path applies to every
+                    # request. It never drops this cache: it pops only
+                    # ``prompt_cache``, and this path uses ``prompt_cache_state``.
+                    await _kv_cache_preflight_check(
+                        lm,
+                        prompt,
+                        max_tokens,
+                        gen_kwargs,
+                        cache_read_tokens=cache_read_tokens,
+                        cache_creation_tokens=cache_creation_tokens,
+                        full_prompt_tokens=full_prompt_tokens,
+                        cache_id=cache_id,
+                        has_deferred_prefill=deferred_prefill is not None,
+                        will_speculate=will_speculate,
+                    )
                 elif use_prompt_cache and lm.is_vlm:
                     # VLM: attach an mlx_vlm PromptCacheState. Leave ``prompt``
                     # as the full str — mlx_vlm tokenizes it and reuses the KV

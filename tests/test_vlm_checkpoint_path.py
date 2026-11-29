@@ -381,3 +381,56 @@ def test_only_text_chat_on_checkpoint_vlms_takes_the_path(
     lm = _loaded(vlm)
     lm.uses_checkpoint_persistence = uses_ckpt
     assert inference._vlm_takes_checkpoint_path(lm, messages, images, audio) is expected
+
+
+def test_mlx_vlm_tokenization_failure_fails_closed(vlm, monkeypatch):
+    """Drift in mlx-vlm's private helper (signature, return shape) must
+    disable the path, not fail the request after cache_info went out."""
+    import importlib
+
+    dispatch = importlib.import_module("mlx_vlm.generate.dispatch")
+
+    def broken(*args, **kwargs):
+        raise TypeError("signature changed")
+
+    monkeypatch.setattr(dispatch, "_prepare_generation_inputs", broken)
+    assert inference._vlm_prompt_token_ids(_loaded(vlm), "the prompt") is None
+
+
+def test_non_streaming_checkpoint_path_runs_the_kv_preflight(vlm, monkeypatch):
+    """Like the streaming path, the non-streaming checkpoint path must go
+    through the KV memory preflight, which can refuse the request."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from olmlx.engine.inference import _CacheSetupResult
+
+    lm = _loaded(vlm)
+    lm.inference_queue_timeout = 30.0
+    cs = _CacheSetupResult(
+        prompt="the prompt",
+        cache_creation_tokens=37,
+        cache_setup_done=True,
+        deferred_prefill=lambda cancel_event=None: None,
+    )
+    monkeypatch.setattr(
+        inference, "_setup_vlm_via_checkpoint_path", AsyncMock(return_value=cs)
+    )
+    preflight = AsyncMock(side_effect=MemoryError("KV cache too large"))
+    monkeypatch.setattr(inference, "_kv_cache_preflight_check", preflight)
+    inner = AsyncMock()
+    monkeypatch.setattr(inference, "_full_completion_inner", inner)
+
+    with pytest.raises(MemoryError):
+        asyncio.run(
+            inference._full_completion(
+                lm,
+                "the prompt",
+                50,
+                {},
+                MagicMock(),
+                use_prompt_cache=True,
+                messages=_TURN1,
+            )
+        )
+    assert preflight.await_args.kwargs["has_deferred_prefill"] is True
+    inner.assert_not_called()
