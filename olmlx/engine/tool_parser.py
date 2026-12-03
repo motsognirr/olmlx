@@ -838,9 +838,15 @@ def _parse_gpt_oss_channels(
 #   <|message_model|><|content_text|>...<|end_message|>
 #   <|message_model|>NAME<|content_invoke_tool_json|>{"name":NAME,"args":{...}}<|end_message|>
 # The last message of a truncated output has no <|end_message|>.
-_INKLING_DETECT_RE = re.compile(
-    r"\s*(?:<\|message_model\|>[^<]*)?"
-    r"<\|content_(?:thinking|text|invoke_tool_json|invoke_tool_text|tool_error)\|>"
+_INKLING_KINDS = r"(?:thinking|text|invoke_tool_json|invoke_tool_text|tool_error)"
+# The output opens with a message (its header is optional, as in the
+# tokenizer's own response template) ...
+_INKLING_OPENING_RE = re.compile(
+    rf"\s*(?:<\|message_model\|>[^<]*)?<\|content_{_INKLING_KINDS}\|>"
+)
+# ... or a full header-plus-kind pair follows some unframed text.
+_INKLING_FRAMED_RE = re.compile(
+    rf"<\|message_model\|>[^<]*<\|content_{_INKLING_KINDS}\|>"
 )
 _INKLING_MESSAGE_RE = re.compile(
     r"(?:<\|message_model\|>([^<]*))?<\|content_([a-z_]+)\|>(.*?)"
@@ -880,13 +886,19 @@ def _parse_inkling_messages(
     format. Unlike gpt-oss, thinking-only output is not promoted to visible
     text: the streaming filter has no way to do the same.
     """
-    # The framing opens the output. A model that only mentions a marker
-    # somewhere in its text is not speaking this format.
-    if _INKLING_DETECT_RE.match(text) is None:
-        return None
+    # This runs for every model, so a marker merely mentioned in ordinary
+    # text must not count: the output opens with a message, or a complete
+    # header follows a preamble (which the streaming filter passes through
+    # as content, so it is content here too).
+    preamble = ""
+    if _INKLING_OPENING_RE.match(text) is None:
+        framed = _INKLING_FRAMED_RE.search(text)
+        if framed is None:
+            return None
+        preamble, text = text[: framed.start()], text[framed.start() :]
 
     thinking_parts: list[str] = []
-    visible_parts: list[str] = []
+    visible_parts: list[str] = [preamble] if preamble else []
     tool_uses: list[dict] = []
     for match in _INKLING_MESSAGE_RE.finditer(text):
         header, kind, body = match.group(1) or "", match.group(2), match.group(3)

@@ -356,6 +356,17 @@ def test_parse_ignores_a_marker_mentioned_inside_ordinary_text():
     assert parse_model_output(text, has_tools=False) == ("", text, [])
 
 
+def test_parse_and_stream_filter_agree_on_a_preamble_before_the_framing():
+    raw = f"Sure. {THINK}t{END}" + _call("f", '{"a":1}') + f"{TEXT}done{END}"
+    thinking, visible, calls = parse_model_output(raw, has_tools=True)
+    assert (thinking, visible) == ("t", "Sure. done")
+    assert [(c["name"], c["input"]) for c in calls] == [("f", {"a": 1})]
+    stream_thinking, stream_content, _ = _feed_all(
+        [raw[i : i + 5] for i in range(0, len(raw), 5)]
+    )
+    assert (stream_thinking, stream_content) == (thinking, visible)
+
+
 def test_parse_accepts_leading_whitespace_and_a_headerless_first_message():
     assert _parse_inkling_messages(f"\n<|content_text|>hi{END}", False) == (
         "",
