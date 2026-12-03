@@ -236,6 +236,10 @@ def _resolve_thinking_active(
     return not bool(tools)
 
 
+#: The ``reasoning_effort`` levels of gpt-oss / Harmony templates.
+_HARMONY_REASONING_LEVELS = ("low", "medium", "high")
+
+
 def _apply_chat_template(
     tokenizer: Any,
     messages: list[dict],
@@ -273,7 +277,20 @@ def _apply_chat_template(
     # instead of the boolean ``enable_thinking``. Only pass it when the template
     # declares the variable and a level was requested.
     if caps.supports_reasoning_effort and reasoning_effort is not None:
-        kwargs["reasoning_effort"] = reasoning_effort
+        # models.json also accepts Inkling 2's extra levels, which a Harmony
+        # template would render as an unknown reasoning level.
+        if (
+            reasoning_effort in _HARMONY_REASONING_LEVELS
+            or caps.has_message_format is True
+        ):
+            kwargs["reasoning_effort"] = reasoning_effort
+        else:
+            logger.warning(
+                "reasoning_effort %r is not a level this chat template takes "
+                "(%s); using the template's default",
+                reasoning_effort,
+                ", ".join(_HARMONY_REASONING_LEVELS),
+            )
 
     try:
         return tokenizer.apply_chat_template(messages, **kwargs)

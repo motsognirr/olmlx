@@ -113,6 +113,34 @@ def test_vlm_reasoning_effort(caps, enable_thinking, effort, expected):
     assert inference._vlm_reasoning_effort(caps, enable_thinking, effort) == expected
 
 
+@pytest.mark.parametrize(
+    ("caps", "effort", "forwarded"),
+    [
+        (TemplateCaps(supports_reasoning_effort=True), "high", True),
+        # models.json accepts Inkling 2's extra levels for every model; a
+        # Harmony template must not be handed one.
+        (TemplateCaps(supports_reasoning_effort=True), "none", False),
+        (TemplateCaps(supports_reasoning_effort=True), "xhigh", False),
+        (_INKLING_CAPS, "none", True),
+        (_INKLING_CAPS, "xhigh", True),
+    ],
+)
+def test_text_template_only_gets_a_level_it_takes(caps, effort, forwarded):
+    from olmlx.engine.chat_templating import apply_chat_template_text
+
+    seen: dict = {}
+
+    class _Tok:
+        def apply_chat_template(self, messages, **kwargs):
+            seen.update(kwargs)
+            return "prompt"
+
+    apply_chat_template_text(
+        _Tok(), [{"role": "user", "content": "hi"}], caps=caps, reasoning_effort=effort
+    )
+    assert ("reasoning_effort" in seen) is forwarded
+
+
 def test_vlm_template_receives_the_effort():
     seen: dict = {}
 
