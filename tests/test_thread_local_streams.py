@@ -1027,3 +1027,62 @@ class TestDiskRestoredPromptCacheMaterialization:
         assert res.get("error") is None, (
             f"disk-restored ArraysCache left lazy: {res.get('error')!r}"
         )
+
+
+def _lazy_conv_state_layout():
+    """An Inkling 2 layer cache whose conv window was written lazily on this
+    thread: ``CacheList(attention, ArraysCache)``."""
+    from mlx_vlm.generate import generation_stream
+    from mlx_vlm.models.cache import ArraysCache, CacheList, KVCache
+
+    conv = ArraysCache(2)
+    base = mx.ones((1, 3, 8))
+    mx.eval(base)
+    # mlx-vlm generates on its thread-local generation stream.
+    with mx.stream(generation_stream):
+        conv[0] = base * 2  # lazy, bound to the constructing thread
+    return [CacheList(KVCache(), conv)], conv
+
+
+@pytest.mark.usefixtures("metal_default_device")
+class TestVlmRecurrentStateMaterialization:
+    """Inkling 2's short-convolution window is not an input of the step's
+    logits, so mlx-vlm's per-token eval leaves the last one lazy. The cache
+    stays in mlx-vlm's ``PromptCacheState`` and the next request's worker
+    crashed evaluating it (``no Stream``)."""
+
+    def test_lazy_conv_state_crashes_cross_thread_without_fix(self):
+        # Built on this (live) thread: a finished thread's stream index can
+        # be handed to the next one, which would hide the crash.
+        _, conv = _lazy_conv_state_layout()
+        res = _run_in_thread(lambda: mx.eval(conv[0] + 1))
+        assert res.get("error") is not None
+        assert "Stream" in str(res["error"])
+
+    def test_materialize_recurrent_state_fixes_cross_thread(self):
+        from olmlx.utils.streaming import materialize_recurrent_state
+
+        layout, conv = _lazy_conv_state_layout()
+        materialize_recurrent_state(layout)  # on the generating thread
+        res = _run_in_thread(lambda: mx.eval(conv[0] + 1))
+        assert res.get("error") is None, res.get("error")
+
+    def test_vlm_finalizer_reads_the_cache_mlx_vlm_installs_at_the_end(self):
+        """On a cold prefill mlx-vlm puts its new cache in the state only
+        when the generation ends, after the wrapper was built."""
+        from mlx_vlm.generate import PromptCacheState
+
+        from olmlx.utils.streaming import _finalize_vlm_caches
+
+        state = PromptCacheState()
+        kwargs = {"prompt_cache_state": state}
+
+        def _gen():
+            layout, _ = _lazy_conv_state_layout()
+            state.update([1, 2, 3], layout)
+            yield "tok"
+
+        list(_finalize_vlm_caches(_gen(), kwargs))
+        conv = state.cache[0].caches[1]
+        res = _run_in_thread(lambda: mx.eval(conv[0] + 1))
+        assert res.get("error") is None, res.get("error")

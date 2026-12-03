@@ -833,6 +833,92 @@ def _parse_gpt_oss_channels(
     return thinking, visible, tool_uses
 
 
+# Inkling 2 answers with typed messages:
+#   <|message_model|><|content_thinking|>...<|end_message|>
+#   <|message_model|><|content_text|>...<|end_message|>
+#   <|message_model|>NAME<|content_invoke_tool_json|>{"name":NAME,"args":{...}}<|end_message|>
+# The last message of a truncated output has no <|end_message|>.
+_INKLING_KINDS = r"(?:thinking|text|invoke_tool_json|invoke_tool_text|tool_error)"
+# The output opens with a message (its header is optional, as in the
+# tokenizer's own response template) ...
+_INKLING_OPENING_RE = re.compile(
+    rf"\s*(?:<\|message_model\|>[^<]*)?<\|content_{_INKLING_KINDS}\|>"
+)
+# ... or a full header-plus-kind pair follows some unframed text.
+_INKLING_FRAMED_RE = re.compile(
+    rf"<\|message_model\|>[^<]*<\|content_{_INKLING_KINDS}\|>"
+)
+_INKLING_MESSAGE_RE = re.compile(
+    r"(?:<\|message_model\|>([^<]*))?<\|content_([a-z_]+)\|>(.*?)"
+    r"(?:<\|end_message\|>|\Z)",
+    re.DOTALL,
+)
+_INKLING_TEXT_KINDS = frozenset({"text", "tool_error", "invoke_tool_text"})
+
+
+def _parse_inkling_tool_call(header: str, body: str) -> dict | None:
+    """A ``content_invoke_tool_json`` body as a tool_use block, or None for a
+    body that isn't a complete call (e.g. cut off by ``max_tokens``)."""
+    try:
+        data = json.loads(body)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    name = data.get("name") or header.strip()
+    args = data.get("args", data.get("arguments", {}))
+    if not isinstance(name, str) or not name or not isinstance(args, dict):
+        return None
+    return {
+        "type": "tool_use",
+        "id": _make_tool_use_id(),
+        "name": name,
+        "input": args,
+    }
+
+
+def _parse_inkling_messages(
+    text: str, has_tools: bool
+) -> tuple[str, str, list[dict]] | None:
+    """Parse Inkling 2's typed output messages.
+
+    Returns (thinking, visible_text, tool_uses), or None for any other
+    format. Unlike gpt-oss, thinking-only output is not promoted to visible
+    text: the streaming filter has no way to do the same.
+    """
+    # This runs for every model, so a marker merely mentioned in ordinary
+    # text must not count: the output opens with a message, or a complete
+    # header follows a preamble (which the streaming filter passes through
+    # as content, so it is content here too).
+    preamble = ""
+    if _INKLING_OPENING_RE.match(text) is None:
+        framed = _INKLING_FRAMED_RE.search(text)
+        if framed is None:
+            return None
+        preamble, text = text[: framed.start()], text[framed.start() :]
+
+    thinking_parts: list[str] = []
+    visible_parts: list[str] = [preamble] if preamble else []
+    tool_uses: list[dict] = []
+    for match in _INKLING_MESSAGE_RE.finditer(text):
+        header, kind, body = match.group(1) or "", match.group(2), match.group(3)
+        if kind == "thinking":
+            thinking_parts.append(body)
+        elif kind in _INKLING_TEXT_KINDS:
+            visible_parts.append(body)
+        elif kind == "invoke_tool_json" and has_tools:
+            call = _parse_inkling_tool_call(header, body)
+            if call is None:
+                logger.warning(
+                    "Dropping an incomplete Inkling tool call: %r", body[:200]
+                )
+            else:
+                tool_uses.append(call)
+        # A tool call the client can't run (has_tools=False) and unknown
+        # kinds are dropped rather than leaked as raw markup.
+    return "\n".join(thinking_parts), "".join(visible_parts).strip(), tool_uses
+
+
 def _extract_gemma4_blocks(text: str) -> tuple[str, list[str]]:
     """Extract gemma4 channel thinking blocks using string operations.
 
@@ -945,6 +1031,9 @@ def parse_model_output(
     gpt_oss_result = _parse_gpt_oss_channels(text, has_tools)
     if gpt_oss_result is not None:
         return gpt_oss_result
+    inkling_result = _parse_inkling_messages(text, has_tools)
+    if inkling_result is not None:
+        return inkling_result
 
     thinking = ""
 

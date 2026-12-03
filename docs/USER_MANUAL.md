@@ -1645,6 +1645,7 @@ olmlx parses tool calls from model output in multiple formats, supporting a wide
 | GLM | `<tool_call>Name<arg_key>k</arg_key><arg_value>v</arg_value>...</tool_call>` | GLM-4.5, GLM-4.6 |
 | gpt-oss (Harmony) | `<\|channel\|>commentary to=functions.NAME<\|message\|>{...}<\|call\|>` | gpt-oss |
 | Gemma 4 | `<\|tool_call>call:Name{key:<\|"\|>val<\|"\|>}<tool_call\|>` | Gemma 4 |
+| Inkling 2 | `<\|message_model\|>NAME<\|content_invoke_tool_json\|>{"name": ..., "args": ...}<\|end_message\|>` | Inkling 2 Mini |
 | XML | `<function=Name><parameter=key>value</parameter></function>` | Various |
 | Bare JSON | `{"name": "...", "arguments": {...}}` | Fallback |
 
@@ -2499,6 +2500,7 @@ Run `olmlx flash prepare <model>` before enabling flash inference.
 | Gemma 2 / 3 | Yes | No | No | No |
 | Gemma 4 | Yes | Yes | Yes | Yes |
 | GigaChat 4 | Yes | Yes | Yes | No |
+| Inkling 2 Mini | Yes | Yes | Yes | Yes |
 | Step-3.5 | Yes | Yes | No | No |
 | Phi 3 | Yes | No | No | No |
 | LLaVA / other mlx-vlm VLMs | Yes | No | No | Yes |
@@ -2508,6 +2510,7 @@ Notes:
 - **Tools** cover the native tool-call formats parsed by `engine/tool_parser.py` (see [Tool Call Parsing](#tool-call-parsing)); whether a given checkpoint actually emits them still depends on its chat template.
 - **Thinking** is exposed for templates with a `<think>` channel (Qwen 3+), the gpt-oss Harmony `analysis` channel, and Gemma 4's `<|channel>thought` state machine.
 - **GigaChat 4** (`ai-sage/GigaChat4-37B-A4B`) needs an MLX conversion, for example `Xylolabs/GigaChat4-37B-A4B-MLX-4bit` (22 GB). No mlx-lm release ships the architecture; olmlx carries its own module, so nothing has to be copied into mlx-lm and the repo's bundled Python files are never executed. The MTP head and the DFlash2 drafter are not used.
+- **Inkling 2 Mini** (`thinkingmachines/Inkling-2-Mini`, 20 GB) loads from the original checkpoint through mlx-vlm; no conversion is needed. Thinking is set by an effort level, not a switch. The per-model `reasoning_effort` in `models.json` takes `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` (the template's default is `high`). A request that switches thinking off (`think: false`, `reasoning_effort: "none"`) gets `none`, at which the model may still think briefly; a request can't pick another level. Thinking, text and tool calls arrive as separate fields on every API. `thinking.budget_tokens` is not enforced (the tokenizer has no think markers). Text chats reuse the KV cache between turns; requests with images prefill in full. The bundled draft head is not used. MLX conversions made with the mlx-lm pull request have not been tested.
 - **Vision** is auto-detected from `config.json` and routed through mlx-vlm. Gemma 4 (VLM + tools + images) and LLaVA are verified end-to-end. Qwen 3.5 text towers with `linear_attention` deliberately route through mlx-lm instead — the mlx-vlm path crashes with a Metal stream error on that hybrid.
 
 Check a model's chat template on HuggingFace to verify feature support. Models from the [mlx-community](https://huggingface.co/mlx-community) organization are pre-converted to MLX format and work best.

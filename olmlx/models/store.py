@@ -85,7 +85,10 @@ def _estimate_param_count(cfg: dict) -> int | None:
     attn = hidden * q_dim + 2 * hidden * kv_dim + q_dim * hidden
 
     n_experts = get("num_experts") or get("n_routed_experts") or 0
-    moe_inter = get("moe_intermediate_size") or 0
+    # Inkling 2 gives its expert width as plain ``intermediate_size``.
+    moe_inter = get("moe_intermediate_size") or (
+        get("intermediate_size", 0) if n_experts else 0
+    )
     if n_experts and moe_inter:
         # Gated experts (gate + up + down) plus the router gate.
         mlp = n_experts * 3 * hidden * moe_inter + hidden * n_experts
@@ -144,7 +147,7 @@ def _convert_edge0_pack_if_needed(model_dir: Path) -> None:
 #: :func:`_estimate_param_count`, stamped into every written manifest. BUMP
 #: THIS whenever the family / parameter_size / quantization_level derivation
 #: changes, or existing manifest.json files keep the old values forever (#702).
-_ESTIMATOR_VERSION = 1
+_ESTIMATOR_VERSION = 2
 
 
 def _extract_metadata(model_dir: Path, cfg: dict | None = None) -> dict:

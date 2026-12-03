@@ -236,6 +236,10 @@ def _resolve_thinking_active(
     return not bool(tools)
 
 
+#: The ``reasoning_effort`` levels of gpt-oss / Harmony templates.
+_HARMONY_REASONING_LEVELS = ("low", "medium", "high")
+
+
 def _apply_chat_template(
     tokenizer: Any,
     messages: list[dict],
@@ -273,7 +277,20 @@ def _apply_chat_template(
     # instead of the boolean ``enable_thinking``. Only pass it when the template
     # declares the variable and a level was requested.
     if caps.supports_reasoning_effort and reasoning_effort is not None:
-        kwargs["reasoning_effort"] = reasoning_effort
+        # models.json also accepts Inkling 2's extra levels, which a Harmony
+        # template would render as an unknown reasoning level.
+        if (
+            reasoning_effort in _HARMONY_REASONING_LEVELS
+            or caps.has_message_format is True
+        ):
+            kwargs["reasoning_effort"] = reasoning_effort
+        else:
+            logger.warning(
+                "reasoning_effort %r is not a level this chat template takes "
+                "(%s); using the template's default",
+                reasoning_effort,
+                ", ".join(_HARMONY_REASONING_LEVELS),
+            )
 
     try:
         return tokenizer.apply_chat_template(messages, **kwargs)
@@ -339,6 +356,9 @@ _KNOWN_EOM_TOKEN_STRINGS: tuple[str, ...] = (
     # GigaChat 4: ``eos_token_id`` is ``</s>``, which only ends a generation.
     # Messages end with this single token, newlines included.
     "<|message_sep|>\n\n",
+    # Inkling 2: every message part ends with this; ``eos_token_id``
+    # (``<|content_model_end_sampling|>``) follows each assistant turn.
+    "<|end_message|>",
 )
 
 
@@ -407,6 +427,7 @@ def tokenize_segmented_chat(
     messages: list[dict[str, Any]],
     *,
     full_tokens: list[int] | None = None,
+    extends_verbatim: bool = False,
     **template_kwargs: Any,
 ) -> "SegmentedPrompt":
     """Split a tokenized chat into per-message segments by scanning for
@@ -460,6 +481,11 @@ def tokenize_segmented_chat(
     prompt verbatim, so its last token, the one the drive leaves to
     ``stream_generate``, is recorded as ``trailing_tokens=1``, which puts the
     deepest snapshot just before it.
+
+    ``extends_verbatim`` is for a template with no generation prompt at all
+    (Inkling 2): the prompt ends at the final message's EOM and the reply
+    follows directly, so the next request again extends the prompt verbatim
+    and the last token is recorded as ``trailing_tokens=1`` in the same way.
 
     Falls back to a single-segment prompt when the tokenizer exposes no EOM
     token or there are fewer EOMs than messages even after collapsing tool
@@ -588,6 +614,8 @@ def tokenize_segmented_chat(
         trailing = len(full) - boundaries[-1]
         if trailing > 0:
             boundaries[-1] = len(full)
+        elif extends_verbatim:
+            trailing = 1
 
     # Build the role list, padding the front with extras using
     # ``messages[0]["role"]`` so the injected preamble gets a sensible
@@ -891,6 +919,7 @@ def _apply_chat_template_vlm(
     tools: list[dict] | None = None,
     enable_thinking: bool | None = None,
     audio: list[str] | None = None,
+    reasoning_effort: str | None = None,
 ) -> str:
     """Apply chat template for vision-language models (mlx-vlm).
 
@@ -906,6 +935,7 @@ def _apply_chat_template_vlm(
             tools=tools,
             enable_thinking=enable_thinking,
             audio=audio,
+            reasoning_effort=reasoning_effort,
         )
     except Exception as exc:
         if _is_template_raise(exc):
@@ -923,6 +953,7 @@ def _render_vlm_prompt(
     tools: list[dict] | None = None,
     enable_thinking: bool | None = None,
     audio: list[str] | None = None,
+    reasoning_effort: str | None = None,
 ) -> str:
     """Render the VLM prompt; see ``_apply_chat_template_vlm``.
 
@@ -955,6 +986,8 @@ def _render_vlm_prompt(
         kwargs: dict = {}
         if enable_thinking is not None:
             kwargs["enable_thinking"] = enable_thinking
+        if reasoning_effort is not None:
+            kwargs["reasoning_effort"] = reasoning_effort
         prompt = tok.apply_chat_template(
             messages,
             tools=tools,
@@ -990,6 +1023,8 @@ def _render_vlm_prompt(
     extra_kwargs: dict[str, Any] = {}
     if enable_thinking is not None:
         extra_kwargs["enable_thinking"] = enable_thinking
+    if reasoning_effort is not None:
+        extra_kwargs["reasoning_effort"] = reasoning_effort
     # Pass the full message list so the model gets proper conversation context
     result = mlx_vlm.apply_chat_template(  # pyright: ignore[reportPrivateImportUsage]
         processor,

@@ -21,6 +21,12 @@ class TemplateCaps:
     supports_reasoning_effort: bool = False
     has_thinking_tags: bool = False
     has_channel_format: bool = False
+    #: Inkling 2 output: a run of typed messages, each
+    #: ``<|message_model|>[name]<|content_KIND|>...<|end_message|>``, where the
+    #: kind says whether it is thinking, text or a JSON tool call. Routed like
+    #: the channel format (structured thinking chunks, raw text kept for the
+    #: tool-call parser).
+    has_message_format: bool = False
     uses_tool_responses: bool = False
     # Whether the template can render tool turns at all — via a ``tool`` role,
     # ``tool_calls`` iteration, ``[TOOL_RESULTS]`` markers, or ``tool_responses``.
@@ -38,6 +44,21 @@ class TemplateCaps:
     validates_tool_call_ids: bool = False
 
 
+def _generation_tag_extension() -> type:
+    """A Jinja extension that parses transformers' ``{% generation %}`` block
+    (it marks assistant spans for training masks) as its plain body."""
+    import jinja2.ext
+
+    class _GenerationTag(jinja2.ext.Extension):
+        tags = {"generation"}
+
+        def parse(self, parser: Any) -> Any:
+            next(parser.stream)
+            return parser.parse_statements(("name:endgeneration",), drop_needle=True)
+
+    return _GenerationTag
+
+
 def _find_template_variables(tpl: str) -> set[str] | None:
     """Parse a Jinja2 template and return its undeclared variables.
 
@@ -48,8 +69,11 @@ def _find_template_variables(tpl: str) -> set[str] | None:
         import jinja2.meta
 
         # The dialect transformers renders with: ``{% break %}`` and
-        # ``{% continue %}`` (GigaChat 4) don't parse without the extension.
-        env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
+        # ``{% continue %}`` (GigaChat 4) don't parse without the extension,
+        # nor does ``{% generation %}`` (Inkling 2).
+        env = jinja2.Environment(
+            extensions=["jinja2.ext.loopcontrols", _generation_tag_extension()]
+        )
         ast = env.parse(tpl)
         return jinja2.meta.find_undeclared_variables(ast)
     except Exception:
@@ -232,6 +256,7 @@ def detect_caps(tokenizer: Any) -> TemplateCaps:
         thinking_kwarg = "reasoning"
 
     has_channel_format = "<|channel|>" in tpl
+    has_message_format = "<|content_invoke_tool_json|>" in tpl
 
     # tool_responses is accessed as message.tool_responses (dot notation) or
     # message['tool_responses'] (bracket notation, e.g. Gemma 4).  Use dot
@@ -263,6 +288,7 @@ def detect_caps(tokenizer: Any) -> TemplateCaps:
         supports_reasoning_effort=supports_reasoning_effort,
         has_thinking_tags=has_thinking_tags,
         has_channel_format=has_channel_format,
+        has_message_format=has_message_format,
         uses_tool_responses=uses_tool_responses,
         handles_tool_role=handles_tool_role,
         rejects_positional_system=_probe_rejects_positional_system(tokenizer, tpl),

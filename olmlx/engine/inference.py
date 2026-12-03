@@ -62,6 +62,7 @@ from olmlx.engine.grammar import GrammarSpec
 # import them from ``olmlx.engine.inference`` keep working.
 from olmlx.engine.logits_processors import (
     _GptOssChannelFilter,
+    _InklingMessageFilter,
     _install_grammar_processor,
     _install_thinking_budget_processor,
     _GPT_OSS_STRUCTURAL_TOKENS as _GPT_OSS_STRUCTURAL_TOKENS,
@@ -103,6 +104,7 @@ from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
 from olmlx.utils.streaming import (
     async_mlx_stream,
     finalize_generation_caches,
+    finalize_vlm_generation_caches,
     generation_caches,
     materialize_lazy_cache_state,
 )
@@ -1731,7 +1733,18 @@ async def generate_completion(
                 # the template even for non-thinking VLMs — harmless because HF
                 # templates ignore unknown kwargs.
                 prompt = _apply_chat_template_vlm(
-                    lm.tokenizer, lm.model, messages, enable_thinking=effective_thinking
+                    lm.tokenizer,
+                    lm.model,
+                    messages,
+                    enable_thinking=effective_thinking,
+                    # Inkling 2: thinking is an effort level, as on /api/chat.
+                    reasoning_effort=_vlm_reasoning_effort(
+                        lm.template_caps or TemplateCaps(),
+                        effective_thinking,
+                        lm.reasoning_effort
+                        if isinstance(lm.reasoning_effort, str)
+                        else None,
+                    ),
                 )
                 logger.info(
                     "Applied VLM chat template for /api/generate (prompt length: %d chars)",
@@ -2358,6 +2371,35 @@ async def _setup_via_checkpoint_path(
     )
 
 
+def _vlm_reasoning_effort(
+    caps: TemplateCaps, enable_thinking: bool | None, reasoning_effort: str | None
+) -> str | None:
+    """The ``reasoning_effort`` to render a VLM prompt with, or None to leave
+    the template's default.
+
+    Inkling 2 has no on/off switch, only an effort level, so thinking
+    switched off is its lowest level (the model may still think briefly).
+    ``reasoning_effort`` is the per-model default from models.json.
+    ``is True``: a MagicMock caps must not hand a template a kwarg.
+    """
+    if caps.supports_reasoning_effort is not True:
+        return None
+    # Off beats a level: the level is the per-model default, and a request
+    # that switches thinking off must not be overruled by it.
+    if enable_thinking is False and caps.has_message_format is True:
+        return "none"
+    return reasoning_effort
+
+
+def _finalize_caches_after_generation(lm: LoadedModel, gen_kwargs: dict) -> None:
+    """Non-streaming twin of the stream finalizers: run on the generating
+    worker once generation ended, also after a failure."""
+    if lm.is_vlm is True:
+        finalize_vlm_generation_caches(gen_kwargs)
+    else:
+        finalize_generation_caches(generation_caches(gen_kwargs), shed=False)
+
+
 def _vlm_takes_checkpoint_path(
     lm: LoadedModel,
     messages: list[dict] | None,
@@ -2471,7 +2513,11 @@ async def _setup_vlm_via_checkpoint_path(
         return _CacheSetupResult(prompt=prompt, cache_setup_done=True)
     prime_rope_state = _prime_cached_prefix_rope_state
     segmented = tokenize_segmented_chat(
-        lm.text_tokenizer, messages, full_tokens=prompt_tokens
+        lm.text_tokenizer,
+        messages,
+        full_tokens=prompt_tokens,
+        # Inkling 2's template has no generation prompt.
+        extends_verbatim=lm.template_caps.has_message_format is True,
     )
     hit = lm.prompt_cache_store.fetch_nearest(prompt_tokens)
     if hit is None:
@@ -2657,7 +2703,7 @@ async def _setup_vlm_prompt_cache(
             logger.info(
                 "VLM prompt cache: ~%d prefix tokens match, but the cached "
                 "state can't be rolled back to them (wrapped sliding-window "
-                "layers); full prefill (cache_id=%s)",
+                "or recurrent layers); full prefill (cache_id=%s)",
                 read,
                 cache_id,
             )
@@ -3394,6 +3440,9 @@ def _batch_eligible(
         return False
     if lm.template_caps.has_channel_format:
         return False
+    # Inkling 2's typed messages need the same per-request filter.
+    if getattr(lm.template_caps, "has_message_format", False) is True:
+        return False
     if lm.batch_convertible is None:
         try:
             from olmlx.engine.batching import caches_plain_kv
@@ -3999,21 +4048,37 @@ def _prefill_coverage(
     return covered, fresh, covered > 0
 
 
-def _channel_chunks(
-    channel_filter: _GptOssChannelFilter, text: str
-) -> list[dict[str, Any]]:
-    """Route one gpt-oss token through the channel filter into stream chunks.
+def _make_channel_filter(
+    caps: TemplateCaps,
+) -> _GptOssChannelFilter | _InklingMessageFilter | None:
+    """The output filter for a model whose answer is structured markup
+    (gpt-oss channels, Inkling 2 typed messages), or None for plain text.
+    ``is True`` on the newer flag: a MagicMock caps must not select it."""
+    if caps.has_channel_format:
+        return _GptOssChannelFilter()
+    if caps.has_message_format is True:
+        return _InklingMessageFilter()
+    return None
 
-    Analysis text is a structured ``{"thinking": ...}`` chunk (#713) — never
+
+def _channel_chunks(
+    channel_filter: _GptOssChannelFilter | _InklingMessageFilter, text: str
+) -> list[dict[str, Any]]:
+    """Route one token through the channel filter into stream chunks.
+
+    Thinking text is a structured ``{"thinking": ...}`` chunk (#713) — never
     in-band ``<think>`` markup, which a reasoning trace mentioning ``</think>``
-    could break out of. Routers route it to their thinking field.
+    could break out of. Routers route it to their thinking field. The Inkling
+    filter buffers, so one feed can close a thinking message and open a text
+    one; thinking goes first.
     """
     thinking, content = channel_filter.feed(text)
+    chunks: list[dict[str, Any]] = []
     if thinking:
-        return [{"thinking": thinking, "done": False}]
+        chunks.append({"thinking": thinking, "done": False})
     if content:
-        return [{"text": content, "done": False}]
-    return []
+        chunks.append({"text": content, "done": False})
+    return chunks
 
 
 def _speculative_prompt(
@@ -4354,9 +4419,7 @@ async def _stream_completion(
                 )
 
         # Channel filter for gpt-oss models (decides which tokens to yield as text)
-        channel_filter = (
-            _GptOssChannelFilter() if lm.template_caps.has_channel_format else None
-        )
+        channel_filter = _make_channel_filter(lm.template_caps)
 
         inf_timeout = (
             lm.inference_timeout
@@ -4448,6 +4511,13 @@ async def _stream_completion(
                             break
 
             if channel_filter is not None:
+                if isinstance(channel_filter, _InklingMessageFilter) and not (
+                    stop_hit or timed_out
+                ):
+                    # Text held back as a possible marker start.
+                    _, held = channel_filter.flush()
+                    if held:
+                        yield {"text": held, "done": False}
                 # Capture raw text for tool call parsing (will be included in done chunk)
                 raw_text = channel_filter.get_full_text()
             else:
@@ -5253,9 +5323,7 @@ async def _full_completion_inner(
             # generated into the stored PromptCacheState's cache in place, and
             # it stays in the VLM store. Never mask the original error.
             try:
-                finalize_generation_caches(
-                    generation_caches(gen_kwargs), shed=lm.is_vlm is True
-                )
+                _finalize_caches_after_generation(lm, gen_kwargs)
             except Exception:
                 logger.warning(
                     "KV cache finalization failed after a generation error",
@@ -5274,9 +5342,7 @@ async def _full_completion_inner(
         # also shed their side buffers (the VLM store has no shed-on-insert
         # chokepoint). Skipped by the speculative branch, which returns above
         # and does not build these caches. No-op for plain/Spectral/Shard.
-        finalize_generation_caches(
-            generation_caches(gen_kwargs), shed=lm.is_vlm is True
-        )
+        _finalize_caches_after_generation(lm, gen_kwargs)
 
         # Sync the generation_stream specifically — mlx_lm/mlx_vlm run GPU
         # work on this module-level stream, not the default stream.  Without
@@ -5383,6 +5449,13 @@ async def _full_completion_inner(
             if parsed is not None:
                 thinking, visible, tool_uses = parsed
                 text = visible
+        elif lm.template_caps.has_message_format is True:
+            from olmlx.engine.tool_parser import _parse_inkling_messages
+
+            parsed = _parse_inkling_messages(text, has_tools=has_tools)
+            if parsed is not None:
+                raw_text = text
+                thinking, text, tool_uses = parsed
 
         result_dict: dict = {"text": text, "done": True, "stats": stats}
         # Propagate the stop reason from mlx-lm's final GenerationResponse so the
@@ -5594,6 +5667,7 @@ async def generate_chat(
             # template lacks tool support.
             # Resolve enable_thinking for templates that support it.
             vlm_thinking = enable_thinking if caps.supports_enable_thinking else None
+            vlm_effort = _vlm_reasoning_effort(caps, enable_thinking, reasoning_effort)
             if tools and caps.supports_tools:
                 prompt = _apply_chat_template_vlm(
                     lm.tokenizer,
@@ -5603,6 +5677,7 @@ async def generate_chat(
                     tools=tools,
                     enable_thinking=vlm_thinking,
                     audio=audio,
+                    reasoning_effort=vlm_effort,
                 )
                 logger.info(
                     "VLM chat prompt with %d tools (native template)", len(tools)
@@ -5616,6 +5691,7 @@ async def generate_chat(
                     images,
                     enable_thinking=vlm_thinking,
                     audio=audio,
+                    reasoning_effort=vlm_effort,
                 )
                 logger.info(
                     "VLM chat prompt with %d tools (injected into system)", len(tools)
@@ -5628,6 +5704,7 @@ async def generate_chat(
                     images,
                     enable_thinking=vlm_thinking,
                     audio=audio,
+                    reasoning_effort=vlm_effort,
                 )
             logger.debug("Prompt (first 2000 chars): %s", prompt[:2000])
             logger.debug("Prompt (last 2000 chars): %s", prompt[-2000:])

@@ -395,6 +395,11 @@ def lookup_known_draft(hf_path: str) -> KnownDraft | None:
     return KNOWN_DRAFTS.get(hf_path)
 
 
+#: ``reasoning_effort`` values a chat template may accept: gpt-oss takes the
+#: middle three, Inkling 2 all of them.
+_REASONING_EFFORT_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
 @dataclass
 class ModelConfig:
     """Per-model configuration resolved from models.json."""
@@ -465,10 +470,12 @@ class ModelConfig:
     #: Applied by ``generate_chat`` when the request didn't set the flag.
     #: ``None`` means fall back to the engine default (think unless tools).
     enable_thinking: bool | None = None
-    #: Per-model default reasoning level for channel-format reasoners
-    #: (gpt-oss / Harmony): ``"low"``, ``"medium"``, or ``"high"``. Applied by
-    #: ``generate_chat`` when the caller didn't pass one; ignored by templates
-    #: that don't support ``reasoning_effort``. ``None`` uses the template default.
+    #: Per-model default reasoning level for templates that take one:
+    #: ``"low"``, ``"medium"`` or ``"high"`` (gpt-oss / Harmony), and for
+    #: Inkling 2 also ``"none"``, ``"minimal"``, ``"xhigh"`` and ``"max"``.
+    #: Applied by ``generate_chat`` when the caller didn't pass one; ignored by
+    #: templates that don't support ``reasoning_effort``. ``None`` uses the
+    #: template default.
     reasoning_effort: str | None = None
     #: Per-model default system prompt (Ollama Modelfile ``SYSTEM``, #760).
     #: Prepended by ``generate_chat`` when the conversation has no system
@@ -690,13 +697,14 @@ class ModelConfig:
             raise ValueError(
                 f"'enable_thinking' must be a bool or None, got {self.enable_thinking!r}"
             )
-        if self.reasoning_effort is not None and self.reasoning_effort not in (
-            "low",
-            "medium",
-            "high",
+        if (
+            self.reasoning_effort is not None
+            and self.reasoning_effort not in _REASONING_EFFORT_LEVELS
         ):
             raise ValueError(
-                "'reasoning_effort' must be 'low', 'medium', 'high', or None, "
+                "'reasoning_effort' must be one of "
+                f"{', '.join(_REASONING_EFFORT_LEVELS)} (which of them a "
+                "model takes depends on its chat template), or None, "
                 f"got {self.reasoning_effort!r}"
             )
         if self.system is not None and not isinstance(self.system, str):

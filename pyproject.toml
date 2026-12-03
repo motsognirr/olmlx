@@ -29,7 +29,7 @@ dependencies = [
     # and ships the thread-local stream model this codebase is written
     # against (#499): generation streams resolve per-thread, worker GPU work
     # is fenced by worker-side sync + thread join, never cross-thread sync.
-    "mlx>=0.32.0,<0.33",
+    "mlx>=0.32.4,<0.33",
     "huggingface-hub>=0.20",
     "jinja2>=3.0",
     "pydantic>=2.0",
@@ -38,7 +38,8 @@ dependencies = [
     # Next) with mmap PLE storage (engine/qwen4_exp_ple.py), and the
     # layout-aware gemma4 sanitize that retired the 0.6.4 workaround
     # (engine/gemma4_sanitize_fix.py). Needs transformers>=5.14.
-    "mlx-vlm>=0.7.4,<0.8",
+    # >=0.8.2: Inkling 2 (inkling2_loop). It needs mlx>=0.32.4.
+    "mlx-vlm>=0.8.2,<0.9",
     "transformers>=5.14.0",
     # torch is NOT declared here on purpose (#469): xgrammar and mlx-whisper
     # both require it transitively, so it is always installed — but olmlx
@@ -118,6 +119,9 @@ build-backend = "hatchling.build"
 
 [tool.uv]
 package = true
+# olmlx runs on Apple Silicon only. Resolving for Linux too fails since
+# mlx-vlm 0.8 needs mlx>=0.32.4 while mflux pins mlx[cuda13]==0.32.2 there.
+environments = ["sys_platform == 'darwin'"]
 
 [tool.uv.sources]
 # spaCy English model for Kokoro TTS (#367) — not on PyPI, distributed as a
