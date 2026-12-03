@@ -361,6 +361,14 @@ class _InklingMessageFilter:
                 if marker is None:
                     self._hold_header(content)
                     break
+                if not self._seen_marker:
+                    # Unframed text ahead of the first message, in the same
+                    # piece as its marker: content, up to the header.
+                    preamble = self._buffer[: marker.start()]
+                    header = preamble.find(self._HEADER)
+                    preamble = preamble if header == -1 else preamble[:header]
+                    if preamble:
+                        content.append(preamble)
                 self._seen_marker = True
                 self._kind = marker.group(1)
                 self._buffer = self._buffer[marker.end() :]

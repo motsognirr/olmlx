@@ -1733,7 +1733,18 @@ async def generate_completion(
                 # the template even for non-thinking VLMs — harmless because HF
                 # templates ignore unknown kwargs.
                 prompt = _apply_chat_template_vlm(
-                    lm.tokenizer, lm.model, messages, enable_thinking=effective_thinking
+                    lm.tokenizer,
+                    lm.model,
+                    messages,
+                    enable_thinking=effective_thinking,
+                    # Inkling 2: thinking is an effort level, as on /api/chat.
+                    reasoning_effort=_vlm_reasoning_effort(
+                        lm.template_caps or TemplateCaps(),
+                        effective_thinking,
+                        lm.reasoning_effort
+                        if isinstance(lm.reasoning_effort, str)
+                        else None,
+                    ),
                 )
                 logger.info(
                     "Applied VLM chat template for /api/generate (prompt length: %d chars)",
@@ -2368,15 +2379,16 @@ def _vlm_reasoning_effort(
 
     Inkling 2 has no on/off switch, only an effort level, so thinking
     switched off is its lowest level (the model may still think briefly).
+    ``reasoning_effort`` is the per-model default from models.json.
     ``is True``: a MagicMock caps must not hand a template a kwarg.
     """
     if caps.supports_reasoning_effort is not True:
         return None
-    if reasoning_effort is not None:
-        return reasoning_effort
+    # Off beats a level: the level is the per-model default, and a request
+    # that switches thinking off must not be overruled by it.
     if enable_thinking is False and caps.has_message_format is True:
         return "none"
-    return None
+    return reasoning_effort
 
 
 def _finalize_caches_after_generation(lm: LoadedModel, gen_kwargs: dict) -> None:

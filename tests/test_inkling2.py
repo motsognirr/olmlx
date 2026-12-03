@@ -99,7 +99,10 @@ _INKLING_CAPS = TemplateCaps(supports_reasoning_effort=True, has_message_format=
         (_INKLING_CAPS, None, None, None),  # template default
         (_INKLING_CAPS, True, None, None),
         (_INKLING_CAPS, False, None, "none"),
-        (_INKLING_CAPS, False, "high", "high"),  # an explicit level wins
+        # Off beats the per-model level: a request must be able to switch
+        # thinking off.
+        (_INKLING_CAPS, False, "high", "none"),
+        (_INKLING_CAPS, True, "minimal", "minimal"),
         (_INKLING_CAPS, None, "low", "low"),
         # Harmony-style effort has no "none" level: off is not mapped.
         (TemplateCaps(supports_reasoning_effort=True), False, None, None),
@@ -225,8 +228,18 @@ def test_flush_never_emits_framing():
 
 
 def test_unframed_preamble_before_a_framed_message_is_kept():
-    thinking, content, _ = _feed_all(["Sure. ", f"{THINK}t{END}{TEXT}c{END}"])
-    assert (thinking, content) == ("t", "Sure. c")
+    raw = f"Sure. {THINK}t{END}{TEXT}c{END}"
+    # However the detokenizer splits it, also with the first marker in the
+    # same piece as the preamble.
+    for size in (1, 3, 6, 11, len(raw)):
+        pieces = [raw[i : i + size] for i in range(0, len(raw), size)]
+        thinking, content, _ = _feed_all(pieces)
+        assert (thinking, content) == ("t", "Sure. c"), size
+
+
+def test_headerless_first_marker_keeps_its_preamble():
+    thinking, content, _ = _feed_all([f"Sure. <|content_text|>hi{END}"])
+    assert (thinking, content) == ("", "Sure. hi")
 
 
 def test_channel_chunks_emits_thinking_before_content():
