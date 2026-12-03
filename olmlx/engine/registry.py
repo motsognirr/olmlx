@@ -703,7 +703,8 @@ class ModelConfig:
         ):
             raise ValueError(
                 "'reasoning_effort' must be one of "
-                f"{', '.join(_REASONING_EFFORT_LEVELS)}, or None, "
+                f"{', '.join(_REASONING_EFFORT_LEVELS)} (which of them a "
+                "model takes depends on its chat template), or None, "
                 f"got {self.reasoning_effort!r}"
             )
         if self.system is not None and not isinstance(self.system, str):

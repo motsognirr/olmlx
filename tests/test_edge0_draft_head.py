@@ -170,11 +170,18 @@ class TestLoading:
             store.close()
 
     def test_speculative_generation_runs_and_matches_plain_greedy(
-        self, converted, metal_default_device
+        self, converted, metal_default_device, monkeypatch
     ):
         # mlx-vlm's generate loop reads Metal device limits, so this cannot
-        # run with the suite's CPU default device.
+        # run with the suite's CPU default device. Since mlx-vlm 0.8 it reads
+        # them inside its generation stream, which is bound at import to the
+        # default device of that moment (the CPU under
+        # OLMLX_TESTS_CPU_DEVICE), so hand it the limits read here.
+        import mlx.core as mx
         from mlx_vlm import stream_generate
+
+        device_info = mx.device_info()
+        monkeypatch.setattr(mx, "device_info", lambda: device_info)
 
         from tests.test_edge0_loader import _load
 

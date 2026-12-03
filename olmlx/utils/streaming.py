@@ -493,7 +493,17 @@ def finalize_vlm_generation_caches(gen_kwargs: dict[str, Any]) -> None:
 
 def _finalize_vlm_caches(gen: Any, gen_kwargs: dict[str, Any]) -> Any:
     """Wrap ``gen`` so :func:`finalize_vlm_generation_caches` runs when it ends,
-    on the generating worker, on exhaustion and on ``gen.close()`` alike."""
+    on the generating worker, on exhaustion and on ``gen.close()`` alike.
+
+    Returns ``gen`` unwrapped when the request carries no cache to finalize.
+    Which layers the cache will have can't be asked here: on a cold prefill
+    mlx-vlm builds it during the generation.
+    """
+    if (
+        gen_kwargs.get("prompt_cache") is None
+        and gen_kwargs.get("prompt_cache_state") is None
+    ):
+        return gen
 
     def _finalizing():
         try:

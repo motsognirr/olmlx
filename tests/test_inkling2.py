@@ -196,6 +196,39 @@ def test_filter_passes_plain_text_from_a_model_without_the_framing():
     assert (thinking, content) == ("", "Hello world")
 
 
+def test_unframed_text_is_not_cut_at_an_angle_bracket():
+    """A ``<`` held back as a possible marker start must not swallow the rest
+    of an answer that never uses the framing."""
+    raw = "if a < b and b <| c: print('<div>')"
+    for size in (1, 2, 5, len(raw)):
+        pieces = [raw[i : i + size] for i in range(0, len(raw), size)]
+        thinking, content, flt = _feed_all(pieces)
+        assert thinking == ""
+        assert content + flt.flush()[1] == raw, size
+
+
+def test_flush_returns_a_trailing_possible_marker_start():
+    thinking, content, flt = _feed_all(["a <|cont"])
+    assert content == "a "
+    assert flt.flush() == ("", "<|cont")
+    assert flt.flush() == ("", "")
+
+
+def test_flush_never_emits_framing():
+    _, content, flt = _feed_all([f"{TEXT}done{END}", "<|message_model|>get_w"])
+    assert content == "done"
+    assert flt.flush() == ("", "")
+    # An output cut off inside its first header is not content either.
+    _, content, flt = _feed_all(["<|message_model|>get_w"])
+    assert content == ""
+    assert flt.flush() == ("", "")
+
+
+def test_unframed_preamble_before_a_framed_message_is_kept():
+    thinking, content, _ = _feed_all(["Sure. ", f"{THINK}t{END}{TEXT}c{END}"])
+    assert (thinking, content) == ("t", "Sure. c")
+
+
 def test_channel_chunks_emits_thinking_before_content():
     flt = _InklingMessageFilter()
     chunks = inference._channel_chunks(flt, f"{THINK}t{END}{TEXT}c{END}")
@@ -272,6 +305,31 @@ def test_parse_truncated_thinking_is_not_promoted_to_content():
 
 def test_parse_leaves_other_formats_alone():
     assert _parse_inkling_messages("plain <think>x</think> text", True) is None
+
+
+def test_parse_ignores_a_marker_mentioned_inside_ordinary_text():
+    """The parser runs for every model: only output that opens with the
+    framing is in this format."""
+    text = "Inkling writes <|content_text|>like this<|end_message|> in its output."
+    assert _parse_inkling_messages(text, True) is None
+    assert parse_model_output(text, has_tools=False) == ("", text, [])
+
+
+def test_parse_accepts_leading_whitespace_and_a_headerless_first_message():
+    assert _parse_inkling_messages(f"\n<|content_text|>hi{END}", False) == (
+        "",
+        "hi",
+        [],
+    )
+
+
+def test_vlm_stream_without_a_cache_is_not_wrapped():
+    from olmlx.utils.streaming import _finalize_vlm_caches
+
+    gen = iter(())
+    assert _finalize_vlm_caches(gen, {}) is gen
+    assert _finalize_vlm_caches(gen, {"prompt_cache_state": object()}) is not gen
+    assert _finalize_vlm_caches(gen, {"prompt_cache": []}) is not gen
 
 
 # --- segmentation -----------------------------------------------------------

@@ -839,6 +839,7 @@ def _parse_gpt_oss_channels(
 #   <|message_model|>NAME<|content_invoke_tool_json|>{"name":NAME,"args":{...}}<|end_message|>
 # The last message of a truncated output has no <|end_message|>.
 _INKLING_DETECT_RE = re.compile(
+    r"\s*(?:<\|message_model\|>[^<]*)?"
     r"<\|content_(?:thinking|text|invoke_tool_json|invoke_tool_text|tool_error)\|>"
 )
 _INKLING_MESSAGE_RE = re.compile(
@@ -879,7 +880,9 @@ def _parse_inkling_messages(
     format. Unlike gpt-oss, thinking-only output is not promoted to visible
     text: the streaming filter has no way to do the same.
     """
-    if _INKLING_DETECT_RE.search(text) is None:
+    # The framing opens the output. A model that only mentions a marker
+    # somewhere in its text is not speaking this format.
+    if _INKLING_DETECT_RE.match(text) is None:
         return None
 
     thinking_parts: list[str] = []

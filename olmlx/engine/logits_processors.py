@@ -339,6 +339,7 @@ class _InklingMessageFilter:
     """
 
     _END = "<|end_message|>"
+    _HEADER = "<|message_model|>"
     _THINKING_KINDS = frozenset({"thinking"})
     _TEXT_KINDS = frozenset({"text", "tool_error", "invoke_tool_text"})
 
@@ -387,16 +388,36 @@ class _InklingMessageFilter:
     def _hold_header(self, content: list[str]) -> None:
         """Between messages: keep only what may still become a marker.
 
-        Before any marker was seen, text that can't be one is passed through
-        as content, so a model that answers without the message framing
-        isn't silenced.
+        After the first marker, everything between messages is header and is
+        dropped. Before it, text that can't be part of the framing is passed
+        through as content, so a model that answers without the message
+        framing isn't silenced, and a ``<`` in such an answer holds back
+        nothing more than a possible marker start.
         """
-        cut = self._buffer.find("<")
-        if cut == -1:
-            cut = len(self._buffer)
-        if not self._seen_marker and cut:
-            content.append(self._buffer[:cut])
-        self._buffer = self._buffer[cut:]
+        if not self._seen_marker:
+            header = self._buffer.find(self._HEADER)
+            if header != -1:
+                # Framed output starts here: what follows is the header.
+                if header:
+                    content.append(self._buffer[:header])
+                self._buffer = self._buffer[header:]
+                return
+        held = max(
+            _marker_tail_len(self._buffer),
+            0 if self._seen_marker else _partial_suffix_len(self._buffer, self._HEADER),
+        )
+        kept = len(self._buffer) - held
+        if not self._seen_marker and kept:
+            content.append(self._buffer[:kept])
+        self._buffer = self._buffer[kept:]
+
+    def flush(self) -> tuple[str, str]:
+        """At the end of the stream: text held back as a possible marker
+        start that never became one, from a model without the framing."""
+        if self._seen_marker or self._buffer.startswith(self._HEADER):
+            return "", ""
+        held, self._buffer = self._buffer, ""
+        return "", held
 
     def get_full_text(self) -> str:
         """Return the complete raw text accumulated during streaming."""
@@ -404,6 +425,19 @@ class _InklingMessageFilter:
 
 
 _INKLING_KIND_RE = re.compile(r"<\|content_([a-z_]+)\|>")
+_INKLING_KIND_START = "<|content_"
+_INKLING_KIND_TAIL_RE = re.compile(r"<\|content_[a-z_]*\|?")
+
+
+def _marker_tail_len(text: str) -> int:
+    """Length of a trailing, still incomplete ``<|content_KIND|>`` marker."""
+    start = text.rfind("<")
+    if start == -1:
+        return 0
+    tail = text[start:]
+    if _INKLING_KIND_START.startswith(tail) or _INKLING_KIND_TAIL_RE.fullmatch(tail):
+        return len(tail)
+    return 0
 
 
 def _partial_suffix_len(text: str, marker: str) -> int:

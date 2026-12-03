@@ -4499,6 +4499,13 @@ async def _stream_completion(
                             break
 
             if channel_filter is not None:
+                if isinstance(channel_filter, _InklingMessageFilter) and not (
+                    stop_hit or timed_out
+                ):
+                    # Text held back as a possible marker start.
+                    _, held = channel_filter.flush()
+                    if held:
+                        yield {"text": held, "done": False}
                 # Capture raw text for tool call parsing (will be included in done chunk)
                 raw_text = channel_filter.get_full_text()
             else:
