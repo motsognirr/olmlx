@@ -323,6 +323,98 @@ class _GptOssChannelFilter:
         return "".join(self._full_text_parts)
 
 
+class _InklingMessageFilter:
+    """Stateful router for Inkling 2's typed output messages.
+
+    The model answers with a run of messages, each
+    ``<|message_model|>[tool name]<|content_KIND|>body<|end_message|>``.
+    ``feed(text)`` returns ``(thinking, content)`` like
+    :class:`_GptOssChannelFilter`: ``content_thinking`` bodies are thinking,
+    the text kinds are content, and everything else (headers, JSON tool
+    calls, which the routers parse from the raw text) is dropped.
+
+    Works on a buffer rather than on whole tokens, so it doesn't depend on
+    the detokenizer handing over each marker as one piece. Text that could
+    still turn out to be a marker is held back until the next feed.
+    """
+
+    _END = "<|end_message|>"
+    _THINKING_KINDS = frozenset({"thinking"})
+    _TEXT_KINDS = frozenset({"text", "tool_error", "invoke_tool_text"})
+
+    def __init__(self) -> None:
+        self._buffer = ""
+        self._kind: str | None = None
+        self._seen_marker = False
+        self._full_text_parts: list[str] = []
+
+    def feed(self, text: str) -> tuple[str, str]:
+        """Process one piece of output; return ``(thinking, content)``."""
+        self._full_text_parts.append(text)
+        self._buffer += text
+        thinking: list[str] = []
+        content: list[str] = []
+        while True:
+            if self._kind is None:
+                marker = _INKLING_KIND_RE.search(self._buffer)
+                if marker is None:
+                    self._hold_header(content)
+                    break
+                self._seen_marker = True
+                self._kind = marker.group(1)
+                self._buffer = self._buffer[marker.end() :]
+                continue
+            end = self._buffer.find(self._END)
+            if end == -1:
+                held = _partial_suffix_len(self._buffer, self._END)
+                body = self._buffer[: len(self._buffer) - held]
+                self._buffer = self._buffer[len(body) :]
+                self._route(body, thinking, content)
+                break
+            self._route(self._buffer[:end], thinking, content)
+            self._buffer = self._buffer[end + len(self._END) :]
+            self._kind = None
+        return "".join(thinking), "".join(content)
+
+    def _route(self, body: str, thinking: list[str], content: list[str]) -> None:
+        if not body:
+            return
+        if self._kind in self._THINKING_KINDS:
+            thinking.append(body)
+        elif self._kind in self._TEXT_KINDS:
+            content.append(body)
+
+    def _hold_header(self, content: list[str]) -> None:
+        """Between messages: keep only what may still become a marker.
+
+        Before any marker was seen, text that can't be one is passed through
+        as content, so a model that answers without the message framing
+        isn't silenced.
+        """
+        cut = self._buffer.find("<")
+        if cut == -1:
+            cut = len(self._buffer)
+        if not self._seen_marker and cut:
+            content.append(self._buffer[:cut])
+        self._buffer = self._buffer[cut:]
+
+    def get_full_text(self) -> str:
+        """Return the complete raw text accumulated during streaming."""
+        return "".join(self._full_text_parts)
+
+
+_INKLING_KIND_RE = re.compile(r"<\|content_([a-z_]+)\|>")
+
+
+def _partial_suffix_len(text: str, marker: str) -> int:
+    """Length of the longest suffix of ``text`` that is a proper prefix of
+    ``marker``."""
+    for size in range(min(len(marker) - 1, len(text)), 0, -1):
+        if marker.startswith(text[-size:]):
+            return size
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # Thinking budget (Anthropic ``thinking.budget_tokens``, issue #716)
 # ---------------------------------------------------------------------------

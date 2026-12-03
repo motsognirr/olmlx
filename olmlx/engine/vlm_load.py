@@ -37,6 +37,10 @@ def load_vlm(path: str, **kwargs: Any) -> tuple[Any, Any]:
     # the final path so a view directory loaded directly is covered too.
     if uses_external_ple(path):
         install_mlx_vlm_hook()
+    # mlx-vlm reuses a stale ``CacheList`` cache untrimmed (Inkling 2).
+    from olmlx.engine.mlx_vlm_fixes import install_prefix_trim_guard
+
+    install_prefix_trim_guard()
     # Converted Edge0 packs: FP8 n-gram table hook + a non-strict load (their
     # routed experts live in the pack's experts.bin, not the safetensors).
     from olmlx.engine.edge0.loader import prepare_mlx_vlm_load

@@ -820,7 +820,9 @@ class TestModelConfig:
         mc = ModelConfig.from_entry({"hf_path": "org/model"})
         assert mc.reasoning_effort is None
 
-    @pytest.mark.parametrize("value", ["low", "medium", "high"])
+    @pytest.mark.parametrize(
+        "value", ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+    )
     def test_reasoning_effort_parsed(self, value):
         mc = ModelConfig.from_entry({"hf_path": "org/model", "reasoning_effort": value})
         assert mc.reasoning_effort == value

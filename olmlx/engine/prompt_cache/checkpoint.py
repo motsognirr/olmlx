@@ -237,10 +237,17 @@ def _pin_snapshot_state(snapshot: list[Any]) -> None:
             continue
         if isinstance(state, tuple):
             mx.eval(state)
+            offset = getattr(layer, "offset", None)
             try:
                 layer.state = state
             except NotImplementedError:
                 pass
+            else:
+                # mlx-vlm's ``AttentionSinkKVCache`` (Inkling 2) sets
+                # ``offset`` to the number of rows written back. For a
+                # windowed layer that is the window, not the tokens seen.
+                if isinstance(offset, int) and getattr(layer, "offset", None) != offset:
+                    layer.offset = offset
         else:
             mx.eval(state)
             pin = getattr(layer, "_pin_state_to_offset", None)

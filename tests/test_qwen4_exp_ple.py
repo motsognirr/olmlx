@@ -669,8 +669,14 @@ def test_unit_ple_scale_without_fp8_shards_is_dropped(fresh_converter):
     from olmlx.engine import qwen4_exp_ple
 
     weights = _quantized_table_weights(1.0)
+    # mlx-vlm >= 0.7.12 skips the scale itself when the quantized shards were
+    # loaded beside it. It still fails when they sit in another file, which
+    # is what the guard is for.
+    alone = {k: v for k, v in weights.items() if not k.startswith(PLE_PREFIX)}
     with pytest.raises(ValueError, match="Missing FP8 PLE shards"):
-        fresh_converter.convert_qwen4_exp_fp8_weights(dict(weights))
+        fresh_converter.convert_qwen4_exp_fp8_weights(dict(alone))
+    converted = fresh_converter.convert_qwen4_exp_fp8_weights(dict(weights))
+    assert SCALE_KEY not in converted
 
     qwen4_exp_ple.install_mlx_vlm_hook()
     qwen4_exp_ple.install_mlx_vlm_hook()  # idempotent: wrapped once
@@ -684,8 +690,10 @@ def test_non_unit_ple_scale_is_still_rejected(fresh_converter):
     from olmlx.engine import qwen4_exp_ple
 
     qwen4_exp_ple.install_mlx_vlm_hook()
+    weights = _quantized_table_weights(2.0)
+    alone = {k: v for k, v in weights.items() if not k.startswith(PLE_PREFIX)}
     with pytest.raises(ValueError, match="Missing FP8 PLE shards"):
-        fresh_converter.convert_qwen4_exp_fp8_weights(_quantized_table_weights(2.0))
+        fresh_converter.convert_qwen4_exp_fp8_weights(alone)
 
 
 def test_fp8_ple_tables_are_still_scaled(fresh_converter):

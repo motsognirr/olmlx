@@ -447,6 +447,63 @@ def finalize_generation_caches(caches: list[Any], *, shed: bool) -> None:
             release_transient_cache_buffers(cache)
 
 
+def materialize_recurrent_state(cache: Any) -> None:
+    """Eval the ``ArraysCache`` state of a VLM cache, also inside a ``CacheList``.
+
+    Inkling 2 keeps each layer's short-convolution window there. The window a
+    step writes is not an input of that step's logits, so the per-token eval
+    leaves the last one lazy and bound to the generating worker. mlx-vlm keeps
+    the cache in its ``PromptCacheState`` and resumes it on the next request's
+    worker, where evaluating it raises ``no Stream``. Must run on the
+    generating worker. Key/value arrays are left alone: they feed the logits,
+    and evaluating their ``state`` slices would copy the whole cache.
+    """
+    import mlx.core as mx
+
+    from olmlx.engine.prompt_cache.checkpoint import leaf_cache_layers
+
+    leaves: list[Any] = []
+
+    def _collect(value: Any) -> None:
+        if isinstance(value, mx.array):
+            leaves.append(value)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                _collect(item)
+
+    for layer in leaf_cache_layers(list(cache or ())):
+        if type(layer).__name__ == "ArraysCache":
+            _collect(layer.state)
+    if leaves:
+        mx.eval(leaves)
+
+
+def finalize_vlm_generation_caches(gen_kwargs: dict[str, Any]) -> None:
+    """Finalize the caches an mlx-vlm generation left behind.
+
+    Reads ``generation_caches`` now, not before generating: on a cold
+    prefill mlx-vlm builds a new cache and only puts it in the
+    ``PromptCacheState`` when the generation ends.
+    """
+    caches = generation_caches(gen_kwargs)
+    finalize_generation_caches(caches, shed=True)
+    for cache in caches:
+        materialize_recurrent_state(cache)
+
+
+def _finalize_vlm_caches(gen: Any, gen_kwargs: dict[str, Any]) -> Any:
+    """Wrap ``gen`` so :func:`finalize_vlm_generation_caches` runs when it ends,
+    on the generating worker, on exhaustion and on ``gen.close()`` alike."""
+
+    def _finalizing():
+        try:
+            yield from gen
+        finally:
+            finalize_vlm_generation_caches(gen_kwargs)
+
+    return _finalizing()
+
+
 def _finalize_lazy_caches(gen: Any, caches: list[Any], *, shed: bool) -> Any:
     """Wrap ``gen`` so lazy-state ``caches`` are finalized when it ends.
 
@@ -518,9 +575,7 @@ def async_mlx_stream(
                 deferred_prefill(cancel_event)
                 if cancel_event is not None and cancel_event.is_set():
                     # Only a prefix was prefilled: don't decode from it (#761).
-                    return _finalize_lazy_caches(
-                        iter(()), generation_caches(kwargs), shed=True
-                    )
+                    return _finalize_vlm_caches(iter(()), kwargs)
 
             gen = mlx_vlm.stream_generate(  # pyright: ignore[reportPrivateImportUsage]
                 model,
@@ -535,7 +590,8 @@ def async_mlx_stream(
             # the fresh ``prompt_cache``, or on a prefix hit the cache mlx-vlm
             # reuses from ``prompt_cache_state`` (see ``generation_caches``).
             # Shed here: the VLM store has no shed-on-insert chokepoint.
-            return _finalize_lazy_caches(gen, generation_caches(kwargs), shed=True)
+            # Recurrent (conv) state is evaluated here too.
+            return _finalize_vlm_caches(gen, kwargs)
         else:
             import mlx_lm
 

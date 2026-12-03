@@ -197,6 +197,9 @@ _PERSISTABLE_CACHE_CLASSES = frozenset(
 # eval + deepcopy covers them; it is never trimmed on this path. A
 # ``CacheList`` (DeepSeek V3.2 / GigaChat 4 attention) is judged by its
 # members, see ``_cache_supports_checkpoint_persistence``.
+# AttentionSinkKVCache (mlx-vlm Inkling 2) is a KVCache with an optional
+# window that it compacts itself; a deep copy carries its write position,
+# and ``_pin_snapshot_state`` keeps its ``offset`` across the state write.
 _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
     {
         "KVCache",
@@ -206,6 +209,7 @@ _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
         "ChunkedKVCache",
         "ArraysCache",
         "QSAKVCache",
+        "AttentionSinkKVCache",
     }
 )
 
@@ -213,7 +217,12 @@ _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
 # input, so the checkpoint drive can prefill it directly (#745). Any other
 # VLM keeps mlx-vlm's own ``PromptCacheState`` reuse: a token-only forward
 # may need image/audio state, or embeddings built by the outer model.
-_VLM_CHECKPOINT_MODEL_TYPES = frozenset({"qwen4_exp"})
+# ``inkling2_loop`` (Inkling 2 Mini): each layer visit holds
+# ``CacheList(AttentionSinkKVCache, ArraysCache)``, where the ArraysCache is
+# the short-convolution window, so mlx-vlm can never roll its state back.
+# Measured on the real model: a resumed snapshot matches one forward as well
+# as mlx-vlm's own 2048-token prefill chunking does (KL 2-4e-5, same argmax).
+_VLM_CHECKPOINT_MODEL_TYPES = frozenset({"qwen4_exp", "inkling2_loop"})
 
 
 def _vlm_model_type(lm: Any) -> str | None:
