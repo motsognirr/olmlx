@@ -232,6 +232,27 @@ def test_pack_tracks_the_layers_it_was_built_from():
     assert not qwen4_decode_fusion.pack_is_current(pack, other)
 
 
+def test_pack_keeps_working_under_an_underscore_wrapped_model(matmul_counter):
+    """Flash-MoE serving wraps the loaded model under ``_model`` after load.
+
+    The packs were built in ``load_vlm``, on the unwrapped model, and the
+    forward is patched on its class, so the fusion must survive the wrap.
+    """
+    _install_once()
+    module = _residual()
+    base = _holder(module)
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(base) == 1
+
+    wrapper = nn.Module()
+    setattr(wrapper, "_model", base)
+
+    hidden = _hidden(module)
+    matmul_counter.clear()
+    mixed, _, injection = FORWARD._hyper_connection(module, hidden)
+    mx.eval(mixed, injection)
+    assert len(matmul_counter) == 2
+
+
 def _holder(*modules):
     holder = nn.Module()
     holder.blocks = list(modules)

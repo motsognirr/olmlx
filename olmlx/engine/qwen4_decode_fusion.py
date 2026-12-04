@@ -111,16 +111,21 @@ def pack_is_current(pack: tuple, module: Any) -> bool:
     )
 
 
-def fused_hyper_connection(forward: Any, module: Any, hidden_states: mx.array):
+def fused_hyper_connection(
+    forward: Any,
+    module: Any,
+    hidden_states: mx.array,
+    pointwise: Any,
+):
     """``_hyper_connection`` for a module that carries a merged pack.
 
-    ``forward`` is the batch-invariant forward instance (for ``_linear`` and
-    the norm); the caller has already checked the input is one token of one
-    sequence and that ``module._olmlx_hyper_fusion`` holds a pack.
+    ``forward`` is the batch-invariant forward instance (for ``_linear``);
+    ``pointwise`` is mlx-vlm's ``_qwen4_hyper_pointwise``, resolved once by
+    the installer. The caller has already checked the input is one token of
+    one sequence and that ``module._olmlx_hyper_fusion`` holds a current pack.
     """
-    language = _language_module()
     pack = module._olmlx_hyper_fusion
-    activate, mix_streams, injection_gate = language._qwen4_hyper_pointwise(  # pyright: ignore[reportPrivateImportUsage, reportOptionalMemberAccess]
+    activate, mix_streams, injection_gate = pointwise(
         module.hc_count, module.hidden_size
     )
     normed = module.hc_norm(hidden_states)
@@ -180,6 +185,9 @@ def install_qwen4_decode_fusion(model: Any) -> int:
     residual_class = language.Qwen4ExpGatedResidual
     if not hasattr(forward_class, "_hyper_connection"):
         return 0
+    # Resolved here, not per call: this runs on the decode hot path, 80 times
+    # per token on a 40-layer model, and must not fail mid-generation.
+    pointwise = language._qwen4_hyper_pointwise  # pyright: ignore[reportPrivateImportUsage, reportPrivateUsage]
 
     if not getattr(forward_class, "_olmlx_hyper_fusion_installed", False):
         original = forward_class._hyper_connection
@@ -192,7 +200,7 @@ def install_qwen4_decode_fusion(model: Any) -> int:
                 or not pack_is_current(pack, module)
             ):
                 return original(self, module, hidden_states)
-            return fused_hyper_connection(self, module, hidden_states)
+            return fused_hyper_connection(self, module, hidden_states, pointwise)
 
         setattr(forward_class, "_hyper_connection", _hyper_connection)
         setattr(forward_class, "_olmlx_hyper_fusion_installed", True)
