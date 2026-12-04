@@ -46,6 +46,11 @@ def load_vlm(path: str, **kwargs: Any) -> tuple[Any, Any]:
 
     install_prefix_trim_guard()
     install_gemma4_per_layer_guard()
+    # Qwen4 checkpoints converted with mlx-lm (the plain mlx-community
+    # ``Qwen4-35B-A3B-Nbit`` repos) use another weight layout than mlx-vlm reads.
+    from olmlx.engine.qwen4_mlx_lm_layout import install_qwen4_mlx_lm_layout_hook
+
+    install_qwen4_mlx_lm_layout_hook()
     # Converted Edge0 packs: FP8 n-gram table hook + a non-strict load (their
     # routed experts live in the pack's experts.bin, not the safetensors).
     from olmlx.engine.edge0.loader import prepare_mlx_vlm_load

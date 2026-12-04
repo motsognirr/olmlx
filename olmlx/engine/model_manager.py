@@ -1599,7 +1599,7 @@ class ModelManager(SpeculativeLoaderMixin):
     # Hybrid linear-attention VLM families that mlx-vlm serves natively, exempt
     # from the #284 reroute to mlx-lm. qwen4_exp (Qwen3.8-Flash-Next): mlx-lm
     # has no module for it, and only mlx-vlm carries its mmap PLE storage.
-    _MLX_VLM_NATIVE_HYBRIDS = frozenset({"qwen4_exp"})
+    _MLX_VLM_NATIVE_HYBRIDS = frozenset({"qwen4_exp", "qwen4_moe"})
 
     # Config keys that indicate a vision-language model
     _VLM_CONFIG_KEYS = frozenset(

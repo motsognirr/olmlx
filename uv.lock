@@ -1220,7 +1220,7 @@ wheels = [
 
 [[package]]
 name = "mlx-vlm"
-version = "0.8.2"
+version = "0.8.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography", marker = "sys_platform == 'darwin'" },
@@ -1244,9 +1244,9 @@ dependencies = [
     { name = "uvicorn", marker = "sys_platform == 'darwin'" },
     { name = "websockets", marker = "sys_platform == 'darwin'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c4/40/15db0f832bb085cf56b8415bd420c9343100e2141e10353b377464e10611/mlx_vlm-0.8.2.tar.gz", hash = "sha256:7f646d0d0fe9f72b9ce07db9ee71cb96369b5b289eedd1e1154c74a1df50b145", size = 3192816, upload-time = "2026-12-01T17:43:27.565Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/98/f21577c676a72d6f53097158793575e362655565620c24fabb31cd8cbba9/mlx_vlm-0.8.3.tar.gz", hash = "sha256:2fd5922eca3bda097cc4bd727b4652790d6d56abb473ab07ac3e7b0c3cfd43e4", size = 3244136, upload-time = "2026-12-04T09:55:15.861Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/1d/2b41f8c8acbf7e1cf684c6a29a384a8a58b64bb124ba4032e07cdf73cf32/mlx_vlm-0.8.2-py3-none-any.whl", hash = "sha256:de149bd0a2fda30233e4d9cc84d3c6677995010f8c0c09c8da2179ae8cb5ecce", size = 3972299, upload-time = "2026-12-01T17:43:25.226Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/f8/4232794819b0822a6ac586e102d7f82c303f3315cc6f435bf882761b8c2c/mlx_vlm-0.8.3-py3-none-any.whl", hash = "sha256:6820f68c42d53d2937c15cdd47d6a7cdf54b8cc0cb67aea0df437f76e5176a3d", size = 4037708, upload-time = "2026-12-04T09:55:11.868Z" },
 ]
 
 [[package]]
@@ -1514,7 +1514,7 @@ requires-dist = [
     { name = "mlx", specifier = ">=0.32.4,<0.33" },
     { name = "mlx-audio", marker = "extra == 'audio'", specifier = ">=0.4.5" },
     { name = "mlx-lm", specifier = ">=0.31.3,<0.32" },
-    { name = "mlx-vlm", specifier = ">=0.8.2,<0.9" },
+    { name = "mlx-vlm", specifier = ">=0.8.3,<0.9" },
     { name = "mlx-whisper", specifier = ">=0.4.3" },
     { name = "numba", specifier = ">=0.60" },
     { name = "olmlx", extras = ["audio"], marker = "extra == 'voice'" },

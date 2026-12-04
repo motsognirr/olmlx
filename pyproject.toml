@@ -39,7 +39,8 @@ dependencies = [
     # layout-aware gemma4 sanitize that retired the 0.6.4 workaround
     # (engine/gemma4_sanitize_fix.py). Needs transformers>=5.14.
     # >=0.8.2: Inkling 2 (inkling2_loop). It needs mlx>=0.32.4.
-    "mlx-vlm>=0.8.2,<0.9",
+    # >=0.8.3: Qwen4 (qwen4_moe).
+    "mlx-vlm>=0.8.3,<0.9",
     "transformers>=5.14.0",
     # torch is NOT declared here on purpose (#469): xgrammar and mlx-whisper
     # both require it transitively, so it is always installed — but olmlx
