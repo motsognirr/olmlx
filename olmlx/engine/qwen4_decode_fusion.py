@@ -20,6 +20,8 @@ The merged arrays are built at load on the load thread and evaluated there, so
 they are materialized leaves that any worker thread can read (see the
 thread-local stream notes in CLAUDE.md). They are kept in a tuple under an
 underscore attribute: a bare array would be registered as a module parameter.
+The pack also holds weak references to the two source layers, and the fused
+path is skipped as soon as the module no longer holds exactly those layers.
 
 Measured on Qwen4-35B-A3B-4bit (M4 Pro, 64 GB): about 4% faster decode at short
 context. The gain shrinks relative to the per-token cost as the context grows.
@@ -27,12 +29,14 @@ context. The gain shrinks relative to the per-token cost as the context grows.
 
 from __future__ import annotations
 
+import weakref
 from typing import Any
 
 import mlx.core as mx
 import mlx.nn as nn
 
-#: Rows of the merged pack, for readers of ``module._olmlx_hyper_fusion``.
+#: Positions in a merged pack, for readers of ``module._olmlx_hyper_fusion``.
+#: The last entry holds weak references to the two source layers.
 _PACK_WEIGHTS = 0
 _PACK_SCALES = 1
 _PACK_BIASES = 2
@@ -40,8 +44,9 @@ _PACK_DOWN_ROWS = 3
 _PACK_GROUP_SIZE = 4
 _PACK_BITS = 5
 _PACK_MODE = 6
+_PACK_SOURCES = 7
 
-_PACK_LENGTH = 7
+_PACK_LENGTH = 8
 
 
 def merge_quantized_rows(first: Any, second: Any) -> tuple | None:
@@ -87,6 +92,22 @@ def merge_quantized_rows(first: Any, second: Any) -> tuple | None:
         first.group_size,
         first.bits,
         first.mode,
+        (weakref.ref(first), weakref.ref(second)),
+    )
+
+
+def pack_is_current(pack: tuple, module: Any) -> bool:
+    """True while ``module`` still holds the two layers the pack was built from.
+
+    A layer replaced in place after the merge (an adapter wrapping it, a
+    re-quantization) must not be served from the merged copy of the old
+    weights. Weak references keep the pack from owning the layers, so a
+    structural copy of the module just falls back to the shipped forward.
+    """
+    sources = pack[_PACK_SOURCES]
+    return (
+        sources[0]() is module.input_mix_weight_down
+        and sources[1]() is module.block_inject_weight
     )
 
 
@@ -165,7 +186,11 @@ def install_qwen4_decode_fusion(model: Any) -> int:
 
         def _hyper_connection(self, module, hidden_states):
             pack = getattr(module, "_olmlx_hyper_fusion", None)
-            if pack is None or not _is_single_token(hidden_states):
+            if (
+                pack is None
+                or not _is_single_token(hidden_states)
+                or not pack_is_current(pack, module)
+            ):
                 return original(self, module, hidden_states)
             return fused_hyper_connection(self, module, hidden_states)
 
@@ -181,14 +206,17 @@ def install_qwen4_decode_fusion(model: Any) -> int:
         if "block_inject_weight" not in module:
             # The final stream mixer has no injection gate: one projection.
             continue
-        if getattr(module, "_olmlx_hyper_fusion", None) is not None:
+        pack = getattr(module, "_olmlx_hyper_fusion", None)
+        if pack is not None and pack_is_current(pack, module):
             fused += 1
             continue
         pack = merge_quantized_rows(
             module.input_mix_weight_down, module.block_inject_weight
         )
         if pack is None:
+            if "_olmlx_hyper_fusion" in module:
+                delattr(module, "_olmlx_hyper_fusion")
             continue
-        module._olmlx_hyper_fusion = pack
+        setattr(module, "_olmlx_hyper_fusion", pack)
         fused += 1
     return fused

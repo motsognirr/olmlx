@@ -92,7 +92,8 @@ def test_merged_rows_are_one_projection_with_identical_rows():
     first, second = _quantized(16, 128, seed=1), _quantized(2, 128, seed=2)
     pack = qwen4_decode_fusion.merge_quantized_rows(first, second)
     assert pack is not None
-    weights, scales, biases, rows, group_size, bits, mode = pack
+    weights, scales, biases, rows, group_size, bits, mode, sources = pack
+    assert sources[0]() is first and sources[1]() is second
     assert (rows, group_size, bits, mode) == (16, 32, 4, "affine")
     assert weights.shape[0] == first.weight.shape[0] + second.weight.shape[0]
     # The rows are moved, not re-quantized.
@@ -199,6 +200,36 @@ def test_final_mixer_without_injection_gate_is_untouched():
     expected = _base(module, hidden)
     assert isinstance(actual, mx.array)
     assert mx.array_equal(actual, expected)
+
+
+def test_replaced_source_layers_fall_back_to_the_shipped_forward(matmul_counter):
+    """A layer swapped in after the merge must not be served from the old copy."""
+    _install_once()
+    module = _residual()
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 1
+    module.input_mix_weight_down = _quantized(32, 128, seed=7)
+    hidden = _hidden(module)
+
+    matmul_counter.clear()
+    expected = _base(module, hidden)
+    mx.eval(*expected)
+    assert len(matmul_counter) == 3
+
+    matmul_counter.clear()
+    actual = FORWARD._hyper_connection(module, hidden)
+    mx.eval(*actual)
+    assert len(matmul_counter) == 3
+    assert all(mx.array_equal(a, e) for a, e in zip(actual, expected))
+
+
+def test_pack_tracks_the_layers_it_was_built_from():
+    module = _residual()
+    pack = qwen4_decode_fusion.merge_quantized_rows(
+        module.input_mix_weight_down, module.block_inject_weight
+    )
+    assert qwen4_decode_fusion.pack_is_current(pack, module)
+    other = _residual()
+    assert not qwen4_decode_fusion.pack_is_current(pack, other)
 
 
 def _holder(*modules):
