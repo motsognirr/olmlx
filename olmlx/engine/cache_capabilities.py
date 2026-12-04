@@ -222,7 +222,7 @@ _PERSISTABLE_CACHE_CLASSES_WITH_CHECKPOINT = frozenset(
 # the short-convolution window, so mlx-vlm can never roll its state back.
 # Measured on the real model: a resumed snapshot matches one forward as well
 # as mlx-vlm's own 2048-token prefill chunking does (KL 2-4e-5, same argmax).
-_VLM_CHECKPOINT_MODEL_TYPES = frozenset({"qwen4_exp", "inkling2_loop"})
+_VLM_CHECKPOINT_MODEL_TYPES = frozenset({"qwen4_exp", "qwen4_moe", "inkling2_loop"})
 
 
 def _vlm_model_type(lm: Any) -> str | None:
