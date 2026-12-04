@@ -135,14 +135,20 @@ def convert_to_mlx_vlm_layout(model: Any, weights: dict[str, Any]) -> dict[str, 
             key = "vision_tower." + key[len(_VISION_PREFIX) :]
             if key.endswith("patch_embed.proj.weight") and value.ndim == 2:
                 vision = model.config.vision_config
-                patch = int(vision.patch_size)
-                value = value.reshape(
-                    value.shape[0],
+                shape = (
                     int(vision.in_channels),
                     int(vision.temporal_patch_size),
-                    patch,
-                    patch,
-                ).transpose(0, 2, 3, 4, 1)
+                    int(vision.patch_size),
+                    int(vision.patch_size),
+                )
+                width = shape[0] * shape[1] * shape[2] * shape[3]
+                if value.shape[1] != width:
+                    raise ValueError(
+                        f"{key}: expected a flattened {shape} patch embedding "
+                        f"({width} columns), got {value.shape[1]}; a quantized "
+                        "vision tower is not supported"
+                    )
+                value = value.reshape(value.shape[0], *shape).transpose(0, 2, 3, 4, 1)
             out[key] = value
             continue
         match = _HEAD_TABLE_RE.match(key)

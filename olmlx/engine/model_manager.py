@@ -1599,6 +1599,11 @@ class ModelManager(SpeculativeLoaderMixin):
     # Hybrid linear-attention VLM families that mlx-vlm serves natively, exempt
     # from the #284 reroute to mlx-lm. qwen4_exp (Qwen3.8-Flash-Next): mlx-lm
     # has no module for it, and only mlx-vlm carries its mmap PLE storage.
+    # qwen4_moe (Qwen4-35B-A3B) is the same architecture and mlx-vlm Model
+    # class. The pinned mlx-lm has no module for it either, and once it does
+    # this entry still stands: mlx-vlm is what gives it images and the VLM
+    # checkpoint path (#745), and mlx-lm-layout checkpoints are converted for
+    # it at load (engine/qwen4_mlx_lm_layout.py).
     _MLX_VLM_NATIVE_HYBRIDS = frozenset({"qwen4_exp", "qwen4_moe"})
 
     # Config keys that indicate a vision-language model

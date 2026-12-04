@@ -217,3 +217,35 @@ class TestModelTypeRouting:
 
         assert "qwen4_moe" in ModelManager._MLX_VLM_NATIVE_HYBRIDS
         assert "qwen4_moe" in _VLM_CHECKPOINT_MODEL_TYPES
+
+
+class TestFoldedNormList:
+    def test_matches_the_norms_mlx_vlm_adds_one_to(self, vlm):
+        """``_FOLDED_NORMS`` is checked against mlx-vlm's own classes, not
+        against itself: ``Qwen4ExpRMSNorm`` scales by ``1 + weight``, every
+        other norm uses the weight as stored. A norm missing from the list
+        would load off by one on every element, without any error."""
+        from mlx_vlm.models.qwen4_exp.language import Qwen4ExpRMSNorm
+
+        seen = 0
+        for name, module in vlm.language_model.named_modules():
+            if "weight" not in module or "Norm" not in type(module).__name__:
+                continue
+            seen += 1
+            adds_one = type(module) is Qwen4ExpRMSNorm
+            assert f"{name}.weight".endswith(_FOLDED_NORMS) is adds_one, name
+        assert seen > 10
+
+
+class TestPatchEmbeddingWidth:
+    def test_unexpected_width_is_rejected(self):
+        vision = SimpleNamespace(in_channels=3, temporal_patch_size=2, patch_size=4)
+        model = SimpleNamespace(
+            config=SimpleNamespace(
+                text_config=SimpleNamespace(hc_lowrank=8), vision_config=vision
+            )
+        )
+        with pytest.raises(ValueError, match="patch embedding"):
+            convert_to_mlx_vlm_layout(
+                model, {"model.vision_tower.patch_embed.proj.weight": mx.zeros((5, 12))}
+            )
