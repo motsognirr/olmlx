@@ -71,7 +71,11 @@ class TestPrependThinkOpener:
         chunks = await _collect(
             _prepend_think_opener(_agen([{"text": "a"}, {"text": "b"}]))
         )
-        assert chunks == [{"text": "<think>"}, {"text": "a"}, {"text": "b"}]
+        assert chunks == [
+            {"text": "<think>", "done": False},
+            {"text": "a"},
+            {"text": "b"},
+        ]
 
     @pytest.mark.asyncio
     async def test_no_text_no_opener(self):
@@ -163,3 +167,28 @@ class TestGenerateCompletionWiring:
     async def test_non_streaming_text_untouched_without_open_block(self, mock_manager):
         result = await self._run(mock_manager, "<|im_start|>assistant\n")
         assert not result["text"].startswith("<think>")
+
+    @pytest.mark.asyncio
+    async def test_template_failure_leaves_user_text_alone(self, mock_manager):
+        """After a template failure the prompt is the user's own text, so a
+        trailing ``<think>`` in it says nothing about the model's state."""
+        mock_mx = MagicMock()
+        mock_mx.core = mock_mx
+        lm = mock_manager._loaded["qwen3:latest"]
+        lm.text_tokenizer.apply_chat_template.side_effect = RuntimeError("bad")
+        with patch("olmlx.engine.inference.mx", mock_mx):
+            with patch.dict("sys.modules", {"mlx_lm": MagicMock()}):
+                with patch(
+                    "olmlx.engine.inference.asyncio.to_thread",
+                    new_callable=AsyncMock,
+                    return_value="out",
+                ):
+                    result = await generate_completion(
+                        mock_manager,
+                        "qwen3",
+                        "Continue this: <think>",
+                        stream=False,
+                        apply_chat_template=True,
+                        enable_thinking=True,
+                    )
+        assert result["text"] == "out"

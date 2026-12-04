@@ -1688,6 +1688,8 @@ async def generate_completion(
         ):
             system = lm.default_system
 
+        # False when the template raised and ``prompt`` is still the user's text.
+        template_rendered = False
         if apply_chat_template and not lm.is_vlm:
             messages: list[dict] = []
             if system:
@@ -1700,6 +1702,7 @@ async def generate_completion(
                     caps=lm.template_caps,
                     enable_thinking=effective_thinking,
                 )
+                template_rendered = True
                 logger.info(
                     "Applied chat template for /api/generate (prompt length: %d chars)",
                     len(prompt),
@@ -1746,6 +1749,7 @@ async def generate_completion(
                         else None,
                     ),
                 )
+                template_rendered = True
                 logger.info(
                     "Applied VLM chat template for /api/generate (prompt length: %d chars)",
                     len(prompt),
@@ -1786,8 +1790,9 @@ async def generate_completion(
             if apply_chat_template
             else False
         )
-        # Raw mode returns the model's output as is.
-        opens_think_block = apply_chat_template and _prompt_opens_think_block(prompt)
+        # Only a rendered template counts: in raw mode, or after a template
+        # failure, a trailing ``<think>`` is the user's own text.
+        opens_think_block = template_rendered and _prompt_opens_think_block(prompt)
 
         # Ollama /api/generate context continuation (#656): tokenize the prompt,
         # prepend any prior `context` tokens, and feed generation the exact token
@@ -6160,7 +6165,7 @@ async def _prepend_think_opener(
         async for chunk in stream:
             if not opened and chunk.get("text") and not chunk.get("done"):
                 opened = True
-                yield {"text": _THINK_OPENER}
+                yield {"text": _THINK_OPENER, "done": False}
             yield chunk
     finally:
         await stream.aclose()
