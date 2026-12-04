@@ -1786,6 +1786,8 @@ async def generate_completion(
             if apply_chat_template
             else False
         )
+        # Raw mode returns the model's output as is.
+        opens_think_block = apply_chat_template and _prompt_opens_think_block(prompt)
 
         # Ollama /api/generate context continuation (#656): tokenize the prompt,
         # prepend any prior `context` tokens, and feed generation the exact token
@@ -1845,6 +1847,8 @@ async def generate_completion(
                 streamed = _trace_inference_gen(streamed, lm)
             if context_input_tokens is not None:
                 streamed = _augment_stream_with_context(streamed, context_input_tokens)
+            if opens_think_block:
+                streamed = _prepend_think_opener(streamed)
             return _prepend_meta(
                 streamed,
                 {"thinking_expected": thinking_expected},
@@ -1872,6 +1876,8 @@ async def generate_completion(
                         collect_generated_tokens=collect_generated_tokens,
                     )
                 result["thinking_expected"] = thinking_expected
+                if opens_think_block:
+                    _restore_think_opener(result)
                 if context_input_tokens is not None:
                     # Full continuation context: everything prefilled followed
                     # by every generated token id (#656).
@@ -5834,6 +5840,7 @@ async def generate_chat(
         # Tell streaming routers whether to wait for a (possibly orphaned, see
         # #307) `</think>` token — shares the rules with `_apply_chat_template`.
         thinking_expected = _resolve_thinking_active(caps, tools, enable_thinking)
+        opens_think_block = _prompt_opens_think_block(prompt)
 
         # Enforce the Anthropic thinking budget (#716) via a request-scoped
         # logits processor. It runs inside generate_step on the generation
@@ -5903,6 +5910,8 @@ async def generate_chat(
                 streamed = _trace_inference_gen(streamed, lm)
             if dump_record is not None:
                 streamed = _dump_stream(streamed, dump_dir, dump_record)
+            if opens_think_block:
+                streamed = _prepend_think_opener(streamed)
             return _prepend_meta(
                 streamed,
                 {"thinking_expected": thinking_expected},
@@ -5967,6 +5976,8 @@ async def generate_chat(
                     await asyncio.to_thread(
                         _debug_dump.write_dump, dump_dir, dump_record
                     )
+                if opens_think_block:
+                    _restore_think_opener(result)
                 return result
             finally:
                 if not pin_released_or_transferred:
@@ -5995,6 +6006,10 @@ async def generate_chat(
 #     observed in-issue example is ~280 chars but production traces
 #     can exceed that for non-trivial prompts); revisit if real-world
 #     direct-answer TTFB becomes a complaint.
+#
+# This window only matters when the opener is nowhere to be seen. A template
+# that opens `<think>` in the prompt is handled by `_prepend_think_opener`,
+# which restores the opener so the block is split at any length.
 #
 # KNOWN LIMITATION: when a thinking preamble exceeds this limit before
 # `</think>` arrives, the streaming routers fall through to text /
@@ -6105,6 +6120,57 @@ async def _prepend_meta(
             yield chunk
     finally:
         await stream.aclose()
+
+
+#: The thinking opener a chat template can leave at the end of the prompt.
+_THINK_OPENER = "<think>"
+
+
+def _prompt_opens_think_block(prompt: Any) -> bool:
+    """Whether the rendered prompt ends inside an open ``<think>`` block.
+
+    Qwen3.5/3.6, Qwen4 and DeepSeek-R1 templates write the opener as part of
+    the generation prompt, so the model starts mid-thought and its output
+    carries only the closing tag. That is positive evidence, unlike the
+    request-level ``thinking_expected`` flag: the same check arms the
+    thinking budget processor (#716).
+    """
+    return isinstance(prompt, str) and prompt.rstrip().endswith(_THINK_OPENER)
+
+
+async def _prepend_think_opener(
+    stream: AsyncGenerator[dict, None],
+) -> AsyncGenerator[dict, None]:
+    """Emit the ``<think>`` the prompt already consumed, ahead of the output.
+
+    Without it the routers can only recognize the thinking by an orphaned
+    ``</think>`` (#307). That fails in two ways. A streamed trace longer than
+    ``INIT_ORPHAN_DETECT_LIMIT`` characters is released as content, followed
+    by a literal ``</think>``. And a trace cut off by ``max_tokens`` never
+    closes, so it is content on every surface. With the opener restored, the
+    output is an ordinary ``<think>`` block, which every consumer already
+    splits at any length and treats as thinking when it is truncated.
+
+    The opener goes out with the first text chunk, not before the stream
+    starts: routers prime the first chunk to turn a preflight failure into an
+    HTTP status.
+    """
+    opened = False
+    try:
+        async for chunk in stream:
+            if not opened and chunk.get("text") and not chunk.get("done"):
+                opened = True
+                yield {"text": _THINK_OPENER}
+            yield chunk
+    finally:
+        await stream.aclose()
+
+
+def _restore_think_opener(result: dict[str, Any]) -> None:
+    """Non-streaming counterpart of :func:`_prepend_think_opener`."""
+    text = result.get("text")
+    if isinstance(text, str) and text:
+        result["text"] = _THINK_OPENER + text
 
 
 async def _augment_stream_with_context(
