@@ -8,7 +8,12 @@ structurally — a new call site cannot forget them.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+from olmlx.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def load_vlm(path: str, **kwargs: Any) -> tuple[Any, Any]:
@@ -64,4 +69,13 @@ def load_vlm(path: str, **kwargs: Any) -> tuple[Any, Any]:
     # (possibly intentionally-lazy) weights. Covers the main VLM path plus the
     # lm-then-vlm / flash / flash-MoE VLM fallbacks that all route through here.
     _materialize_module_buffers(model)
+    # Qwen4: one projection instead of two per hyper-connection on the
+    # single-token decode path (engine/qwen4_decode_fusion.py). The merged
+    # weights are built and evaluated here, on the load thread.
+    if settings.qwen4_decode_fusion is True:
+        from olmlx.engine.qwen4_decode_fusion import install_qwen4_decode_fusion
+
+        fused = install_qwen4_decode_fusion(model)
+        if fused:
+            logger.info("qwen4 decode fusion: %d hyper-connections fused", fused)
     return model, processor

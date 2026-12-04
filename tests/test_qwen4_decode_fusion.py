@@ -1,0 +1,265 @@
+"""Tests for the single-token Qwen4 hyper-connection fusion (qwen4_decode_fusion)."""
+
+from types import SimpleNamespace
+
+import mlx.core as mx
+import mlx.nn as nn
+import pytest
+
+mlx_vlm = pytest.importorskip("mlx_vlm")
+
+import mlx_vlm.models.qwen4_exp.language as language  # noqa: E402
+
+from olmlx.config import settings  # noqa: E402
+from olmlx.engine import qwen4_decode_fusion  # noqa: E402
+
+FORWARD_CLASS = language.Qwen4ExpBatchInvariantForward
+FORWARD = language._QWEN4_BATCH_INVARIANT_FORWARD
+# mlx-vlm defines the method on the Qwen4 class itself. Taken at import, so
+# it is the shipped version even if another test loaded a Qwen4 model first.
+ORIGINAL_HYPER_CONNECTION = getattr(
+    FORWARD_CLASS, "_olmlx_hyper_fusion_original", FORWARD_CLASS._hyper_connection
+)
+
+
+def _quantized(output_dims, input_dims, bits=4, group_size=32, seed=0):
+    weight = mx.random.uniform(
+        shape=(output_dims, input_dims), dtype=mx.float32
+    ) * mx.array(seed + 1)
+    linear = nn.QuantizedLinear(
+        input_dims, output_dims, bias=False, group_size=group_size, bits=bits
+    )
+    linear.weight, linear.scales, linear.biases = mx.quantize(
+        weight.astype(mx.float16), group_size=group_size, bits=bits, mode="affine"
+    )
+    return linear
+
+
+def _residual(hidden=64, hc=2, quantized=True, use_combine=True):
+    """A real Qwen4 hyper-connection small enough to run anywhere."""
+    config = SimpleNamespace(
+        hc_count=hc, hidden_size=hidden, hc_lowrank=32, rms_norm_eps=1e-6
+    )
+    module = language.Qwen4ExpGatedResidual(config, use_combine=use_combine)
+    width = hc * hidden
+    if not quantized:
+        return module
+    for index, (name, out) in enumerate(
+        (
+            ("input_mix_weight_down", 32),
+            ("input_mix_weight_up", width),
+            ("block_inject_weight", hc),
+        )
+    ):
+        if name not in module:
+            continue
+        inputs = 32 if name == "input_mix_weight_up" else width
+        setattr(module, name, _quantized(out, inputs, seed=index))
+    return module
+
+
+def _hidden(module, batch=1, length=1):
+    width = module.hc_count * module.hidden_size
+    h = mx.random.uniform(shape=(batch, length, width)).astype(mx.float16)
+    mx.eval(h)
+    return h
+
+
+def _base(module, hidden):
+    """The forward mlx-vlm ships, unwrapped."""
+    return ORIGINAL_HYPER_CONNECTION(FORWARD, module, hidden)
+
+
+@pytest.fixture
+def matmul_counter(monkeypatch):
+    calls = []
+    real = mx.quantized_matmul
+
+    def counting(*args, **kwargs):
+        calls.append((args, kwargs))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(mx, "quantized_matmul", counting)
+    return calls
+
+
+def _install_once():
+    if not getattr(FORWARD_CLASS, "_olmlx_hyper_fusion_installed", False):
+        assert qwen4_decode_fusion.install_qwen4_decode_fusion(nn.Module()) == 0
+
+
+def test_merged_rows_are_one_projection_with_identical_rows():
+    first, second = _quantized(16, 128, seed=1), _quantized(2, 128, seed=2)
+    pack = qwen4_decode_fusion.merge_quantized_rows(first, second)
+    assert pack is not None
+    weights, scales, biases, rows, group_size, bits, mode = pack
+    assert (rows, group_size, bits, mode) == (16, 32, 4, "affine")
+    assert weights.shape[0] == first.weight.shape[0] + second.weight.shape[0]
+    # The rows are moved, not re-quantized.
+    assert mx.array_equal(weights[:rows], first.weight)
+    assert mx.array_equal(weights[rows:], second.weight)
+    assert mx.array_equal(scales[rows:], second.scales)
+    assert mx.array_equal(biases[:rows], first.biases)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "float",
+        "bias",
+        "bits",
+        "group",
+        "width",
+        "non_affine",
+        "no_biases",
+    ],
+)
+def test_pairs_that_would_change_the_arithmetic_are_left_alone(case):
+    first, second = _quantized(16, 128), _quantized(2, 128, seed=2)
+    if case == "float":
+        second = nn.Linear(128, 2, bias=False)
+    elif case == "bias":
+        first = nn.QuantizedLinear(128, 16, bias=True, group_size=32, bits=4)
+        first.weight, first.scales, first.biases = mx.quantize(
+            mx.random.uniform(shape=(16, 128)).astype(mx.float16),
+            group_size=32,
+            bits=4,
+            mode="affine",
+        )
+    elif case == "bits":
+        second = _quantized(2, 128, bits=8, seed=2)
+    elif case == "group":
+        second = _quantized(2, 128, group_size=64, seed=2)
+    elif case == "width":
+        second = _quantized(2, 64, seed=2)
+    elif case == "non_affine":
+        weight = mx.random.uniform(shape=(2, 128)).astype(mx.float16)
+        second = nn.QuantizedLinear(
+            128, 2, bias=False, group_size=16, bits=4, mode="nvfp4"
+        )
+        second.weight, second.scales, *rest = mx.quantize(
+            weight, group_size=16, bits=4, mode="nvfp4"
+        )
+        second.biases = rest[0] if rest else None
+        if second.biases is None:
+            return  # noqa: B012  (the format has no affine bias; nothing to stack)
+    elif case == "no_biases":
+        second.biases = None
+    assert qwen4_decode_fusion.merge_quantized_rows(first, second) is None
+
+
+def test_single_token_output_is_bit_identical_and_uses_fewer_matmuls(matmul_counter):
+    _install_once()
+    module = _residual()
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 1
+    hidden = _hidden(module)
+
+    matmul_counter.clear()
+    expected = _base(module, hidden)
+    mx.eval(*expected)
+    assert len(matmul_counter) == 3
+
+    matmul_counter.clear()
+    mixed, hyper, injection = FORWARD._hyper_connection(module, hidden)
+    mx.eval(mixed, hyper, injection)
+    assert len(matmul_counter) == 2
+    assert mixed.shape == expected[0].shape
+    assert injection.shape == expected[2].shape
+    assert mx.array_equal(mixed, expected[0])
+    assert mx.array_equal(injection, expected[2])
+    assert hyper is expected[1] or mx.array_equal(hyper, expected[1])
+
+
+def test_multi_token_and_batched_inputs_use_the_original_forward(matmul_counter):
+    _install_once()
+    module = _residual()
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 1
+    for batch, length in ((1, 4), (2, 1)):
+        hidden = _hidden(module, batch, length)
+        matmul_counter.clear()
+        expected = _base(module, hidden)
+        mx.eval(*expected)
+        # The shipped forward routes these shapes away from quantized_matmul
+        # (to its batch kernels); the fused path would issue two calls.
+        base_calls = len(matmul_counter)
+
+        matmul_counter.clear()
+        actual = FORWARD._hyper_connection(module, hidden)
+        mx.eval(*actual)
+        assert len(matmul_counter) == base_calls
+        assert all(mx.array_equal(a, e) for a, e in zip(actual, expected))
+
+
+def test_final_mixer_without_injection_gate_is_untouched():
+    _install_once()
+    module = _residual(use_combine=False)
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 0
+    hidden = _hidden(module)
+    actual = FORWARD._hyper_connection(module, hidden)
+    expected = _base(module, hidden)
+    assert isinstance(actual, mx.array)
+    assert mx.array_equal(actual, expected)
+
+
+def _holder(*modules):
+    holder = nn.Module()
+    holder.blocks = list(modules)
+    return holder
+
+
+def test_install_builds_evaluated_packs_once_and_is_idempotent():
+    _install_once()
+    module = _residual()
+    holder = _holder(module)
+    wrapped = FORWARD_CLASS._hyper_connection
+
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(holder) == 1
+    pack = module._olmlx_hyper_fusion
+    assert isinstance(pack, tuple) and len(pack) == qwen4_decode_fusion._PACK_LENGTH
+
+    # A pack is a tuple, so mlx does not register it as a module parameter.
+    assert not any("hyper_fusion" in name for name in module.parameters())
+
+    # Built on the installing thread: the rows are no longer lazy graphs.
+    for array in pack[:3]:
+        mx.eval(array)
+
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(holder) == 1
+    assert module._olmlx_hyper_fusion is pack
+    assert FORWARD_CLASS._hyper_connection is wrapped
+
+
+def test_unquantized_model_is_left_alone():
+    _install_once()
+    module = _residual(quantized=False)
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 0
+    assert not hasattr(module, "_olmlx_hyper_fusion")
+    hidden = _hidden(module)
+    actual = FORWARD._hyper_connection(module, hidden)
+    expected = _base(module, hidden)
+    assert all(mx.array_equal(a, e) for a, e in zip(actual, expected))
+
+
+def test_install_skips_models_mlx_vlm_cannot_fuse(monkeypatch):
+    monkeypatch.setattr(qwen4_decode_fusion, "_language_module", lambda: None)
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(_residual())) == 0
+
+
+def test_load_vlm_installs_the_fusion(monkeypatch):
+    import olmlx.engine.vlm_load as vlm_load
+
+    module = _residual()
+    monkeypatch.setattr(mlx_vlm, "load", lambda path, **kw: (_holder(module), object()))
+    monkeypatch.setattr(settings, "qwen4_decode_fusion", True)
+    model, _ = vlm_load.load_vlm("/nonexistent/model")
+    assert getattr(model.blocks[0], "_olmlx_hyper_fusion", None) is not None
+
+
+def test_load_vlm_respects_the_setting(monkeypatch):
+    import olmlx.engine.vlm_load as vlm_load
+
+    module = _residual()
+    monkeypatch.setattr(mlx_vlm, "load", lambda path, **kw: (_holder(module), object()))
+    monkeypatch.setattr(settings, "qwen4_decode_fusion", False)
+    model, _ = vlm_load.load_vlm("/nonexistent/model")
+    assert not hasattr(model.blocks[0], "_olmlx_hyper_fusion")
