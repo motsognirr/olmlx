@@ -332,6 +332,14 @@ class Settings(BaseSettings):
     # Flash/flash-MoE, VLM and distributed loads are never fused.
     moe_gate_up_fusion: bool = True
 
+    # At load, stack each Qwen4 (qwen4_moe, qwen4_exp) hyper-connection's mix
+    # and injection-gate projections into one quantized matmul for
+    # single-token decode. Bit-identical output. Decode was about 4% faster
+    # on Qwen4-35B-A3B-4bit at short context. Multi-token verification,
+    # batches and prefill are unchanged. Adds about 90 MB for an 80-layer
+    # hyper-connection set; the original weights stay for those other paths.
+    qwen4_decode_fusion: bool = True
+
     # Debugging: when set, every chat request writes one JSON file here with
     # the prompt as the model saw it (after the chat template) and the raw
     # model output before tool-call/thinking parsing. Files hold full request
