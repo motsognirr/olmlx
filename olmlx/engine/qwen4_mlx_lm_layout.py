@@ -56,19 +56,21 @@ _original_sanitize: Callable[..., dict[str, Any]] | None = None
 def is_mlx_lm_layout(weights: dict[str, Any]) -> bool:
     """Whether ``weights`` use the mlx-lm port's names.
 
-    The original and mlx-vlm layouts put the decoder under ``language_model``;
-    a text-only mlx-vlm checkpoint has ``model.layers`` too, but keeps its
-    n-gram table in ``shards``.
+    The positive mark is the n-gram table kept as one table per hash head
+    (``ngram_embedding.<head>.weight``), which only that port writes. The
+    original and mlx-vlm layouts put the decoder under ``language_model``. A
+    text-only mlx-vlm checkpoint starts at ``model.layers`` too, but keeps the
+    table as ``shards`` or as a single ``ngram_embedding.weight``.
     """
-    has_decoder = False
+    has_head_tables = False
     for key in weights:
         if "language_model." in key or ".ngram_embedding.shards." in key:
             return False
         if key.endswith("block_inject_weight.weight"):
             return False
-        if key.startswith("model.layers."):
-            has_decoder = True
-    return has_decoder
+        if _HEAD_TABLE_RE.match(key) is not None:
+            has_head_tables = True
+    return has_head_tables
 
 
 def _split_block_inject(out: dict[str, Any], base: str, lowrank: int) -> None:
@@ -195,8 +197,8 @@ def install_qwen4_mlx_lm_layout_hook() -> None:
     global _original_sanitize
     try:
         from mlx_vlm.models.qwen4_exp.qwen4_exp import Model
-    except ImportError:
-        logger.debug("mlx-vlm has no qwen4_exp model; layout hook not installed")
+    except Exception as exc:  # noqa: BLE001 - must not fail other VLMs' loads
+        logger.debug("mlx-vlm qwen4_exp model unavailable (%s); no layout hook", exc)
         return
     with _lock:
         if _original_sanitize is not None:

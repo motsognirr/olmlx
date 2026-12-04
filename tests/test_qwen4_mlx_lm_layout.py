@@ -118,6 +118,17 @@ class TestDetection:
         }
         assert is_mlx_lm_layout(weights) is False
 
+    def test_mlx_vlm_text_only_single_table_layout(self):
+        """mlx-vlm's ``save_original_format=False`` stores one table."""
+        weights = {
+            "model.layers.0.mlp.gate.weight": 1,
+            "model.layers.1.ple.ple_embedding.ngram_embedding.weight": 1,
+        }
+        assert is_mlx_lm_layout(weights) is False
+
+    def test_decoder_without_head_tables_is_not_claimed(self):
+        assert is_mlx_lm_layout({"model.layers.0.mlp.gate.weight": 1}) is False
+
     def test_unrelated_weights(self):
         assert is_mlx_lm_layout({"vision_tower.blocks.0.norm1.weight": 1}) is False
 
