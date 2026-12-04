@@ -75,7 +75,16 @@ def load_vlm(path: str, **kwargs: Any) -> tuple[Any, Any]:
     if settings.qwen4_decode_fusion is True:
         from olmlx.engine.qwen4_decode_fusion import install_qwen4_decode_fusion
 
-        fused = install_qwen4_decode_fusion(model)
-        if fused:
-            logger.info("qwen4 decode fusion: %d hyper-connections fused", fused)
+        # Optional speed-up: nothing here may fail the load.
+        try:
+            fused = install_qwen4_decode_fusion(model)
+        except Exception:  # pragma: no cover - guards against mlx-vlm drift
+            logger.warning(
+                "qwen4 decode fusion: could not be installed; the model is "
+                "served unfused",
+                exc_info=True,
+            )
+        else:
+            if fused:
+                logger.info("qwen4 decode fusion: %d hyper-connections fused", fused)
     return model, processor

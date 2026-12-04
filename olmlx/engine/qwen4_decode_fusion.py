@@ -29,11 +29,14 @@ context. The gain shrinks relative to the per-token cost as the context grows.
 
 from __future__ import annotations
 
+import logging
 import weakref
 from typing import Any
 
 import mlx.core as mx
 import mlx.nn as nn
+
+logger = logging.getLogger(__name__)
 
 #: Positions in a merged pack, for readers of ``module._olmlx_hyper_fusion``.
 #: The last entry holds weak references to the two source layers.
@@ -208,6 +211,7 @@ def install_qwen4_decode_fusion(model: Any) -> int:
         setattr(forward_class, "_olmlx_hyper_fusion_original", original)
 
     fused = 0
+    unmergeable = 0
     for module in model.modules():
         if module.__class__ is not residual_class:
             continue
@@ -218,13 +222,25 @@ def install_qwen4_decode_fusion(model: Any) -> int:
         if pack is not None and pack_is_current(pack, module):
             fused += 1
             continue
-        pack = merge_quantized_rows(
-            module.input_mix_weight_down, module.block_inject_weight
-        )
+        # An optional speed-up must never fail a load: if a release changes a
+        # layer so the merge raises, serve that model unfused.
+        try:
+            pack = merge_quantized_rows(
+                module.input_mix_weight_down, module.block_inject_weight
+            )
+        except Exception:
+            pack = None
+            unmergeable += 1
         if pack is None:
             if "_olmlx_hyper_fusion" in module:
                 delattr(module, "_olmlx_hyper_fusion")
             continue
         setattr(module, "_olmlx_hyper_fusion", pack)
         fused += 1
+    if unmergeable:
+        logger.warning(
+            "qwen4 decode fusion: %d hyper-connections could not be merged and "
+            "are served unfused",
+            unmergeable,
+        )
     return fused

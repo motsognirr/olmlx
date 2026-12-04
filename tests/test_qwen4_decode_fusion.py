@@ -35,10 +35,12 @@ def _quantized(output_dims, input_dims, bits=4, group_size=32, seed=0):
     return linear
 
 
-def _residual(hidden=64, hc=2, quantized=True, use_combine=True):
-    """A real Qwen4 hyper-connection small enough to run anywhere."""
+def _residual(
+    hidden=64, hc=2, lowrank=32, group_size=32, quantized=True, use_combine=True
+):
+    """A real Qwen4 hyper-connection; the defaults are small enough to run anywhere."""
     config = SimpleNamespace(
-        hc_count=hc, hidden_size=hidden, hc_lowrank=32, rms_norm_eps=1e-6
+        hc_count=hc, hidden_size=hidden, hc_lowrank=lowrank, rms_norm_eps=1e-6
     )
     module = language.Qwen4ExpGatedResidual(config, use_combine=use_combine)
     width = hc * hidden
@@ -46,15 +48,17 @@ def _residual(hidden=64, hc=2, quantized=True, use_combine=True):
         return module
     for index, (name, out) in enumerate(
         (
-            ("input_mix_weight_down", 32),
+            ("input_mix_weight_down", lowrank),
             ("input_mix_weight_up", width),
             ("block_inject_weight", hc),
         )
     ):
         if name not in module:
             continue
-        inputs = 32 if name == "input_mix_weight_up" else width
-        setattr(module, name, _quantized(out, inputs, seed=index))
+        inputs = lowrank if name == "input_mix_weight_up" else width
+        setattr(
+            module, name, _quantized(out, inputs, group_size=group_size, seed=index)
+        )
     return module
 
 
@@ -149,9 +153,18 @@ def test_pairs_that_would_change_the_arithmetic_are_left_alone(case):
     assert qwen4_decode_fusion.merge_quantized_rows(first, second) is None
 
 
-def test_single_token_output_is_bit_identical_and_uses_fewer_matmuls(matmul_counter):
+#: Qwen4-35B-A3B's hyper-connection: a 260-row pack against a 4-row
+#: injection gate, so the merged matmul has another width than either
+#: original and MLX may pick another kernel for it.
+PRODUCTION_DIMS = dict(hidden=2048, hc=4, lowrank=256, group_size=64)
+
+
+@pytest.mark.parametrize("dims", [dict(), PRODUCTION_DIMS], ids=["toy", "qwen4-35b"])
+def test_single_token_output_is_bit_identical_and_uses_fewer_matmuls(
+    matmul_counter, dims
+):
     _install_once()
-    module = _residual()
+    module = _residual(**dims)
     assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 1
     hidden = _hidden(module)
 
@@ -315,3 +328,38 @@ def test_load_vlm_respects_the_setting(monkeypatch):
     monkeypatch.setattr(settings, "qwen4_decode_fusion", False)
     model, _ = vlm_load.load_vlm("/nonexistent/model")
     assert not hasattr(model.blocks[0], "_olmlx_hyper_fusion")
+
+
+def test_load_vlm_serves_the_model_when_the_install_fails(monkeypatch):
+    import olmlx.engine.vlm_load as vlm_load
+
+    module = _residual()
+    monkeypatch.setattr(mlx_vlm, "load", lambda path, **kw: (_holder(module), object()))
+    monkeypatch.setattr(settings, "qwen4_decode_fusion", True)
+
+    def broken(_model):
+        raise RuntimeError("mlx-vlm drifted")
+
+    monkeypatch.setattr(qwen4_decode_fusion, "install_qwen4_decode_fusion", broken)
+    model, _ = vlm_load.load_vlm("/nonexistent/model")
+    assert not hasattr(model.blocks[0], "_olmlx_hyper_fusion")
+
+
+def test_a_merge_that_raises_skips_that_module_and_the_rest_are_fused(
+    monkeypatch, caplog
+):
+    _install_once()
+    bad, good = _residual(), _residual()
+    holder = _holder(bad, good)
+    real = qwen4_decode_fusion.merge_quantized_rows
+
+    def flaky(first, second):
+        if second is bad.block_inject_weight:
+            raise ValueError("unexpected layout")
+        return real(first, second)
+
+    monkeypatch.setattr(qwen4_decode_fusion, "merge_quantized_rows", flaky)
+    assert qwen4_decode_fusion.install_qwen4_decode_fusion(holder) == 1
+    assert not hasattr(bad, "_olmlx_hyper_fusion")
+    assert getattr(good, "_olmlx_hyper_fusion", None) is not None
+    assert "1 hyper-connections could not be merged" in caplog.text
