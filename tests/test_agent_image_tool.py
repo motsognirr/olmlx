@@ -6,15 +6,15 @@ import threading
 import pytest
 from PIL import Image
 
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
-from olmlx.config import Settings
-from olmlx.engine.agent.orchestrator import AgentContext
-from olmlx.engine.agent.service import AgentService
-from olmlx.engine.agent.store import AgentStore
-from olmlx.engine.agent.tools import AgentImageTool, AgentToolManager
-from olmlx.engine.image_gen import ImageGenerationCancelled
-from olmlx.engine.registry import ModelConfig
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
+from applerum.config import Settings
+from applerum.engine.agent.orchestrator import AgentContext
+from applerum.engine.agent.service import AgentService
+from applerum.engine.agent.store import AgentStore
+from applerum.engine.agent.tools import AgentImageTool, AgentToolManager
+from applerum.engine.image_gen import ImageGenerationCancelled
+from applerum.engine.registry import ModelConfig
 
 
 @pytest.fixture
@@ -299,7 +299,7 @@ class TestSandbox:
         """Simulate losing the check-vs-open race: path confinement says the
         target is inside the workspace, but a component is already a symlink
         to outside. The fd-relative O_NOFOLLOW walk must still refuse."""
-        from olmlx.engine.agent import tools as tools_mod
+        from applerum.engine.agent import tools as tools_mod
 
         outside = tmp_path / "outside"
         outside.mkdir()
@@ -318,7 +318,7 @@ class TestSandbox:
     async def test_final_component_symlink_not_followed(
         self, context, workspace, tmp_path, monkeypatch
     ):
-        from olmlx.engine.agent import tools as tools_mod
+        from applerum.engine.agent import tools as tools_mod
 
         victim = tmp_path / "victim.png"
         (workspace / "logo.png").symlink_to(victim)
@@ -348,7 +348,7 @@ class TestSandbox:
     async def test_precheck_os_error_is_tool_error(
         self, context, workspace, monkeypatch
     ):
-        from olmlx.engine.agent import tools as tools_mod
+        from applerum.engine.agent import tools as tools_mod
 
         def broken(name, root):
             raise PermissionError("workspace unreadable")
@@ -423,7 +423,7 @@ class TestErrors:
         import sys
 
         code = (
-            "import sys, olmlx.engine.agent.tools; "
+            "import sys, applerum.engine.agent.tools; "
             "print(any(m.split('.')[0] == 'mflux' for m in sys.modules))"
         )
         out = subprocess.run(
@@ -432,7 +432,7 @@ class TestErrors:
         assert out.stdout.strip() == "False"
 
     async def test_backend_error_is_tool_error(self, context, workspace):
-        from olmlx.engine.inference import ImageGenerationError
+        from applerum.engine.inference import ImageGenerationError
 
         gen = FakeGenerator(exc=ImageGenerationError("boom"))
         tools = _tools(context, workspace, gen)
@@ -462,7 +462,7 @@ class TestSaveErrors:
         def bad_encode(image, fmt):
             raise ValueError("cannot encode")
 
-        monkeypatch.setattr("olmlx.engine.image_gen.encode_image", bad_encode)
+        monkeypatch.setattr("applerum.engine.image_gen.encode_image", bad_encode)
         tools = _tools(context, workspace, FakeGenerator())
         result = await tools.call_tool(
             "generate_image", {"prompt": "x", "width": 64, "height": 64}
@@ -584,7 +584,7 @@ class TestCancellation:
     async def test_abort_returns_even_if_generation_ignores_cancel(
         self, context, workspace, monkeypatch, caplog
     ):
-        from olmlx.engine.agent import tools as tools_mod
+        from applerum.engine.agent import tools as tools_mod
 
         monkeypatch.setattr(tools_mod, "_ABORT_DRAIN_TIMEOUT", 0.05)
         release = asyncio.Event()
@@ -684,7 +684,7 @@ class TestServiceWiring:
         self, store, tmp_path, caplog, name
     ):
         manager = _manager(**{"qwen-image": _IMAGE_ENTRY, "qwen3": _TEXT_ENTRY})
-        with caplog.at_level("WARNING", logger="olmlx.engine.agent.service"):
+        with caplog.at_level("WARNING", logger="applerum.engine.agent.service"):
             sess = self._session(
                 store,
                 tmp_path,
@@ -708,7 +708,7 @@ class TestServiceWiring:
         assert "generate_image" not in sess.builtin.tool_names
 
     def test_not_offered_when_file_writes_denied(self, store, tmp_path, caplog):
-        with caplog.at_level("WARNING", logger="olmlx.engine.agent.service"):
+        with caplog.at_level("WARNING", logger="applerum.engine.agent.service"):
             sess = self._session(
                 store,
                 tmp_path,
@@ -730,7 +730,7 @@ class TestServiceWiring:
             agent_image_model="qwen3",
             max_loaded_models=2,
         )
-        with caplog.at_level("WARNING", logger="olmlx.engine.agent.service"):
+        with caplog.at_level("WARNING", logger="applerum.engine.agent.service"):
             svc._make_image_tool()
             svc._make_image_tool()  # repeat: no second warning
             manager.registry = _FakeRegistry({})  # now resolve -> error path
@@ -745,7 +745,7 @@ class TestServiceWiring:
         assert sum("could not be resolved" in m for m in msgs) == 1
 
     def test_warns_when_model_slots_too_few(self, store, tmp_path, caplog):
-        with caplog.at_level("WARNING", logger="olmlx.engine.agent.service"):
+        with caplog.at_level("WARNING", logger="applerum.engine.agent.service"):
             self._session(
                 store, tmp_path, agent_image_model="qwen-image", max_loaded_models=1
             )
@@ -762,7 +762,7 @@ class TestServiceWiring:
             return {"image": Image.new("RGB", (64, 64)), "seed": 5}
 
         monkeypatch.setattr(
-            "olmlx.engine.inference.generate_image", fake_generate_image
+            "applerum.engine.inference.generate_image", fake_generate_image
         )
         ws = tmp_path / "ws"
         sess = self._session(

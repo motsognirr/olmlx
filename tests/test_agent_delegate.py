@@ -4,12 +4,12 @@ import asyncio
 
 import pytest
 
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
-from olmlx.engine.agent.delegate import DelegateError, DelegateRunner
-from olmlx.engine.agent.service import AgentService
-from olmlx.engine.agent.store import AgentStore
-from olmlx.engine.agent.tools import AgentToolManager
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
+from applerum.engine.agent.delegate import DelegateError, DelegateRunner
+from applerum.engine.agent.service import AgentService
+from applerum.engine.agent.store import AgentStore
+from applerum.engine.agent.tools import AgentToolManager
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ class TestDelegateRunner:
         assert children[0]["model"] == "qwen"  # inherits parent model
 
     async def test_depth_bound_enforced(self, store, monkeypatch):
-        monkeypatch.setattr("olmlx.config.settings.agent_max_subagent_depth", 1)
+        monkeypatch.setattr("applerum.config.settings.agent_max_subagent_depth", 1)
         svc = _service(store, _finish_factory)
         # Parent already at the max depth → its child would exceed.
         await store.create_run(run_id="deep", goal="g", model="m", config={}, depth=1)
@@ -87,7 +87,7 @@ class TestDelegateRunner:
             await svc._delegate_runner.delegate(parent_id="deep", goal="sub")
 
     async def test_fanout_bound_enforced(self, store, monkeypatch):
-        monkeypatch.setattr("olmlx.config.settings.agent_max_subagent_fanout", 2)
+        monkeypatch.setattr("applerum.config.settings.agent_max_subagent_fanout", 2)
         svc = _service(store, _finish_factory)
         await store.create_run(run_id="p", goal="g", model="m", config={})
         await svc._delegate_runner.delegate(parent_id="p", goal="a")
@@ -120,7 +120,7 @@ class TestConcurrencyBounds:
     async def test_concurrent_siblings_respect_fanout(self, store, monkeypatch):
         """Concurrent delegate() from one parent (a gather'd tool turn) must not
         overshoot the fan-out cap — the check+create is atomic (TOCTOU guard)."""
-        monkeypatch.setattr("olmlx.config.settings.agent_max_subagent_fanout", 2)
+        monkeypatch.setattr("applerum.config.settings.agent_max_subagent_fanout", 2)
         svc = _service(store, _finish_factory)
         await store.create_run(run_id="p", goal="g", model="m", config={})
         runner: DelegateRunner = svc._delegate_runner
@@ -137,7 +137,7 @@ class TestConcurrencyBounds:
     async def test_nested_delegation_does_not_deadlock(self, store, monkeypatch):
         """A child delegating a grandchild must not re-enter a held lock and
         deadlock (admit lock is released before run_child runs the child)."""
-        monkeypatch.setattr("olmlx.config.settings.agent_max_subagent_depth", 2)
+        monkeypatch.setattr("applerum.config.settings.agent_max_subagent_depth", 2)
 
         def nesting_factory(run, context, manager):
             class _Nest:
@@ -181,8 +181,8 @@ class TestConcurrencyBounds:
 
 class TestSubtreeCancel:
     async def test_cancel_propagates_to_children(self, store):
-        from olmlx.engine.agent.orchestrator import AgentContext
-        from olmlx.engine.agent.service import _RunHandle
+        from applerum.engine.agent.orchestrator import AgentContext
+        from applerum.engine.agent.service import _RunHandle
 
         svc = _service(store, _finish_factory)
         await store.create_run(run_id="p", goal="g", model="m", config={})
@@ -231,7 +231,7 @@ class TestDelegateTool:
         assert "failed" in result.message.lower()
 
     async def test_delegate_tool_bound_violation_is_toolerror(self, store, monkeypatch):
-        monkeypatch.setattr("olmlx.config.settings.agent_max_subagent_depth", 0)
+        monkeypatch.setattr("applerum.config.settings.agent_max_subagent_depth", 0)
         svc = _service(store, _finish_factory)
         parent = await store.create_run(run_id="p", goal="g", model="m", config={})
         context = svc._make_context(parent)
@@ -245,8 +245,8 @@ class TestServiceLifecycle:
     """Run-lifecycle guards in AgentService (#622)."""
 
     async def test_resume_rejects_concurrent_double_run(self, store):
-        from olmlx.engine.agent.orchestrator import AgentContext
-        from olmlx.engine.agent.service import _RunHandle
+        from applerum.engine.agent.orchestrator import AgentContext
+        from applerum.engine.agent.service import _RunHandle
 
         svc = _service(store, _finish_factory)
         await store.create_run(run_id="r1", goal="G", model="m", config={})

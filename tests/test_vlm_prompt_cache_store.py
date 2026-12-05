@@ -1,6 +1,6 @@
 """Unit tests for VlmPromptCacheStore (#429). No real model required."""
 
-from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
 
 class _FakeState:
@@ -166,8 +166,8 @@ async def test_quantized_state_not_spilled(tmp_path):
     ``_is_serializable_cache`` guard)."""
     from mlx_vlm.generate import PromptCacheState
 
-    from olmlx.engine.kvarn import KVarNRotation
-    from olmlx.engine.kvarn_cache import KVarNKVCache
+    from applerum.engine.kvarn import KVarNRotation
+    from applerum.engine.kvarn_cache import KVarNKVCache
 
     layer = KVarNKVCache(
         key_bits=4,
@@ -195,8 +195,8 @@ async def test_quantized_spill_skip_logged_once_at_info(tmp_path, caplog):
     eviction, and not only at DEBUG."""
     from mlx_vlm.generate import PromptCacheState
 
-    from olmlx.engine.kvarn import KVarNRotation
-    from olmlx.engine.kvarn_cache import KVarNKVCache
+    from applerum.engine.kvarn import KVarNRotation
+    from applerum.engine.kvarn_cache import KVarNKVCache
 
     def _quant_state():
         layer = KVarNKVCache(

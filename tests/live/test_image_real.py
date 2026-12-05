@@ -1,7 +1,7 @@
 """Live mflux text-to-image test against a real model (#723).
 
-Drives the real load path — the olmlx ModelStore directory under
-``OLMLX_MODELS_DIR`` handed to mflux — loading on one thread and generating on
+Drives the real load path — the applerum ModelStore directory under
+``APPLERUM_MODELS_DIR`` handed to mflux — loading on one thread and generating on
 another, the cross-thread shape the server uses (``asyncio.to_thread`` load
 vs. generation) and that mflux's single-threaded CLI never exercises. Skips
 cleanly when mflux (the [image] extra) is missing or the model is not already
@@ -39,10 +39,10 @@ def _on_thread(fn):
 def test_generate_cross_thread_from_store(tmp_path, monkeypatch):
     pytest.importorskip("mflux")
 
-    from olmlx.engine import image_gen
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine import image_gen
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     cfg = tmp_path / "models.json"
     cfg.write_text(
@@ -50,12 +50,12 @@ def test_generate_cross_thread_from_store(tmp_path, monkeypatch):
             {"qwen-image:2.1": {"type": "image", "hf_path": REPO, "image_quantize": 8}}
         )
     )
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", cfg)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", cfg)
     registry = ModelRegistry()
     registry.load()
-    store = ModelStore(registry)  # real OLMLX_MODELS_DIR
+    store = ModelStore(registry)  # real APPLERUM_MODELS_DIR
     if not store.is_downloaded(REPO):
-        pytest.skip(f"{REPO} not in the model store; `olmlx models pull` it first")
+        pytest.skip(f"{REPO} not in the model store; `applerum models pull` it first")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
 
     mgr = ModelManager(registry, store)

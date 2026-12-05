@@ -6,9 +6,9 @@
 ## Problem
 
 Spectral and shard KV-cache quantization require a one-time calibration pass
-(`olmlx spectral prepare <model>` / `olmlx shard prepare <model>`) that runs
+(`applerum spectral prepare <model>` / `applerum shard prepare <model>`) that runs
 forward passes through the model to collect post-RoPE K/V vectors. The shared
-loader `_load_calibration_model` (in `olmlx/engine/spectralquant_calibrate.py`,
+loader `_load_calibration_model` (in `applerum/engine/spectralquant_calibrate.py`,
 also used by `shardquant_calibrate.py`) loads the model with
 `mlx_lm.load(lazy=False)`, eagerly materializing **all** weights.
 
@@ -45,7 +45,7 @@ Concrete target: produce a `spectral:2` calibration for
 
 ### Component 1 — shared loader helper
 
-New free function in `olmlx/engine/flash/flash_moe_model.py`:
+New free function in `applerum/engine/flash/flash_moe_model.py`:
 
 ```
 load_flash_moe_model(load_path, flash_moe_dir, *, cache_budget_experts, io_threads)
@@ -137,7 +137,7 @@ TDD, reusing the `tests/test_flash_moe_model.py` harness (synthetic bundle via
    proving attention K/V is unaffected by expert offloading.
 
 CI cannot exercise the real 235 B model (no weights). **Acceptance test:** a live
-`olmlx spectral prepare mlx-community/Qwen3-235B-A22B-4bit --avg-bits 2` run
+`applerum spectral prepare mlx-community/Qwen3-235B-A22B-4bit --avg-bits 2` run
 completes without OOM, watching memory and the external volume, producing a
 spectral calibration artifact the server then loads via `kv_cache_quant=spectral:2`.
 
@@ -146,4 +146,4 @@ spectral calibration artifact the server then loads via `kv_cache_quant=spectral
 1. Land helper + loader branch + unit tests (this spec → plan).
 2. Run the live calibration on `Qwen3-235B-A22B-4bit`.
 3. Switch the model's `kv_cache_quant` from `turboquant:4` to `spectral:2` in
-   `~/.olmlx/models.json`; keep `flash_moe_cache_budget_experts: 24`.
+   `~/.applerum/models.json`; keep `flash_moe_cache_budget_experts: 24`.

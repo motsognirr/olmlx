@@ -10,7 +10,7 @@ import mlx.nn as nn
 import numpy as np
 from mlx_lm.models.cache import KVCache
 
-import olmlx.engine.shardquant_calibrate as shc
+import applerum.engine.shardquant_calibrate as shc
 
 
 # ---------------------------------------------------------------------------
@@ -120,19 +120,23 @@ def _run_calibration(tmp_path, head_dim=8, num_layers=2, n_kv_heads=2, bits=4):
 
     patches = [
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             return_value=(model, MagicMock()),
         ),
-        patch("olmlx.engine.flash.prepare._get_backbone", return_value=backbone),
+        patch("applerum.engine.flash.prepare._get_backbone", return_value=backbone),
         patch(
-            "olmlx.engine.flash.prepare._get_c4_calibration_data", return_value=texts
+            "applerum.engine.flash.prepare._get_c4_calibration_data", return_value=texts
         ),
-        patch("olmlx.engine.flash.prepare._get_calibration_data", return_value=texts),
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._get_calibration_data", return_value=texts
+        ),
+        patch(
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
-        patch("olmlx.engine.turboquant_cache._detect_head_dim", return_value=head_dim),
+        patch(
+            "applerum.engine.turboquant_cache._detect_head_dim", return_value=head_dim
+        ),
         patch(
             "mlx_lm.models.cache.make_prompt_cache",
             side_effect=lambda owner: [KVCache() for _ in range(num_layers)],
@@ -215,22 +219,23 @@ class TestCalibrateModelShard:
         texts = ["one two three four five six seven eight nine ten"] * 4
         patches = [
             patch(
-                "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+                "applerum.engine.flash.prepare.load_model_with_strict_fallback",
                 return_value=(model, MagicMock()),
             ),
-            patch("olmlx.engine.flash.prepare._get_backbone", return_value=backbone),
+            patch("applerum.engine.flash.prepare._get_backbone", return_value=backbone),
             patch(
-                "olmlx.engine.flash.prepare._get_c4_calibration_data",
+                "applerum.engine.flash.prepare._get_c4_calibration_data",
                 return_value=texts,
             ),
             patch(
-                "olmlx.engine.flash.prepare._get_calibration_data", return_value=texts
+                "applerum.engine.flash.prepare._get_calibration_data",
+                return_value=texts,
             ),
             patch(
-                "olmlx.engine.flash.prepare._encode_tokens",
+                "applerum.engine.flash.prepare._encode_tokens",
                 side_effect=lambda tok, text: list(range(len(text.split()))),
             ),
-            patch("olmlx.engine.turboquant_cache._detect_head_dim", return_value=8),
+            patch("applerum.engine.turboquant_cache._detect_head_dim", return_value=8),
             patch(
                 "mlx_lm.models.cache.make_prompt_cache",
                 side_effect=lambda owner: [KVCache() for _ in range(2)],
@@ -290,7 +295,7 @@ class TestCalibrateModelShard:
 
     def test_compress_decompress_with_real_artifacts(self, tmp_path):
         """The calibration output drives an actual cache round trip."""
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         out = _run_calibration(tmp_path)
 
@@ -345,20 +350,20 @@ class TestPerLayerDims:
         texts = ["one two three four five six seven eight nine ten"] * 4
         patches = [
             patch(
-                "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+                "applerum.engine.flash.prepare.load_model_with_strict_fallback",
                 return_value=(_Model(), MagicMock()),
             ),
-            patch("olmlx.engine.flash.prepare._get_backbone", return_value=backbone),
+            patch("applerum.engine.flash.prepare._get_backbone", return_value=backbone),
             patch(
-                "olmlx.engine.flash.prepare._get_c4_calibration_data",
+                "applerum.engine.flash.prepare._get_c4_calibration_data",
                 return_value=texts,
             ),
             patch(
-                "olmlx.engine.flash.prepare._encode_tokens",
+                "applerum.engine.flash.prepare._encode_tokens",
                 side_effect=lambda tok, text: list(range(len(text.split()))),
             ),
             patch(
-                "olmlx.engine.turboquant_cache._detect_head_dim",
+                "applerum.engine.turboquant_cache._detect_head_dim",
                 return_value=cfg_head_dim,
             ),
             patch(

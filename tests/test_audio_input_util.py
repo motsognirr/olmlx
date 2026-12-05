@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from olmlx.utils.audio_input import (
+from applerum.utils.audio_input import (
     cleanup_temp_audio,
     materialize_audio,
     normalize_audio_block,
@@ -113,7 +113,7 @@ def test_materialize_cleans_up_earlier_temps_on_later_failure(monkeypatch):
     """When a later item in a multi-item list fails, temp files written for the
     earlier (successful) items must be cleaned up, not leaked — the caller never
     receives the partial list so it cannot clean them up itself."""
-    import olmlx.utils.audio_input as ai
+    import applerum.utils.audio_input as ai
 
     created: list[str] = []
     real_mkstemp = ai.tempfile.mkstemp
@@ -137,7 +137,7 @@ def test_materialize_cleans_up_earlier_temps_on_later_failure(monkeypatch):
 
 def test_materialize_non_data_uri_failure_cleans_temps(monkeypatch):
     """A write failure (OSError) on a later item also cleans up earlier temps."""
-    import olmlx.utils.audio_input as ai
+    import applerum.utils.audio_input as ai
 
     created: list[str] = []
     real_mkstemp = ai.tempfile.mkstemp

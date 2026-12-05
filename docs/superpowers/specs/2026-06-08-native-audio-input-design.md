@@ -2,7 +2,7 @@
 
 **Status:** Design approved — pending implementation plan
 **Date:** 2026-06-08
-**Issue:** [#426](https://github.com/motsognirr/olmlx/issues/426)
+**Issue:** [#426](https://github.com/motsognirr/applerum/issues/426)
 **Related:** #427 (video/multi-frame, sibling), #367 (TTS / audio *output*), #428/#429 (VLM image plumbing this mirrors)
 
 ## Goal
@@ -36,11 +36,11 @@ Internally `generate(audio=[...])` calls `load_audio(item, sr=...)` per item. `l
 - a local file path,
 - an `http(s)://` URL,
 
-and decodes wav/mp3/flac via `miniaudio`, and m4a/aac/ogg/opus via **ffmpeg** (already a hard olmlx
+and decodes wav/mp3/flac via `miniaudio`, and m4a/aac/ogg/opus via **ffmpeg** (already a hard applerum
 dependency for Whisper/TTS). It does **NOT** accept base64 or `data:` URIs.
 
 OpenAI's `input_audio` block carries **base64** (`{data, format}`). Images get base64 for free
-(`load_image` decodes data-URIs); audio does not. **Therefore olmlx must materialize base64 → a
+(`load_image` decodes data-URIs); audio does not. **Therefore applerum must materialize base64 → a
 temp file before handing the path to mlx_vlm.** This is the only structural divergence from the
 image path.
 
@@ -94,7 +94,7 @@ Materialized temp-file paths are tracked so the engine deletes them after genera
   the native `images` field; pass through.
 - **`routers/anthropic.py`** — extend `_convert_messages` to recognize an audio block. No Anthropic
   standard exists, so define one mirroring their image block (`type: "image"` → `type: "audio"`),
-  documented as an **olmlx extension**:
+  documented as an **applerum extension**:
   `{"type": "audio", "source": {"type": "base64"|"url", "media_type": "audio/wav", "data"|"url": …}}`.
 
 ### 4. Schemas
@@ -167,7 +167,7 @@ gated on `msg["audio"]` being present.
 - Bump `mlx-vlm>=0.4.4` (audio arg + Gemma 4 audio live there).
 - `miniaudio` (transitive via mlx-vlm) covers wav/mp3/flac; **ffmpeg** (already required) covers
   m4a/aac/ogg/opus.
-- Document the model-pull command (`olmlx models pull mlx-community/gemma-4-e2b-it-4bit`), the
+- Document the model-pull command (`applerum models pull mlx-community/gemma-4-e2b-it-4bit`), the
   supported input formats, and the Anthropic-extension audio block. Add a CLAUDE.md design note
   paralleling the existing VLM entries.
 
@@ -180,7 +180,7 @@ v1).
 
 ## Acceptance criteria (from #426)
 
-- A `/v1/chat/completions` (and `/api/chat`, plus the olmlx-extension `/v1/messages`) request
+- A `/v1/chat/completions` (and `/api/chat`, plus the applerum-extension `/v1/messages`) request
   carrying an audio clip + text prompt returns a coherent answer grounded in the audio on a
   Gemma 4 checkpoint.
 - Text-only and image requests are unaffected.

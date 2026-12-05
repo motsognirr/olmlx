@@ -42,7 +42,7 @@ class TestChunkedPrefillCancellation:
     def test_chunked_prefill_raises_when_cancelled_upfront(self):
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import (
+        from applerum.engine.speculative import (
             PrefillCancelled,
             _chunked_prefill,
         )
@@ -68,8 +68,8 @@ class TestChunkedPrefillCancellation:
 
         import pytest
 
-        from olmlx.engine import speculative
-        from olmlx.engine.speculative import PrefillCancelled, _chunked_prefill
+        from applerum.engine import speculative
+        from applerum.engine.speculative import PrefillCancelled, _chunked_prefill
 
         monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 2)
         cancel = threading.Event()
@@ -89,7 +89,7 @@ class TestChunkedPrefillCancellation:
         """Backward compat: no cancel_event behaves exactly as before."""
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _chunked_prefill
+        from applerum.engine.speculative import _chunked_prefill
 
         inner = MockModel(32, 16)
         cache = make_prompt_cache(inner)
@@ -103,7 +103,7 @@ class TestChunkedPrefillCancellation:
 
         import pytest
 
-        from olmlx.engine.speculative import (
+        from applerum.engine.speculative import (
             PrefillCancelled,
             _prefill_last_logit,
         )
@@ -124,7 +124,7 @@ class TestChunkedPrefillCancellation:
 
         import pytest
 
-        from olmlx.engine.speculative import PrefillCancelled, _prefill_last_logit
+        from applerum.engine.speculative import PrefillCancelled, _prefill_last_logit
 
         cancel = threading.Event()
         inner = MockModel(32, 16)
@@ -144,7 +144,7 @@ class TestDecoderPrefillCancellation:
     def test_speculative_decoder_prefill_raises_when_cancelled(self):
         import pytest
 
-        from olmlx.engine.speculative import PrefillCancelled, SpeculativeDecoder
+        from applerum.engine.speculative import PrefillCancelled, SpeculativeDecoder
         from tests.test_flash_speculative import MockDraftModel, MockTargetModel
 
         draft = MockDraftModel(32, 16)
@@ -161,8 +161,8 @@ class TestStreamPrefillCancellation:
     def test_stream_returns_cleanly_on_prefill_cancel(self):
         """When prefill is cancelled, the stream generator yields no tokens and
         returns cleanly (no exception propagates to the caller / lock holder)."""
-        from olmlx.engine.speculative import PrefillCancelled
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative import PrefillCancelled
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         cancel = threading.Event()
 
@@ -191,8 +191,8 @@ class TestStreamPrefillCancellation:
         """Cancelling prefill must release the decoder's partial KV caches
         eagerly via reset(), not leave them on the long-lived decoder instance
         until the next request's prefill()."""
-        from olmlx.engine.speculative import PrefillCancelled
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative import PrefillCancelled
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         cancel = threading.Event()
 

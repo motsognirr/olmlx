@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.engine.inference import (
+from applerum.engine.inference import (
     _prepend_think_opener,
     _prompt_opens_think_block,
     generate_completion,
 )
-from olmlx.engine.tool_parser import parse_model_output
-from olmlx.routers.thinking_split import flush_split_thinking, split_chunk_parts
+from applerum.engine.tool_parser import parse_model_output
+from applerum.routers.thinking_split import flush_split_thinking, split_chunk_parts
 
 QWEN_OPEN = "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n"
 
@@ -142,10 +142,10 @@ class TestGenerateCompletionWiring:
         mock_mx.core = mock_mx
         lm = mock_manager._loaded["qwen3:latest"]
         lm.text_tokenizer.apply_chat_template.return_value = templated
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": MagicMock()}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value=output,
                 ):
@@ -176,10 +176,10 @@ class TestGenerateCompletionWiring:
         mock_mx.core = mock_mx
         lm = mock_manager._loaded["qwen3:latest"]
         lm.text_tokenizer.apply_chat_template.side_effect = RuntimeError("bad")
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": MagicMock()}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="out",
                 ):

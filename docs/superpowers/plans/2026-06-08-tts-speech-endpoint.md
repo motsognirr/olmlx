@@ -14,20 +14,20 @@
 
 - **Model API:** `mlx_audio.tts.utils.load_model(Path) -> nn.Module`. The model exposes `model.generate(text: str, voice: str, speed: float, lang_code="a") -> Iterator[GenerationResult]`. Each `GenerationResult` has `.audio` (1-D `mx.array` of float samples), `.sample_rate` (24000 for Kokoro), `.samples`, `.segment_idx`.
 - **Detection:** Kokoro's `config.json` has **no** `model_type` key. Its distinctive keys are `istftnet` and `plbert` (StyleTTS/Kokoro signature). It also contains `n_mels` but **not** `n_audio_state`, so the existing Whisper detector does not misfire.
-- **Path resolution:** mlx-audio resolves the Kokoro class from the on-disk directory name parts (olmlx stores under `<owner>--<repo>`, which contains "Kokoro"). No `model_type` needed.
+- **Path resolution:** mlx-audio resolves the Kokoro class from the on-disk directory name parts (applerum stores under `<owner>--<repo>`, which contains "Kokoro"). No `model_type` needed.
 - **Voices (Kokoro-82M, 54 total):** include `af_alloy`, `am_echo`, `bm_fable`, `am_onyx`, `af_nova`, `af_sky`, `af_heart`, etc. Full list embedded in Task 4.
-- **No model-alias seed list exists** in the registry — models auto-register on pull. We document `olmlx models pull prince-canuma/Kokoro-82M` rather than seeding an alias.
+- **No model-alias seed list exists** in the registry — models auto-register on pull. We document `applerum models pull prince-canuma/Kokoro-82M` rather than seeding an alias.
 
 ## File Structure
 
 - **Modify** `pyproject.toml` — add `mlx-audio` dependency.
-- **Modify** `olmlx/config.py` — add `tts_max_input_chars` setting.
-- **Modify** `olmlx/engine/model_manager.py` — `is_tts` field, `_detect_model_kind` → "tts", `kind == "tts"` load branch, three guard sites, `LoadedModel` construction.
-- **Create** `olmlx/engine/tts.py` — `OPENAI_VOICE_MAP`, `KOKORO_VOICES`, `resolve_voice()`. (Pure, dependency-free; lives in engine so both router and tests import it without pulling FastAPI.)
-- **Create** `olmlx/utils/audio.py` — float→PCM conversion, WAV header, ffmpeg streaming encoder, format/media-type tables.
-- **Modify** `olmlx/schemas/audio.py` — add `SpeechRequest`.
-- **Modify** `olmlx/engine/inference.py` — add `generate_speech` async generator.
-- **Modify** `olmlx/routers/audio.py` — add `POST /v1/audio/speech`.
+- **Modify** `applerum/config.py` — add `tts_max_input_chars` setting.
+- **Modify** `applerum/engine/model_manager.py` — `is_tts` field, `_detect_model_kind` → "tts", `kind == "tts"` load branch, three guard sites, `LoadedModel` construction.
+- **Create** `applerum/engine/tts.py` — `OPENAI_VOICE_MAP`, `KOKORO_VOICES`, `resolve_voice()`. (Pure, dependency-free; lives in engine so both router and tests import it without pulling FastAPI.)
+- **Create** `applerum/utils/audio.py` — float→PCM conversion, WAV header, ffmpeg streaming encoder, format/media-type tables.
+- **Modify** `applerum/schemas/audio.py` — add `SpeechRequest`.
+- **Modify** `applerum/engine/inference.py` — add `generate_speech` async generator.
+- **Modify** `applerum/routers/audio.py` — add `POST /v1/audio/speech`.
 - **Create** `tests/test_tts_voice.py`, `tests/test_audio_encoding.py`, `tests/test_inference_speech.py`, `tests/test_routers_speech.py` — unit tests.
 - **Create** `tests/live/test_tts_speech.py` — real-Kokoro SDK test (`real_model`).
 - **Modify** `CLAUDE.md` — document the endpoint.
@@ -38,7 +38,7 @@
 
 **Files:**
 - Modify: `pyproject.toml`
-- Modify: `olmlx/config.py:124-130` (next to `audio_max_bytes`)
+- Modify: `applerum/config.py:124-130` (next to `audio_max_bytes`)
 
 - [ ] **Step 1: Add the dependency**
 
@@ -50,27 +50,27 @@ In `pyproject.toml`, in the `dependencies` array, add the line after `"mlx-whisp
 
 - [ ] **Step 2: Add the config setting**
 
-In `olmlx/config.py`, immediately after the `audio_max_bytes` field block (ends at `] = 100 * 1024 * 1024`), add:
+In `applerum/config.py`, immediately after the `audio_max_bytes` field block (ends at `] = 100 * 1024 * 1024`), add:
 
 ```python
     tts_max_input_chars: Annotated[
         int,
         Field(
             gt=0,
-            description="Max input length for /v1/audio/speech (OLMLX_TTS_MAX_INPUT_CHARS).",
+            description="Max input length for /v1/audio/speech (APPLERUM_TTS_MAX_INPUT_CHARS).",
         ),
     ] = 8192
 ```
 
 - [ ] **Step 3: Sync and verify import**
 
-Run: `uv sync --no-editable && uv run python -c "import mlx_audio.tts.utils; from olmlx.config import settings; print(settings.tts_max_input_chars)"`
+Run: `uv sync --no-editable && uv run python -c "import mlx_audio.tts.utils; from applerum.config import settings; print(settings.tts_max_input_chars)"`
 Expected: prints `8192` with no import error.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add pyproject.toml uv.lock olmlx/config.py
+git add pyproject.toml uv.lock applerum/config.py
 git commit -m "feat(tts): add mlx-audio dependency and tts_max_input_chars setting (#367)"
 ```
 
@@ -79,7 +79,7 @@ git commit -m "feat(tts): add mlx-audio dependency and tts_max_input_chars setti
 ## Task 2: Detect TTS models in `_detect_model_kind`
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py:1713-1719` (after the Whisper branch)
+- Modify: `applerum/engine/model_manager.py:1713-1719` (after the Whisper branch)
 - Test: `tests/test_model_kind_tts.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -91,7 +91,7 @@ Create `tests/test_model_kind_tts.py`:
 
 from unittest.mock import patch
 
-from olmlx.engine.model_manager import ModelManager
+from applerum.engine.model_manager import ModelManager
 
 
 def _detect(config: dict) -> str:
@@ -131,7 +131,7 @@ Expected: `test_kokoro_config_detected_as_tts` FAILS (returns "unknown", not "tt
 
 - [ ] **Step 3: Add the detection branch**
 
-In `olmlx/engine/model_manager.py`, immediately **after** the Whisper detection block (the `if model_type == "whisper" or (...): return "whisper"` ending at line ~1716) and **before** `if not model_type:`, insert:
+In `applerum/engine/model_manager.py`, immediately **after** the Whisper detection block (the `if model_type == "whisper" or (...): return "whisper"` ending at line ~1716) and **before** `if not model_type:`, insert:
 
 ```python
         # TTS (issue #367). Kokoro/StyleTTS configs carry no ``model_type``
@@ -151,7 +151,7 @@ Expected: all 3 PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_model_kind_tts.py
+git add applerum/engine/model_manager.py tests/test_model_kind_tts.py
 git commit -m "feat(tts): detect Kokoro/TTS models in _detect_model_kind (#367)"
 ```
 
@@ -160,7 +160,7 @@ git commit -m "feat(tts): detect Kokoro/TTS models in _detect_model_kind (#367)"
 ## Task 3: `LoadedModel.is_tts`, load branch, and guards
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py` — field (~479), load branch (~3510), construction (~1456), guards (~809, ~1101, ~2100)
+- Modify: `applerum/engine/model_manager.py` — field (~479), load branch (~3510), construction (~1456), guards (~809, ~1101, ~2100)
 - Test: `tests/test_load_tts_model.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -172,7 +172,7 @@ Create `tests/test_load_tts_model.py`:
 
 from unittest.mock import MagicMock, patch
 
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine.model_manager import LoadedModel
 
 
 def test_loadedmodel_has_is_tts_default_false():
@@ -183,8 +183,8 @@ def test_loadedmodel_has_is_tts_default_false():
 def test_load_branch_uses_mlx_audio(tmp_path):
     # The kind=="tts" branch must call mlx_audio.tts.utils.load_model and
     # return (model, None, False, TemplateCaps(), None).
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.template_caps import TemplateCaps
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.template_caps import TemplateCaps
 
     mgr = ModelManager.__new__(ModelManager)
     fake_model = MagicMock()
@@ -209,7 +209,7 @@ Expected: `test_loadedmodel_has_is_tts_default_false` FAILS (unexpected keyword 
 
 - [ ] **Step 3a: Add the `is_tts` field**
 
-In `olmlx/engine/model_manager.py`, in the `LoadedModel` dataclass, after `is_whisper: bool = False` (line ~479), add:
+In `applerum/engine/model_manager.py`, in the `LoadedModel` dataclass, after `is_whisper: bool = False` (line ~479), add:
 
 ```python
     is_tts: bool = False
@@ -217,7 +217,7 @@ In `olmlx/engine/model_manager.py`, in the `LoadedModel` dataclass, after `is_wh
 
 - [ ] **Step 3b: Add the `_load_model_tts` helper and call it from the load dispatch**
 
-In `olmlx/engine/model_manager.py`, just after the `if kind == "whisper":` block (which ends with `return model, None, False, TemplateCaps(), None` at line ~3510), add:
+In `applerum/engine/model_manager.py`, just after the `if kind == "whisper":` block (which ends with `return model, None, False, TemplateCaps(), None` at line ~3510), add:
 
 ```python
         if kind == "tts":
@@ -245,7 +245,7 @@ Then add the helper method (place it near `_load_model`, e.g. directly below the
 
 - [ ] **Step 3c: Set `is_tts` on construction**
 
-In `olmlx/engine/model_manager.py`, in the `LoadedModel(...)` construction (line ~1456), after `is_whisper=(_model_kind == "whisper"),` add:
+In `applerum/engine/model_manager.py`, in the `LoadedModel(...)` construction (line ~1456), after `is_whisper=(_model_kind == "whisper"),` add:
 
 ```python
                         is_tts=(_model_kind == "tts"),
@@ -253,7 +253,7 @@ In `olmlx/engine/model_manager.py`, in the `LoadedModel(...)` construction (line
 
 - [ ] **Step 3d: Skip KV-quant for TTS**
 
-In `olmlx/engine/model_manager.py` at the `_model_kind` block (line ~1100), change:
+In `applerum/engine/model_manager.py` at the `_model_kind` block (line ~1100), change:
 
 ```python
                 _model_kind = self._detect_model_kind(hf_path)
@@ -302,7 +302,7 @@ Expected: PASS (no regressions).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_load_tts_model.py
+git add applerum/engine/model_manager.py tests/test_load_tts_model.py
 git commit -m "feat(tts): is_tts LoadedModel kind + mlx-audio load branch + guards (#367)"
 ```
 
@@ -311,7 +311,7 @@ git commit -m "feat(tts): is_tts LoadedModel kind + mlx-audio load branch + guar
 ## Task 4: Voice resolution (`engine/tts.py`)
 
 **Files:**
-- Create: `olmlx/engine/tts.py`
+- Create: `applerum/engine/tts.py`
 - Test: `tests/test_tts_voice.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -323,7 +323,7 @@ Create `tests/test_tts_voice.py`:
 
 import pytest
 
-from olmlx.engine.tts import KOKORO_VOICES, UnknownVoiceError, resolve_voice
+from applerum.engine.tts import KOKORO_VOICES, UnknownVoiceError, resolve_voice
 
 
 def test_openai_names_map_to_kokoro():
@@ -346,7 +346,7 @@ def test_unknown_voice_raises():
 
 
 def test_all_map_targets_are_real_voices():
-    from olmlx.engine.tts import OPENAI_VOICE_MAP
+    from applerum.engine.tts import OPENAI_VOICE_MAP
 
     for target in OPENAI_VOICE_MAP.values():
         assert target in KOKORO_VOICES
@@ -355,11 +355,11 @@ def test_all_map_targets_are_real_voices():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_tts_voice.py -v`
-Expected: FAIL with "No module named 'olmlx.engine.tts'".
+Expected: FAIL with "No module named 'applerum.engine.tts'".
 
 - [ ] **Step 3: Implement `engine/tts.py`**
 
-Create `olmlx/engine/tts.py`:
+Create `applerum/engine/tts.py`:
 
 ```python
 """Voice resolution for /v1/audio/speech (Kokoro). Issue #367.
@@ -429,7 +429,7 @@ Expected: all PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/tts.py tests/test_tts_voice.py
+git add applerum/engine/tts.py tests/test_tts_voice.py
 git commit -m "feat(tts): OpenAI->Kokoro voice resolution (#367)"
 ```
 
@@ -438,7 +438,7 @@ git commit -m "feat(tts): OpenAI->Kokoro voice resolution (#367)"
 ## Task 5: `SpeechRequest` schema
 
 **Files:**
-- Modify: `olmlx/schemas/audio.py`
+- Modify: `applerum/schemas/audio.py`
 - Test: `tests/test_schema_speech.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -451,7 +451,7 @@ Create `tests/test_schema_speech.py`:
 import pytest
 from pydantic import ValidationError
 
-from olmlx.schemas.audio import SpeechRequest
+from applerum.schemas.audio import SpeechRequest
 
 
 def test_defaults():
@@ -479,7 +479,7 @@ Expected: FAIL with ImportError on `SpeechRequest`.
 
 - [ ] **Step 3: Add the schema**
 
-In `olmlx/schemas/audio.py`, add the import of `Field` and the new model. Change the import line `from pydantic import BaseModel, ConfigDict` to:
+In `applerum/schemas/audio.py`, add the import of `Field` and the new model. Change the import line `from pydantic import BaseModel, ConfigDict` to:
 
 ```python
 from pydantic import BaseModel, ConfigDict, Field
@@ -506,7 +506,7 @@ Expected: all PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/schemas/audio.py tests/test_schema_speech.py
+git add applerum/schemas/audio.py tests/test_schema_speech.py
 git commit -m "feat(tts): SpeechRequest schema (#367)"
 ```
 
@@ -515,7 +515,7 @@ git commit -m "feat(tts): SpeechRequest schema (#367)"
 ## Task 6: Audio encoding (`utils/audio.py`)
 
 **Files:**
-- Create: `olmlx/utils/audio.py`
+- Create: `applerum/utils/audio.py`
 - Test: `tests/test_audio_encoding.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -530,7 +530,7 @@ import struct
 import numpy as np
 import pytest
 
-from olmlx.utils.audio import (
+from applerum.utils.audio import (
     FORMAT_MEDIA_TYPES,
     SUPPORTED_FORMATS,
     UnsupportedFormatError,
@@ -582,11 +582,11 @@ def test_validate_format_rejects_unknown():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_audio_encoding.py -v`
-Expected: FAIL with "No module named 'olmlx.utils.audio'".
+Expected: FAIL with "No module named 'applerum.utils.audio'".
 
 - [ ] **Step 3: Implement `utils/audio.py`**
 
-Create `olmlx/utils/audio.py`:
+Create `applerum/utils/audio.py`:
 
 ```python
 """Audio encoding for /v1/audio/speech (#367).
@@ -733,7 +733,7 @@ async def test_ffmpeg_encode_mp3_produces_bytes():
     async def _chunks():
         yield pcm
 
-    from olmlx.utils.audio import ffmpeg_encode
+    from applerum.utils.audio import ffmpeg_encode
 
     out = b""
     async for b in ffmpeg_encode(_chunks(), fmt="mp3", sample_rate=24000):
@@ -751,7 +751,7 @@ Expected: PASS (or `test_ffmpeg_encode_mp3_produces_bytes` skipped if no ffmpeg)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/utils/audio.py tests/test_audio_encoding.py
+git add applerum/utils/audio.py tests/test_audio_encoding.py
 git commit -m "feat(tts): audio encoding helpers (pcm/wav/ffmpeg) (#367)"
 ```
 
@@ -760,7 +760,7 @@ git commit -m "feat(tts): audio encoding helpers (pcm/wav/ffmpeg) (#367)"
 ## Task 7: Engine `generate_speech`
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (add `generate_speech` near `generate_transcription`, ~line 4965)
+- Modify: `applerum/engine/inference.py` (add `generate_speech` near `generate_transcription`, ~line 4965)
 - Test: `tests/test_inference_speech.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -776,7 +776,7 @@ from unittest.mock import AsyncMock, MagicMock
 import numpy as np
 import pytest
 
-from olmlx.engine.inference import generate_speech
+from applerum.engine.inference import generate_speech
 
 
 class _Result:
@@ -839,7 +839,7 @@ Expected: FAIL with ImportError on `generate_speech`.
 
 - [ ] **Step 3: Implement `generate_speech`**
 
-In `olmlx/engine/inference.py`, after the `generate_transcription` function (ends ~line 4965), add. (Imports `asyncio`, `threading`, `numpy as np`, `_inference_locked`, `_inference_ref`, `surface_var`, `_tracing` are already module-level in `inference.py` — verify and reuse; only add `import numpy as np` / `import threading` at module top if missing.)
+In `applerum/engine/inference.py`, after the `generate_transcription` function (ends ~line 4965), add. (Imports `asyncio`, `threading`, `numpy as np`, `_inference_locked`, `_inference_ref`, `surface_var`, `_tracing` are already module-level in `inference.py` — verify and reuse; only add `import numpy as np` / `import threading` at module top if missing.)
 
 ```python
 async def generate_speech(
@@ -926,7 +926,7 @@ Expected: both PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_speech.py
+git add applerum/engine/inference.py tests/test_inference_speech.py
 git commit -m "feat(tts): generate_speech engine path (#367)"
 ```
 
@@ -935,7 +935,7 @@ git commit -m "feat(tts): generate_speech engine path (#367)"
 ## Task 8: Router `POST /v1/audio/speech`
 
 **Files:**
-- Modify: `olmlx/routers/audio.py`
+- Modify: `applerum/routers/audio.py`
 - Test: `tests/test_routers_speech.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -961,7 +961,7 @@ def _floats():
 
 @pytest.mark.asyncio
 async def test_speech_pcm(app_client):
-    with patch("olmlx.routers.audio.generate_speech", _floats()):
+    with patch("applerum.routers.audio.generate_speech", _floats()):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={"model": "kokoro", "input": "hi", "voice": "alloy",
@@ -975,7 +975,7 @@ async def test_speech_pcm(app_client):
 
 @pytest.mark.asyncio
 async def test_speech_wav_has_riff(app_client):
-    with patch("olmlx.routers.audio.generate_speech", _floats()):
+    with patch("applerum.routers.audio.generate_speech", _floats()):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={"model": "kokoro", "input": "hi", "voice": "alloy",
@@ -1019,7 +1019,7 @@ async def test_speech_non_tts_model_400(app_client):
         raise ValueError("Model 'qwen3' is not a TTS model.")
         yield  # pragma: no cover - makes this an async generator
 
-    with patch("olmlx.routers.audio.generate_speech", _raise):
+    with patch("applerum.routers.audio.generate_speech", _raise):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={"model": "qwen3", "input": "hi", "voice": "alloy"},
@@ -1034,16 +1034,16 @@ Expected: FAIL (404 — route not defined).
 
 - [ ] **Step 3: Implement the route**
 
-In `olmlx/routers/audio.py`, add imports at the top (after the existing imports):
+In `applerum/routers/audio.py`, add imports at the top (after the existing imports):
 
 ```python
 from fastapi import HTTPException
 from fastapi.responses import Response, StreamingResponse
 
-from olmlx.engine.inference import generate_speech
-from olmlx.engine.tts import UnknownVoiceError, resolve_voice
-from olmlx.schemas.audio import SpeechRequest
-from olmlx.utils import audio as audio_utils
+from applerum.engine.inference import generate_speech
+from applerum.engine.tts import UnknownVoiceError, resolve_voice
+from applerum.schemas.audio import SpeechRequest
+from applerum.utils import audio as audio_utils
 ```
 
 Then append the route:
@@ -1062,7 +1062,7 @@ async def create_speech(request: Request, body: SpeechRequest):
             status_code=413,
             detail=(
                 f"input exceeds {settings.tts_max_input_chars} characters "
-                "(OLMLX_TTS_MAX_INPUT_CHARS)."
+                "(APPLERUM_TTS_MAX_INPUT_CHARS)."
             ),
         )
     try:
@@ -1142,7 +1142,7 @@ Expected: PASS (transcription multipart + speech JSON both work).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/routers/audio.py tests/test_routers_speech.py
+git add applerum/routers/audio.py tests/test_routers_speech.py
 git commit -m "feat(tts): POST /v1/audio/speech route (#367)"
 ```
 
@@ -1185,7 +1185,7 @@ async def test_speech_create_all_formats(openai_client, fmt):
     resp = await openai_client.audio.speech.create(
         model=KOKORO,
         voice="alloy",
-        input="Hello from olmlx.",
+        input="Hello from applerum.",
         response_format=fmt,
     )
     data = resp.content if hasattr(resp, "content") else resp.read()
@@ -1247,13 +1247,13 @@ In `CLAUDE.md`, under `routers/`, change the `audio.py` line to:
 In `CLAUDE.md`, after the **Audio transcription** bullet, add:
 
 ```markdown
-- **Text-to-speech** (#367): OpenAI-compatible `POST /v1/audio/speech` via mlx-audio (Kokoro-82M). TTS is a first-class `ModelManager` kind: `_detect_model_kind` matches the Kokoro config signature (`istftnet` + `plbert`; no `model_type`), and `LoadedModel.is_tts` guards the LLM-only prompt-cache / KV-quant paths (mirrors `is_whisper`). `generate_speech` (`engine/inference.py`) drives mlx-audio's synchronous `model.generate` in one worker thread under the serialized lock, bridging float-audio segments (24 kHz mono) to async via a queue (single-thread MLX work, per #284). Voices: the six OpenAI names map to Kokoro ids (`engine/tts.py`), native Kokoro ids pass through, unknown → 422. Output (`utils/audio.py`): `pcm` raw-streamed, `wav` pure-Python buffered (exact header), `mp3`/`opus`/`aac`/`flac` piped through ffmpeg (already required) with guaranteed subprocess reaping. The router primes the first chunk so a non-TTS model surfaces as 400 before the 200 stream begins. Model load: `olmlx models pull prince-canuma/Kokoro-82M`. **Out of scope:** voice cloning/training, the SSE `stream_format` event API, distributed TTS, non-Kokoro TTS models (architecture is generic but only Kokoro is wired/tested in v1).
+- **Text-to-speech** (#367): OpenAI-compatible `POST /v1/audio/speech` via mlx-audio (Kokoro-82M). TTS is a first-class `ModelManager` kind: `_detect_model_kind` matches the Kokoro config signature (`istftnet` + `plbert`; no `model_type`), and `LoadedModel.is_tts` guards the LLM-only prompt-cache / KV-quant paths (mirrors `is_whisper`). `generate_speech` (`engine/inference.py`) drives mlx-audio's synchronous `model.generate` in one worker thread under the serialized lock, bridging float-audio segments (24 kHz mono) to async via a queue (single-thread MLX work, per #284). Voices: the six OpenAI names map to Kokoro ids (`engine/tts.py`), native Kokoro ids pass through, unknown → 422. Output (`utils/audio.py`): `pcm` raw-streamed, `wav` pure-Python buffered (exact header), `mp3`/`opus`/`aac`/`flac` piped through ffmpeg (already required) with guaranteed subprocess reaping. The router primes the first chunk so a non-TTS model surfaces as 400 before the 200 stream begins. Model load: `applerum models pull prince-canuma/Kokoro-82M`. **Out of scope:** voice cloning/training, the SSE `stream_format` event API, distributed TTS, non-Kokoro TTS models (architecture is generic but only Kokoro is wired/tested in v1).
 ```
 
 - [ ] **Step 3: Run ruff (per repo convention)**
 
-Run: `uv run ruff check olmlx/ tests/ && uv run ruff format --check olmlx/ tests/`
-Expected: clean (fix anything it flags with `uv run ruff format olmlx/ tests/` then re-check).
+Run: `uv run ruff check applerum/ tests/ && uv run ruff format --check applerum/ tests/`
+Expected: clean (fix anything it flags with `uv run ruff format applerum/ tests/` then re-check).
 
 - [ ] **Step 4: Run the full non-live test suite**
 

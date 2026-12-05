@@ -1,12 +1,12 @@
 # Cross-request radix prefix cache
 
-Issue: [#365](https://github.com/motsognirr/olmlx/issues/365)
+Issue: [#365](https://github.com/motsognirr/applerum/issues/365)
 Date: 2026-05-28
 Status: Approved
 
 ## Problem
 
-The existing prompt cache (`PromptCacheStore` in `olmlx/engine/model_manager.py`) is keyed by a per-request `cache_id` string (HTTP header `x-cache-id`). Two requests with the same large system prompt but different `cache_id`s never find each other and each pays a full prefill, even though they share a long token prefix.
+The existing prompt cache (`PromptCacheStore` in `applerum/engine/model_manager.py`) is keyed by a per-request `cache_id` string (HTTP header `x-cache-id`). Two requests with the same large system prompt but different `cache_id`s never find each other and each pays a full prefill, even though they share a long token prefix.
 
 Concrete failure mode: Claude Code opens a fresh session per tool call branch. Each branch is a sibling continuation of the same 10–30k system prompt. The current store misses every time.
 
@@ -40,10 +40,10 @@ The concurrent-sibling regression is bounded: at most one cache_id per shared pr
 
 ## Architecture
 
-New package `olmlx/engine/prompt_cache/`:
+New package `applerum/engine/prompt_cache/`:
 
 ```
-olmlx/engine/prompt_cache/
+applerum/engine/prompt_cache/
 ├── __init__.py          # re-exports PromptCacheStore, CachedPromptState
 ├── state.py             # CachedPromptState (moved from model_manager.py)
 ├── radix.py             # PrefixCacheIndex — token-trie with longest-prefix lookup
@@ -51,7 +51,7 @@ olmlx/engine/prompt_cache/
 └── metrics.py           # CacheMetrics: hit/miss/eviction counters
 ```
 
-`olmlx/engine/model_manager.py` keeps `CachedPromptState` and `PromptCacheStore` as one-line re-exports from the new package so existing imports (`from olmlx.engine.model_manager import PromptCacheStore`) continue to work for one release. Internal call sites migrate to importing from `olmlx.engine.prompt_cache` directly.
+`applerum/engine/model_manager.py` keeps `CachedPromptState` and `PromptCacheStore` as one-line re-exports from the new package so existing imports (`from applerum.engine.model_manager import PromptCacheStore`) continue to work for one release. Internal call sites migrate to importing from `applerum.engine.prompt_cache` directly.
 
 ### `PrefixCacheIndex` (radix.py)
 
@@ -155,7 +155,7 @@ Exposed via:
 
 ## Lookup flow change in `_setup_prompt_cache`
 
-Current logic (`olmlx/engine/inference.py:2108`) unchanged through the cache_id exact-match path. Insertion point for the radix lookup: after the existing `cached = await lm.prompt_cache_store.async_get(cache_id)` call returns `None`.
+Current logic (`applerum/engine/inference.py:2108`) unchanged through the cache_id exact-match path. Insertion point for the radix lookup: after the existing `cached = await lm.prompt_cache_store.async_get(cache_id)` call returns `None`.
 
 ```python
 if cached is None and settings.prompt_cache_radix and lm.supports_cache_persistence:
@@ -180,7 +180,7 @@ The radix fallback is gated on `supports_cache_persistence` for the same reason 
 
 ## Settings
 
-Added to `olmlx/config.py`:
+Added to `applerum/config.py`:
 
 ```python
 prompt_cache_radix: bool = True
@@ -188,7 +188,7 @@ prompt_cache_ram_budget_gb: Annotated[float, Field(gt=0)] = 8.0
 prompt_cache_radix_min_prefix_tokens: Annotated[int, Field(ge=0)] = 256
 ```
 
-Env: `OLMLX_PROMPT_CACHE_RADIX`, `OLMLX_PROMPT_CACHE_RAM_BUDGET_GB`, `OLMLX_PROMPT_CACHE_RADIX_MIN_PREFIX_TOKENS`.
+Env: `APPLERUM_PROMPT_CACHE_RADIX`, `APPLERUM_PROMPT_CACHE_RAM_BUDGET_GB`, `APPLERUM_PROMPT_CACHE_RADIX_MIN_PREFIX_TOKENS`.
 
 Existing `prompt_cache_max_slots` retained; documented as secondary cap.
 

@@ -37,27 +37,27 @@ class TestCodebook:
     """Tests for precomputed Lloyd-Max codebooks."""
 
     def test_codebook_has_2_and_4_bit(self):
-        from olmlx.engine.turboquant import GAUSSIAN_CODEBOOKS
+        from applerum.engine.turboquant import GAUSSIAN_CODEBOOKS
 
         assert 2 in GAUSSIAN_CODEBOOKS
         assert 4 in GAUSSIAN_CODEBOOKS
 
     def test_codebook_count(self):
-        from olmlx.engine.turboquant import GAUSSIAN_CODEBOOKS
+        from applerum.engine.turboquant import GAUSSIAN_CODEBOOKS
 
         assert len(GAUSSIAN_CODEBOOKS[2]) == 4
         assert len(GAUSSIAN_CODEBOOKS[4]) == 16
 
     def test_codebook_symmetry(self):
         """Centroids should be symmetric around 0."""
-        from olmlx.engine.turboquant import GAUSSIAN_CODEBOOKS
+        from applerum.engine.turboquant import GAUSSIAN_CODEBOOKS
 
         for bits in [2, 4]:
             c = np.array(GAUSSIAN_CODEBOOKS[bits])
             np.testing.assert_allclose(c, -c[::-1], atol=1e-6)
 
     def test_codebook_sorted(self):
-        from olmlx.engine.turboquant import GAUSSIAN_CODEBOOKS
+        from applerum.engine.turboquant import GAUSSIAN_CODEBOOKS
 
         for bits in [2, 4]:
             c = GAUSSIAN_CODEBOOKS[bits]
@@ -65,7 +65,7 @@ class TestCodebook:
 
     def test_scaled_codebook(self):
         """get_codebook should return centroids scaled by 1/sqrt(dim)."""
-        from olmlx.engine.turboquant import GAUSSIAN_CODEBOOKS, get_codebook
+        from applerum.engine.turboquant import GAUSSIAN_CODEBOOKS, get_codebook
 
         cb = get_codebook(bits=2, dim=128)
         expected = mx.array(GAUSSIAN_CODEBOOKS[2]) / mx.sqrt(mx.array(128.0))
@@ -77,7 +77,7 @@ class TestRotation:
 
     def test_orthogonality(self):
         """Π @ Πᵀ should be identity."""
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant import TurboQuantRotation
 
         rot = TurboQuantRotation(head_dim=128, seed=42)
         # mlx >= 0.32.0 routes fp32 matmul through M5 NAX (~1e-3 element
@@ -91,7 +91,7 @@ class TestRotation:
 
     def test_deterministic(self):
         """Same seed should produce same rotation."""
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant import TurboQuantRotation
 
         r1 = TurboQuantRotation(head_dim=64, seed=7)
         r2 = TurboQuantRotation(head_dim=64, seed=7)
@@ -99,21 +99,21 @@ class TestRotation:
 
     def test_per_layer_different(self):
         """Different seeds should produce different rotations."""
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant import TurboQuantRotation
 
         r1 = TurboQuantRotation(head_dim=64, seed=0)
         r2 = TurboQuantRotation(head_dim=64, seed=1)
         assert not np.allclose(np.array(r1.matrix), np.array(r2.matrix))
 
     def test_shape(self):
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant import TurboQuantRotation
 
         rot = TurboQuantRotation(head_dim=128, seed=0)
         assert rot.matrix.shape == (128, 128)
 
     def test_matrix_T_equals_transpose(self):
         """Cached transpose used by the compiled hot path must match matrix.T."""
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant import TurboQuantRotation
 
         rot = TurboQuantRotation(head_dim=64, seed=0)
         np.testing.assert_array_equal(np.array(rot.matrix_T), np.array(rot.matrix.T))
@@ -130,7 +130,7 @@ class TestQuantizeDequantize:
 
     def test_pack_unpack_4bit(self):
         """4-bit pack/unpack should roundtrip perfectly."""
-        from olmlx.engine.turboquant import pack_indices, unpack_indices
+        from applerum.engine.turboquant import pack_indices, unpack_indices
 
         indices = mx.array([0, 15, 3, 12, 7, 8, 1, 14], dtype=mx.uint8).reshape(
             1, 1, 1, 8
@@ -142,7 +142,7 @@ class TestQuantizeDequantize:
 
     def test_pack_unpack_2bit(self):
         """2-bit pack/unpack should roundtrip perfectly."""
-        from olmlx.engine.turboquant import pack_indices, unpack_indices
+        from applerum.engine.turboquant import pack_indices, unpack_indices
 
         indices = mx.array([0, 3, 1, 2, 3, 0, 2, 1], dtype=mx.uint8).reshape(1, 1, 1, 8)
         packed = pack_indices(indices, bits=2)
@@ -152,7 +152,7 @@ class TestQuantizeDequantize:
 
     def test_roundtrip_mse_4bit(self):
         """4-bit roundtrip should have low MSE."""
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -172,7 +172,7 @@ class TestQuantizeDequantize:
 
     def test_roundtrip_mse_2bit(self):
         """2-bit roundtrip has higher MSE but still bounded."""
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -190,7 +190,7 @@ class TestQuantizeDequantize:
         assert relative_mse < 0.25, f"2-bit relative MSE {relative_mse} too high"
 
     def test_output_shapes(self):
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -209,7 +209,7 @@ class TestQuantizeDequantize:
         assert x_hat.shape == x.shape
 
     def test_output_shapes_2bit(self):
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_quantize,
         )
@@ -224,7 +224,7 @@ class TestQuantizeDequantize:
 
     def test_batch_dimensions(self):
         """Should handle batch>1 and multiple heads."""
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -240,7 +240,7 @@ class TestQuantizeDequantize:
 
     def test_single_token(self):
         """Should work with seq_len=1 (decoding step)."""
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -266,7 +266,7 @@ class TestQuantizeDequantize:
 
         Fix: do normalization in float32 where 1e-8 is representable.
         """
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_quantize,
             unpack_indices,
@@ -289,7 +289,7 @@ class TestQuantizeDequantize:
 
     def test_norm_preservation(self):
         """Dequantized vectors should approximately preserve input norms."""
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -318,8 +318,8 @@ class TestTurboQuantKVCache:
     """Tests for the KV cache wrapper."""
 
     def _make_cache(self, bits=4, head_dim=64):
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         rot_k = TurboQuantRotation(head_dim=head_dim, seed=0)
         rot_v = TurboQuantRotation(head_dim=head_dim, seed=1)
@@ -384,8 +384,8 @@ class TestTurboQuantKVCache:
         """Storing a TurboQuant cache sheds its dequant buffers at the store
         chokepoint, so its RAM-budget footprint reflects the packed size —
         for EVERY store path, not just the post-generation one."""
-        from olmlx.engine.model_manager import CachedPromptState, PromptCacheStore
-        from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+        from applerum.engine.model_manager import CachedPromptState, PromptCacheStore
+        from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
         cache = self._make_cache(bits=4, head_dim=128)
         cache.update_and_fetch(
@@ -611,12 +611,12 @@ class TestTurboQuantKVCache:
     @pytest.mark.parametrize("n_steps", [1, 8, 64, 256, 257, 513])
     def test_incremental_dequant_matches_full_dequant(self, bits, n_steps):
         """Per-step incremental dequant must be bit-equal to full-cache dequant."""
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_quantize,
             turboquant_dequantize,
         )
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         B, H, D = 1, 2, 32
         mx.random.seed(42)
@@ -654,8 +654,8 @@ class TestTurboQuantKVCache:
     def test_trim_preserves_incremental_side_buffer(self):
         """After trim+resume, fetched tensors must match a fresh cache fed the
         equivalent sequence from scratch."""
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         B, H, D, bits = 1, 2, 32, 4
         mx.random.seed(123)
@@ -695,8 +695,8 @@ class TestTurboQuantKVCache:
         (where the old code's ``prev % self.step != 0`` truncation fallback
         does **not** apply); the side buffer must still splice correctly.
         """
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         B, H, D, bits = 1, 2, 32, 4
         mx.random.seed(321)
@@ -735,8 +735,8 @@ class TestTurboQuantKVCache:
         ``update_and_fetch`` appends new tokens starting at ``step``, it must
         overwrite that stale range before returning it.
         """
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         B, H, D, bits = 1, 2, 32, 4
         step = TurboQuantKVCache.step  # 256
@@ -784,8 +784,8 @@ class TestTurboQuantKVCache:
     def test_dtype_change_is_rejected(self):
         """Changing keys.dtype across update_and_fetch must raise, not mix
         dtypes in the side-buffer grow path."""
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         B, H, D = 1, 2, 32
         rk = TurboQuantRotation(head_dim=D, seed=55)
@@ -804,8 +804,8 @@ class TestTurboQuantKVCache:
         """A full trim resets ``_dequant_dtype``; a subsequent update with a
         different dtype must succeed (the lock is per cache lifetime, not per
         cache instance)."""
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         B, H, D = 1, 2, 32
         rk = TurboQuantRotation(head_dim=D, seed=57)
@@ -941,7 +941,7 @@ class TestTurboQuantKVCache:
         # 'Event-loop' thread (this test thread): the store-time shrink trim
         # (offset 600 -> 200 < capacity//2 fires the shrink branch), then the
         # store path's re-materialize.
-        from olmlx.utils.streaming import materialize_lazy_cache_state
+        from applerum.utils.streaming import materialize_lazy_cache_state
 
         got = cache.trim(400)
         assert got == 400 and cache.offset == 200
@@ -973,7 +973,7 @@ class TestMakeTurboQuantCache:
     def test_creates_correct_number_of_layers(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         model = MagicMock()
         model.layers = [MagicMock() for _ in range(4)]
@@ -986,7 +986,7 @@ class TestMakeTurboQuantCache:
     def test_each_layer_is_turboquant_cache(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import (
+        from applerum.engine.turboquant_cache import (
             TurboQuantKVCache,
             make_turboquant_cache,
         )
@@ -1002,7 +1002,7 @@ class TestMakeTurboQuantCache:
     def test_per_layer_different_rotations(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         model = MagicMock()
         model.layers = [MagicMock() for _ in range(2)]
@@ -1023,7 +1023,7 @@ class TestMakeTurboQuantCache:
         """
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import _detect_head_dim
+        from applerum.engine.turboquant_cache import _detect_head_dim
 
         class FakeArgs:
             num_key_value_heads = 4
@@ -1052,7 +1052,7 @@ class TestMakeTurboQuantCache:
         """When model.args.head_dim is missing, derive from k_proj weight shape."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         class FakeArgs:
             # Gemma 3 style: head_dim not in args, and hidden_size // num_heads is wrong
@@ -1074,7 +1074,7 @@ class TestMakeTurboQuantCache:
         """When model.args.head_dim is present, use it directly."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         model = MagicMock()
         model.layers = [MagicMock() for _ in range(1)]
@@ -1087,7 +1087,7 @@ class TestMakeTurboQuantCache:
         """VL models (e.g. Qwen3.5) store head_dim in args.text_config dict."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         class FakeArgs:
             text_config = {
@@ -1110,7 +1110,7 @@ class TestMakeTurboQuantCache:
         """VL models without explicit head_dim derive it from text_config."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         class FakeArgs:
             text_config = {"hidden_size": 3584, "num_attention_heads": 28}
@@ -1130,7 +1130,7 @@ class TestMakeTurboQuantCache:
 
         from mlx_lm.models.cache import ArraysCache, KVCache
 
-        from olmlx.engine.turboquant_cache import (
+        from applerum.engine.turboquant_cache import (
             TurboQuantKVCache,
             make_turboquant_cache,
         )
@@ -1164,7 +1164,7 @@ class TestMakeTurboQuantCache:
 
         from mlx_lm.models.cache import ArraysCache, KVCache
 
-        from olmlx.engine.turboquant_cache import (
+        from applerum.engine.turboquant_cache import (
             TurboQuantKVCache,
             make_turboquant_cache,
         )
@@ -1193,7 +1193,7 @@ class TestMakeTurboQuantCache:
         """Models without make_cache() get TurboQuantKVCache for all layers."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import (
+        from applerum.engine.turboquant_cache import (
             TurboQuantKVCache,
             make_turboquant_cache,
         )
@@ -1217,22 +1217,22 @@ class TestKvCacheQuantConfig:
     """Tests for the kv_cache_quant setting (now on Settings, not ExperimentalSettings)."""
 
     def test_default_is_none(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_KV_CACHE_QUANT", raising=False)
-        from olmlx.config import Settings
+        monkeypatch.delenv("APPLERUM_KV_CACHE_QUANT", raising=False)
+        from applerum.config import Settings
 
         s = Settings(_env_file=None)
         assert s.kv_cache_quant is None
 
     def test_turboquant_4(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "turboquant:4")
-        from olmlx.config import Settings
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "turboquant:4")
+        from applerum.config import Settings
 
         s = Settings(_env_file=None)
         assert s.kv_cache_quant == "turboquant:4"
 
     def test_turboquant_2(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "turboquant:2")
-        from olmlx.config import Settings
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "turboquant:2")
+        from applerum.config import Settings
 
         s = Settings(_env_file=None)
         assert s.kv_cache_quant == "turboquant:2"
@@ -1241,9 +1241,9 @@ class TestKvCacheQuantConfig:
         """Unsupported bit-width should fail at config validation time."""
         from pydantic import ValidationError
 
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "turboquant:3")
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "turboquant:3")
         with pytest.raises(ValidationError):
-            from olmlx.config import Settings
+            from applerum.config import Settings
 
             Settings(_env_file=None)
 
@@ -1251,27 +1251,27 @@ class TestKvCacheQuantConfig:
         """Malformed value without bits should fail at config validation."""
         from pydantic import ValidationError
 
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "turboquant:")
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "turboquant:")
         with pytest.raises(ValidationError):
-            from olmlx.config import Settings
+            from applerum.config import Settings
 
             Settings(_env_file=None)
 
     def test_unknown_method_rejected(self, monkeypatch):
         from pydantic import ValidationError
 
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "foo:4")
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "foo:4")
         with pytest.raises(ValidationError):
-            from olmlx.config import Settings
+            from applerum.config import Settings
 
             Settings(_env_file=None)
 
     def test_bare_string_rejected(self, monkeypatch):
         from pydantic import ValidationError
 
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "turboquant")
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "turboquant")
         with pytest.raises(ValidationError):
-            from olmlx.config import Settings
+            from applerum.config import Settings
 
             Settings(_env_file=None)
 
@@ -1287,8 +1287,8 @@ class TestInferenceIntegration:
     def test_make_turboquant_prompt_cache_creates_turboquant(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.inference import _make_turboquant_prompt_cache
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.inference import _make_turboquant_prompt_cache
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         model = MagicMock()
         model.layers = [MagicMock() for _ in range(2)]
@@ -1301,7 +1301,7 @@ class TestInferenceIntegration:
     def test_make_turboquant_prompt_cache_bits(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.inference import _make_turboquant_prompt_cache
+        from applerum.engine.inference import _make_turboquant_prompt_cache
 
         model = MagicMock()
         model.layers = [MagicMock() for _ in range(1)]
@@ -1318,13 +1318,13 @@ class TestBitsValidation:
     """Validate that unsupported bit-widths raise clear errors."""
 
     def test_invalid_bits_raises(self):
-        from olmlx.engine.turboquant import get_codebook
+        from applerum.engine.turboquant import get_codebook
 
         with pytest.raises(ValueError, match="TurboQuant supports"):
             get_codebook(bits=3, dim=128)
 
     def test_valid_bits_no_error(self):
-        from olmlx.engine.turboquant import get_codebook
+        from applerum.engine.turboquant import get_codebook
 
         get_codebook(bits=2, dim=128)
         get_codebook(bits=4, dim=128)
@@ -1334,9 +1334,9 @@ class TestDiskCacheGuard:
     """Verify TurboQuant caches are not saved to disk."""
 
     def test_turboquant_cache_not_serializable(self):
-        from olmlx.engine.model_manager import _is_serializable_cache
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.model_manager import _is_serializable_cache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         rot = TurboQuantRotation(head_dim=64, seed=0)
         cache = [TurboQuantKVCache(bits=4, rotation_key=rot, rotation_value=rot)]
@@ -1345,7 +1345,7 @@ class TestDiskCacheGuard:
     def test_standard_cache_serializable(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.model_manager import _is_serializable_cache
+        from applerum.engine.model_manager import _is_serializable_cache
 
         cache = [KVCache()]
         assert _is_serializable_cache(cache)
@@ -1354,9 +1354,9 @@ class TestDiskCacheGuard:
         """Mixed KVCache + TurboQuantKVCache list must block disk offload."""
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.model_manager import _is_serializable_cache
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.model_manager import _is_serializable_cache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         rot = TurboQuantRotation(head_dim=64, seed=0)
         cache = [
@@ -1372,7 +1372,7 @@ class TestDetectHeadDim:
     def test_from_args(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import _detect_head_dim
+        from applerum.engine.turboquant_cache import _detect_head_dim
 
         model = MagicMock(spec=[])
         model.args = MagicMock(spec=[])
@@ -1383,7 +1383,7 @@ class TestDetectHeadDim:
         """Falls back to model.config when model.args is missing."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import _detect_head_dim
+        from applerum.engine.turboquant_cache import _detect_head_dim
 
         model = MagicMock(spec=[])
         model.config = MagicMock(spec=[])
@@ -1394,7 +1394,7 @@ class TestDetectHeadDim:
         """Falls back to hidden_size // num_attention_heads via config."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.turboquant_cache import _detect_head_dim
+        from applerum.engine.turboquant_cache import _detect_head_dim
 
         model = MagicMock(spec=[])
         model.config = MagicMock(spec=[])
@@ -1423,7 +1423,7 @@ class TestRotationCrossThreadStreamSafety:
     def _build_on_thread(self, head_dim: int, seed: int):
         import threading
 
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant import TurboQuantRotation
 
         holder: dict = {}
 
@@ -1456,7 +1456,7 @@ class TestRotationCrossThreadStreamSafety:
     def test_quantize_eval_safe_from_other_thread(self):
         import threading
 
-        from olmlx.engine.turboquant import turboquant_quantize
+        from applerum.engine.turboquant import turboquant_quantize
 
         rot = self._build_on_thread(head_dim=64, seed=2)
         errors: list[Exception] = []
@@ -1495,7 +1495,7 @@ class TestCodebookCrossThreadStreamSafety:
     def test_codebook_built_on_one_thread_eval_safe_on_another(self):
         import threading
 
-        from olmlx.engine import turboquant
+        from applerum.engine import turboquant
 
         # Force the *build* to happen on the builder thread, not the consumer:
         # drop any entry a prior test cached on this (the main) thread.

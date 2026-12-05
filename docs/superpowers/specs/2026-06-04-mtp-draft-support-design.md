@@ -77,12 +77,12 @@ Risks below.
 
 ## Architecture
 
-### New module: `olmlx/engine/mtp/`
+### New module: `applerum/engine/mtp/`
 - `__init__.py`
 - `draft_model.py` — `MTPConfig`, `MTPDraftModel`
 - `decoder.py` — `MTPDecoder`
 
-No changes to `olmlx/engine/eagle/*`. The shared, already-extracted helpers are
+No changes to `applerum/engine/eagle/*`. The shared, already-extracted helpers are
 reused as-is.
 
 ### `MTPDraftModel` (`draft_model.py`)
@@ -140,14 +140,14 @@ hidden-capture point without touching EAGLE:
 
 ### Loader + registry wiring
 
-`olmlx/engine/registry.py`:
+`applerum/engine/registry.py`:
 - Add `"mtp"` to the `SpeculativeStrategy` literal and
   `_VALID_SPECULATIVE_STRATEGIES`.
 - No new config fields. Reuses `speculative_strategy="mtp"`,
   `speculative_draft_model=<mtp head repo>`, `speculative_tokens` (→ `block_size`,
   default from the head config when unset).
 
-`olmlx/engine/model_manager.py`:
+`applerum/engine/model_manager.py`:
 - Add a `spec_config.strategy == "mtp"` branch in the strategy dispatch →
   `_load_mtp_decoder(model, spec_config)`.
 - `_load_mtp_decoder`: `_resolve_draft_path`; read head `config.json`; build
@@ -186,7 +186,7 @@ TDD — failing tests first.
 Measured acceptance numbers reported back, as done for the Qwen3.5-4B draft.
 
 ## Out of scope
-- `olmlx mtp prepare` / any training (the head is pretrained).
+- `applerum mtp prepare` / any training (the head is pretrained).
 - Distributed inference.
 - MTP + flash_moe (mutually exclusive, by design).
 - Multi-layer MTP (`mtp_num_hidden_layers > 1`); config-driven but only depth 1

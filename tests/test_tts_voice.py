@@ -2,7 +2,7 @@
 
 import pytest
 
-from olmlx.engine.tts import KOKORO_VOICES, UnknownVoiceError, resolve_voice
+from applerum.engine.tts import KOKORO_VOICES, UnknownVoiceError, resolve_voice
 
 
 def test_openai_names_map_to_kokoro():
@@ -25,7 +25,7 @@ def test_unknown_voice_raises():
 
 
 def test_all_map_targets_are_real_voices():
-    from olmlx.engine.tts import OPENAI_VOICE_MAP
+    from applerum.engine.tts import OPENAI_VOICE_MAP
 
     for target in OPENAI_VOICE_MAP.values():
         assert target in KOKORO_VOICES

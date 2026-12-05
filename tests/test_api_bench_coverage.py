@@ -1,9 +1,9 @@
-"""Regression coverage for olmlx.bench.api_bench run/orchestration paths.
+"""Regression coverage for applerum.bench.api_bench run/orchestration paths.
 
 Focuses on the previously-uncovered logic: run_single (streaming + non-stream
 timing, tps source selection, error handling, token estimation fallback),
 _warmup / _unload best-effort wrappers, _print_table fallback rendering,
-build_arg_parser defaults, _get_olmlx_version, and the main() sweep loop.
+build_arg_parser defaults, _get_applerum_version, and the main() sweep loop.
 
 All HTTP is faked — no network, no real server. httpx is only used to build
 Response objects and to be the type the code calls; a FakeClient stands in for
@@ -18,19 +18,19 @@ import json
 import httpx
 import pytest
 
-from olmlx.bench import api_bench
-from olmlx.bench.api_bench import (
+from applerum.bench import api_bench
+from applerum.bench.api_bench import (
     OllamaChatAdapter,
     OpenAIChatAdapter,
     RunRecord,
-    _get_olmlx_version,
+    _get_applerum_version,
     _print_table,
     _unload,
     _warmup,
     build_arg_parser,
     run_single,
 )
-from olmlx.bench.prompts import BenchPrompt
+from applerum.bench.prompts import BenchPrompt
 
 
 _DUMMY_REQ = httpx.Request("POST", "http://x/api/chat")
@@ -413,20 +413,20 @@ def test_print_table_fallback_handles_none_float(monkeypatch, capsys):
     assert "-" in out
 
 
-def test_get_olmlx_version_returns_string():
-    v = _get_olmlx_version()
+def test_get_applerum_version_returns_string():
+    v = _get_applerum_version()
     assert isinstance(v, str)
     assert v != ""
 
 
-def test_get_olmlx_version_unknown_on_lookup_failure(monkeypatch):
+def test_get_applerum_version_unknown_on_lookup_failure(monkeypatch):
     import importlib.metadata as md
 
     def boom(_name):
         raise md.PackageNotFoundError("x")
 
     monkeypatch.setattr(md, "version", boom)
-    assert _get_olmlx_version() == "unknown"
+    assert _get_applerum_version() == "unknown"
 
 
 def test_arg_parser_defaults():
@@ -543,7 +543,7 @@ def test_main_empty_models_raises(monkeypatch):
 
 
 def test_main_default_output_path_under_home(tmp_path, monkeypatch):
-    # Redirect Path.home() so the default ~/.olmlx/bench path lands in tmp_path.
+    # Redirect Path.home() so the default ~/.applerum/bench path lands in tmp_path.
     monkeypatch.setattr(api_bench.Path, "home", staticmethod(lambda: tmp_path))
     client = FakeClient(
         post_responses=[
@@ -572,6 +572,6 @@ def test_main_default_output_path_under_home(tmp_path, monkeypatch):
         ]
     )
     assert rc == 0
-    bench_dir = tmp_path / ".olmlx" / "bench"
+    bench_dir = tmp_path / ".applerum" / "bench"
     written = list(bench_dir.glob("api_bench_*.json"))
     assert len(written) == 1

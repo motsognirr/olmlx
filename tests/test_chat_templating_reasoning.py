@@ -1,9 +1,9 @@
-"""reasoning_effort plumbing in olmlx.engine.chat_templating."""
+"""reasoning_effort plumbing in applerum.engine.chat_templating."""
 
 from unittest.mock import MagicMock
 
-from olmlx.engine.chat_templating import apply_chat_template_text
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.engine.chat_templating import apply_chat_template_text
+from applerum.engine.template_caps import TemplateCaps
 
 
 def _capturing_tokenizer():

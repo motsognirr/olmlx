@@ -1,11 +1,11 @@
-"""Tests for olmlx.routers.status."""
+"""Tests for applerum.routers.status."""
 
 import json
 import time
 
 import pytest
 
-from olmlx import __version__
+from applerum import __version__
 
 
 class TestStatusRouter:
@@ -87,7 +87,7 @@ class TestStatusRouter:
     async def test_ps_rederives_stale_manifest_parameter_size(self, app_client):
         """#741: /api/ps must apply the #702 stale-manifest refresh rather than
         trusting a manifest written by an older estimator."""
-        from olmlx.models.store import _ESTIMATOR_VERSION
+        from applerum.models.store import _ESTIMATOR_VERSION
 
         lm = app_client._transport.app.state.model_manager._loaded["qwen3:latest"]
         store = app_client._transport.app.state.model_store
@@ -165,7 +165,7 @@ class TestStatusRouter:
         """ps includes cache_metrics from the loaded model's prompt_cache_store."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore
+        from applerum.engine.prompt_cache import CachedPromptState, PromptCacheStore
 
         # Set up a model with a PromptCacheStore and some cache activity
         lm = app_client._transport.app.state.model_manager._loaded["qwen3:latest"]
@@ -189,7 +189,7 @@ class TestStatusRouter:
         from copy import copy
         from unittest.mock import MagicMock
 
-        from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore
+        from applerum.engine.prompt_cache import CachedPromptState, PromptCacheStore
 
         manager = app_client._transport.app.state.model_manager
         first = manager._loaded["qwen3:latest"]

@@ -1,4 +1,4 @@
-"""Tests for ``olmlx dflash prepare`` — DFlash draft training.
+"""Tests for ``applerum dflash prepare`` — DFlash draft training.
 
 These tests exercise the full pipeline against a synthetic target so
 they run without network access and without downloading any real
@@ -165,7 +165,7 @@ def _write_target_config(tmp_path: Path, vocab_size: int, hidden_size: int) -> P
 
 class TestEvenlySpaced:
     def test_picks_inner_indices(self):
-        from olmlx.engine.dflash.prepare import _evenly_spaced
+        from applerum.engine.dflash.prepare import _evenly_spaced
 
         # 32-layer target, 4 hooks
         ids = _evenly_spaced(32, 4)
@@ -176,7 +176,7 @@ class TestEvenlySpaced:
         assert len(set(ids)) == 4
 
     def test_handles_small_targets(self):
-        from olmlx.engine.dflash.prepare import _evenly_spaced
+        from applerum.engine.dflash.prepare import _evenly_spaced
 
         ids = _evenly_spaced(2, 4)
         # When k >= num_layers, returns the full layer range.
@@ -188,7 +188,7 @@ class TestEvenlySpaced:
         skipping the embedding-adjacent layer 0 and the lm_head-adjacent
         last two layers). See gh#317 (Gap 4).
         """
-        from olmlx.engine.dflash.prepare import _evenly_spaced
+        from applerum.engine.dflash.prepare import _evenly_spaced
 
         assert _evenly_spaced(32, 5) == [1, 8, 15, 22, 29]
 
@@ -201,7 +201,7 @@ class TestEvenlySpaced:
         the boundary. The degenerate fallback (``N-3 < k``) is
         covered by ``test_degenerate_fallback_returns_k_unique_indices``.
         """
-        from olmlx.engine.dflash.prepare import _evenly_spaced
+        from applerum.engine.dflash.prepare import _evenly_spaced
 
         for n in (12, 24, 32, 48, 80):
             for k in range(2, min(n - 3, 8) + 1):
@@ -223,7 +223,7 @@ class TestEvenlySpaced:
         an explicit test prevents a future refactor from silently
         re-introducing the rounding-collision bug.
         """
-        from olmlx.engine.dflash.prepare import _evenly_spaced
+        from applerum.engine.dflash.prepare import _evenly_spaced
 
         # ``(num_layers, k)`` pairs that exercise the fallback:
         # ``num_layers - 3 < k`` but ``k < num_layers``.
@@ -249,19 +249,19 @@ class TestEvenlySpaced:
 
 class TestResolveTargetLayerIds:
     def test_explicit_list(self):
-        from olmlx.engine.dflash.prepare import _resolve_target_layer_ids
+        from applerum.engine.dflash.prepare import _resolve_target_layer_ids
 
         out = _resolve_target_layer_ids([1, 5, 11], None, 16)
         assert out == [1, 5, 11]
 
     def test_out_of_range_raises(self):
-        from olmlx.engine.dflash.prepare import _resolve_target_layer_ids
+        from applerum.engine.dflash.prepare import _resolve_target_layer_ids
 
         with pytest.raises(ValueError, match="out of range"):
             _resolve_target_layer_ids([3, 99], None, 16)
 
     def test_default_when_none(self):
-        from olmlx.engine.dflash.prepare import _resolve_target_layer_ids
+        from applerum.engine.dflash.prepare import _resolve_target_layer_ids
 
         out = _resolve_target_layer_ids(None, 4, 16)
         assert len(out) == 4
@@ -269,7 +269,7 @@ class TestResolveTargetLayerIds:
 
 class TestDraftConfigDerivation:
     def test_inherits_target_dims(self):
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "vocab_size": 32000,
@@ -304,7 +304,7 @@ class TestDraftConfigDerivation:
         # ``hidden_size // 64``, silently producing 2× too many heads
         # for the dominant 128-dim head convention. The field is now
         # required so a malformed/minimal config fails loudly.
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "vocab_size": 32000,
@@ -329,7 +329,7 @@ class TestDraftConfigDerivation:
         # read KeyErrors. The builder must descend into ``text_config`` when
         # present, otherwise the only Qwen3.6 target on disk can't have a
         # DFlash draft trained for it at all.
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "model_type": "qwen3_5_moe",
@@ -373,7 +373,7 @@ class TestDraftConfigDerivation:
         would produce a silently misconfigured draft and only show up
         as poor acceptance at inference time.
         """
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "model_type": "qwen3_5_moe",
@@ -414,7 +414,7 @@ class TestDraftConfigDerivation:
         long-context targets — silently producing a misconfigured
         draft.
         """
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "model_type": "future_vlm",
@@ -444,7 +444,7 @@ class TestDraftConfigDerivation:
         drop scaling, producing a draft whose RoPE doesn't match the
         target's effective frequencies.
         """
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "model_type": "qwen3_5_moe",
@@ -475,7 +475,7 @@ class TestDraftConfigDerivation:
         # long-context targets actually use, so silently falling back
         # to it produces a draft whose RoPE is incompatible with the
         # context positions the target was trained on.
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "vocab_size": 32000,
@@ -506,7 +506,7 @@ class TestDraftConfigDerivation:
         returns None when the dict is {"full_attention": {...}, "sliding_attention":
         {...}}. The fix must walk the sub-dicts and prefer "full_attention".
         """
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "model_type": "gemma4",
@@ -552,7 +552,7 @@ class TestDraftConfigDerivation:
         DraftConfig.final_logit_softcapping defaults to None so without the fix
         the draft skips softcapping at both train and infer time.
         """
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "vocab_size": 262144,
@@ -577,7 +577,7 @@ class TestDraftConfigDerivation:
 
     def test_final_logit_softcapping_absent_stays_none(self):
         """Models without softcapping must produce DraftConfig.final_logit_softcapping=None."""
-        from olmlx.engine.dflash.prepare import _build_draft_config
+        from applerum.engine.dflash.prepare import _build_draft_config
 
         target_cfg = {
             "vocab_size": 32000,
@@ -654,7 +654,7 @@ class TestDraftLossPadMasking:
     def test_no_pad_id_preserves_legacy_behavior(self):
         # Backward compat: callers that don't supply pad_token_id still
         # see the old uniform-mean reduction.
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # Logits sharply peak at index 1 in every batch position.
@@ -675,7 +675,7 @@ class TestDraftLossPadMasking:
         # Every target is the pad id → no real positions → loss is
         # exactly 0 (vs. the unmasked path, which would also approach 0
         # via lm_head's identity-bias and look misleadingly identical).
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # Pick a logit shape that would *not* trivially zero-out without
@@ -697,7 +697,7 @@ class TestDraftLossPadMasking:
         # Real target at position 0 (loss ~0), pad at positions 1-2.
         # Without masking, mean is dragged toward (real_loss + 2*pad_loss)/3.
         # With masking, mean equals real_loss alone.
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # Logits peak at id=1 sharply; real target uses id=1 → near-zero
@@ -723,7 +723,7 @@ class TestDraftLossPadMasking:
         # loss is exactly 0.0 — even though a non-zero KL would
         # otherwise dominate via the (1 - alpha) * CE + alpha * T^2 *
         # KL mix.
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # Logits sharply favor id=1 in both draft and target — CE is
@@ -765,8 +765,8 @@ class TestDraftLossPadMasking:
         unpadded prefix, so trailing-pad windows can't reach the loss
         and the mask is redundant.
         """
-        from olmlx.engine.dflash import prepare as prepare_mod
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -847,7 +847,7 @@ class TestDraftLossPadMasking:
         # the loss is ``0.5 * CE_real + 0.5 * KL_real``. Both pieces
         # individually approach zero when draft and target both peak at
         # the real target id.
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # Both draft and target sharply favor id=1 at every position.
@@ -892,7 +892,7 @@ class TestPerPositionLossWeighting:
         the existing tests pass unchanged and existing checkpoints
         remain reproducible.
         """
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # Construct a CE that depends on position so weighted and
@@ -924,7 +924,7 @@ class TestPerPositionLossWeighting:
         (hard) ones, producing a lower aggregate loss than the
         uniform-mean baseline on the same logits.
         """
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         per_pos_peaks = [1, 2, 2]
@@ -953,7 +953,7 @@ class TestPerPositionLossWeighting:
         for the CLI's escape hatch (operators sweeping the
         hyperparameter who want a no-weighting baseline).
         """
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         per_pos_peaks = [1, 2, 2]
@@ -984,7 +984,7 @@ class TestPerPositionLossWeighting:
         are reduced via the weighted mean. The all-pad case must still
         deliver exact 0.0 so the optimizer takes an honest no-op step.
         """
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         vocab = 8
         # All targets are pad → loss must be exactly 0 regardless of
@@ -1016,8 +1016,8 @@ class TestSliceMatchesInferenceConvention:
         """Inspect the ``target_hidden`` shape fed into ``_draft_loss``:
         its sequence dim must equal the pivot ``p``, not ``p + 1``.
         """
-        from olmlx.engine.dflash import prepare as prepare_mod
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -1077,7 +1077,7 @@ class TestPivotSelection:
     window."""
 
     def test_returns_pivot_inside_real_content(self):
-        from olmlx.engine.dflash.prepare import _select_pivot
+        from applerum.engine.dflash.prepare import _select_pivot
 
         # 2 rows, both with 20 real tokens then padding to 32.
         pad = 0
@@ -1102,7 +1102,7 @@ class TestPivotSelection:
         # Every row has fewer real tokens than ``2 * block_size + 1`` so
         # no pivot fits. The selector signals "skip" rather than picking
         # a degenerate position.
-        from olmlx.engine.dflash.prepare import _select_pivot
+        from applerum.engine.dflash.prepare import _select_pivot
 
         pad = 0
         seq_len = 32
@@ -1125,7 +1125,7 @@ class TestPivotSelection:
         boundary is at index 30; the global non-pad count is < 30. The
         helper must use the prefix boundary.
         """
-        from olmlx.engine.dflash.prepare import _select_pivot
+        from applerum.engine.dflash.prepare import _select_pivot
 
         pad = 0
         block_size = 2
@@ -1193,7 +1193,7 @@ class TestPivotSelection:
         # One row has 20 real tokens, the other only 10. The shared
         # pivot must respect the shorter row so that *every* row's
         # targets are real content.
-        from olmlx.engine.dflash.prepare import _select_pivot
+        from applerum.engine.dflash.prepare import _select_pivot
 
         pad = 0
         seq_len = 32
@@ -1219,7 +1219,7 @@ class TestSelectPivots:
         — the multi-window code path collapses to the legacy single
         pivot when num_windows=1."""
         import random
-        from olmlx.engine.dflash.prepare import _select_pivot, _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivot, _select_pivots
 
         pad = 0
         block_size = 4
@@ -1236,7 +1236,7 @@ class TestSelectPivots:
         assert multi == [legacy]
 
     def test_returns_none_when_no_window_fits(self):
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -1265,7 +1265,7 @@ class TestSelectPivots:
         gh#382 review).
         """
         import random
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -1296,7 +1296,7 @@ class TestSelectPivots:
         actually fits — K is a target, not a guarantee. Non-overlap
         must hold across all seeds."""
         import random
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -1325,7 +1325,7 @@ class TestSelectPivots:
     def test_pivots_stay_in_unpadded_prefix(self):
         """With trailing padding, every selected pivot must satisfy
         p + block_size < min_real so targets land on real tokens."""
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -1358,7 +1358,7 @@ class TestSelectPivots:
 
 class TestTrainWindowsValidation:
     def test_zero_windows_raises(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1381,7 +1381,7 @@ class TestTrainWindowsValidation:
             )
 
     def test_negative_windows_raises(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
         with pytest.raises(ValueError, match="train_windows_per_step"):
@@ -1419,7 +1419,7 @@ class TestK1BitExactness:
 
     def test_k1_loss_matches_baseline_under_fixed_seed(self, tmp_path):
         import random
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1488,7 +1488,7 @@ class TestMultiWindowTraining:
     def test_k4_long_sequence_trains(self, tmp_path):
         import random
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1542,7 +1542,7 @@ class TestMultiWindowTraining:
         """
         import random
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1591,7 +1591,7 @@ class TestMultiWindowTraining:
         import logging
         import random
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1607,7 +1607,7 @@ class TestMultiWindowTraining:
                 pad = mx.zeros((2, 8), dtype=mx.int32)
                 yield mx.concatenate([real, pad], axis=1)
 
-        with caplog.at_level(logging.DEBUG, logger="olmlx.engine.dflash.prepare"):
+        with caplog.at_level(logging.DEBUG, logger="applerum.engine.dflash.prepare"):
             prepare_dflash_draft(
                 model_path=tmp_path,
                 steps=3,
@@ -1645,7 +1645,7 @@ class TestMultiWindowTraining:
         import logging
         import random
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1656,7 +1656,7 @@ class TestMultiWindowTraining:
             for _ in range(200):
                 yield mx.zeros((2, 32), dtype=mx.int32)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.dflash.prepare"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.dflash.prepare"):
             prepare_dflash_draft(
                 model_path=tmp_path,
                 steps=3,
@@ -1685,7 +1685,7 @@ class TestMultiWindowTraining:
         sliced K times, loss combines CE + KL per window then averages."""
         import random
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1729,8 +1729,8 @@ class TestMultiWindowTraining:
         """
         import random
 
-        from olmlx.engine.dflash import prepare as prepare_mod
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1816,8 +1816,8 @@ class TestSkippedBatchesPreserveStepBudget:
         ``steps=1``, it must run exactly once: the pad-only batch
         should be rejected before any target compute is spent.
         """
-        from olmlx.engine.dflash import prepare as prepare_mod
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -1874,7 +1874,7 @@ class TestSkippedBatchesPreserveStepBudget:
         """
         import logging
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -1887,7 +1887,7 @@ class TestSkippedBatchesPreserveStepBudget:
             while True:  # Truly infinite — mirrors HF streaming.
                 yield pad_only
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.dflash.prepare"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.dflash.prepare"):
             # Should terminate (via error log + break), not hang.
             # pad_token_id=0 is wired through _MockTokenizer so pad_for_pivot
             # is active — the consecutive_skips guard fires with an ERROR log
@@ -1922,7 +1922,7 @@ class TestSkippedBatchesPreserveStepBudget:
         """
         import logging
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -1937,7 +1937,7 @@ class TestSkippedBatchesPreserveStepBudget:
             for _ in range(10):
                 yield pad_only
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.dflash.prepare"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.dflash.prepare"):
             prepare_dflash_draft(
                 tmp_path,
                 steps=20,
@@ -1962,7 +1962,7 @@ class TestSkippedBatchesPreserveStepBudget:
         ), f"expected an under-training warning, got: {caplog.messages}"
 
     def test_skipped_batches_do_not_eat_step_budget(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -2017,7 +2017,7 @@ class TestSkippedBatchesPreserveStepBudget:
 
 class TestPrepareDflashDraft:
     def test_loss_decreases(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         # Seed for determinism; the synthetic-data + tiny-target setup
         # is noisy enough that an unseeded run occasionally fails to
@@ -2068,8 +2068,8 @@ class TestPrepareDflashDraft:
         assert tail < head, f"loss did not decrease: head={head}, tail={tail}"
 
     def test_saved_config_round_trips_through_loader(self, tmp_path):
-        from olmlx.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -2119,7 +2119,7 @@ class TestPrepareDflashDraft:
 
     def test_unpatches_on_failure(self, tmp_path, monkeypatch):
         """If training raises mid-loop, the target hooks must be uninstalled."""
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -2133,7 +2133,7 @@ class TestPrepareDflashDraft:
             return target, tok
 
         # Force the draft step to raise.
-        from olmlx.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash import prepare as prepare_mod
 
         def boom(*_a, **_kw):
             raise RuntimeError("simulated failure")
@@ -2156,7 +2156,7 @@ class TestPrepareDflashDraft:
         # The post-merge ``_patch_model`` API never sets
         # ``_hidden_states`` on the model (storage is caller-owned), so
         # the meaningful invariant is that no layer remains wrapped.
-        from olmlx.engine.dflash.decoder import _LayerHook, _get_layers
+        from applerum.engine.dflash.decoder import _LayerHook, _get_layers
 
         target = target_holder["target"]
         layers = _get_layers(target)
@@ -2177,7 +2177,7 @@ class TestPrepareDflashDraft:
         restores the old ``hi = seq - block_size - 1``, this test fails
         with ``ValueError: seq_len=... too small``.
         """
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         block_size = 2
@@ -2212,8 +2212,8 @@ class TestPrepareDflashDraft:
         a future regression even if no run happens to sample the
         boundary value.
         """
-        from olmlx.engine.dflash import prepare as prepare_mod
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         block_size = 2

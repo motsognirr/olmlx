@@ -21,7 +21,7 @@
 ### Task 1: Measured TTFT on the streaming decode span + log line
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (the streaming `generate_chat` decode loop, ~3688–3790)
+- Modify: `applerum/engine/inference.py` (the streaming `generate_chat` decode loop, ~3688–3790)
 - Test: `tests/test_inference.py` (add to the streaming test class alongside `test_streaming`, ~2153)
 
 **Interfaces:**
@@ -42,7 +42,7 @@ def otel_memory_exporter():
         InMemorySpanExporter,
     )
 
-    from olmlx.utils import tracing
+    from applerum.utils import tracing
 
     provider = TracerProvider()
     exporter = InMemorySpanExporter()
@@ -86,9 +86,9 @@ def otel_memory_exporter():
         mock_stream.__aiter__ = lambda self: self
         mock_stream.__anext__ = lambda self: anext_impl()
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ):
                 gen = await generate_completion(
                     mock_manager, "qwen3", "Hello", stream=True
@@ -116,7 +116,7 @@ Expected: FAIL — `ttft_ns` on the decode span equals the ~5µs heuristic value
 
 - [ ] **Step 3: Implement the measured TTFT**
 
-In `olmlx/engine/inference.py`, in the streaming decode block. First, just before the `async for token in stream:` loop (it sits inside `with Timer() as eval_timer:` around line 3688, right after `inf_start = time.monotonic()`), add the two capture locals:
+In `applerum/engine/inference.py`, in the streaming decode block. First, just before the `async for token in stream:` loop (it sits inside `with Timer() as eval_timer:` around line 3688, right after `inf_start = time.monotonic()`), add the two capture locals:
 
 ```python
             with Timer() as eval_timer:
@@ -179,9 +179,9 @@ Expected: PASS (both the new test and the existing `test_streaming`, confirming 
 - [ ] **Step 5: Commit**
 
 ```bash
-uv run ruff check olmlx/engine/inference.py tests/test_inference.py
-uv run ruff format olmlx/engine/inference.py tests/test_inference.py
-git add olmlx/engine/inference.py tests/test_inference.py
+uv run ruff check applerum/engine/inference.py tests/test_inference.py
+uv run ruff format applerum/engine/inference.py tests/test_inference.py
+git add applerum/engine/inference.py tests/test_inference.py
 git commit -m "feat(prefill): measure time-to-first-token on decode span (#503)"
 ```
 
@@ -190,8 +190,8 @@ git commit -m "feat(prefill): measure time-to-first-token on decode span (#503)"
 ### Task 2: Per-lane prefill breakdown on the spec.prefill span
 
 **Files:**
-- Modify: `olmlx/engine/spec_decoder_base.py` (`SpecDecoderBase.__init__`, `reset`, `prefill`)
-- Modify: `olmlx/engine/speculative.py` (`_drive_spec_prefill` + its two callers)
+- Modify: `applerum/engine/spec_decoder_base.py` (`SpecDecoderBase.__init__`, `reset`, `prefill`)
+- Modify: `applerum/engine/speculative.py` (`_drive_spec_prefill` + its two callers)
 - Test: `tests/test_speculative.py` (add to `TestChunkedPrefill`, ~337)
 
 **Interfaces:**
@@ -208,7 +208,7 @@ Add to `tests/test_speculative.py` inside `class TestChunkedPrefill`:
     def test_prefill_records_lane_breakdown(self):
         """SpeculativeDecoder.prefill populates _last_prefill_breakdown with
         per-lane timings and covered/fresh token counts."""
-        from olmlx.engine.speculative import _PREFILL_CHUNK, SpeculativeDecoder
+        from applerum.engine.speculative import _PREFILL_CHUNK, SpeculativeDecoder
 
         draft = _RecordingModel(MockModel(32, 16))
         target = _RecordingModel(MockModel(32, 16))
@@ -236,7 +236,7 @@ Expected: FAIL — `AttributeError: 'SpeculativeDecoder' object has no attribute
 
 - [ ] **Step 3a: Add the breakdown field + reset in the base**
 
-In `olmlx/engine/spec_decoder_base.py`, in `SpecDecoderBase.__init__` (after the `self._stats_accepted_draft: int = 0` line, ~318):
+In `applerum/engine/spec_decoder_base.py`, in `SpecDecoderBase.__init__` (after the `self._stats_accepted_draft: int = 0` line, ~318):
 
 ```python
         # Per-request prefill breakdown, populated by strategies that route
@@ -253,7 +253,7 @@ In `reset()`, alongside the other diagnostic resets (after `self._stats_accepted
 
 - [ ] **Step 3b: Surface the breakdown on the span in `prefill()`**
 
-In `olmlx/engine/spec_decoder_base.py`, replace the `prefill()` `with _tracing.span(...)` body (~354–368) so the span is bound and attributes are set after `_prefill_impl` succeeds:
+In `applerum/engine/spec_decoder_base.py`, replace the `prefill()` `with _tracing.span(...)` body (~354–368) so the span is bound and attributes are set after `_prefill_impl` succeeds:
 
 ```python
         with _tracing.span(
@@ -285,7 +285,7 @@ In `olmlx/engine/spec_decoder_base.py`, replace the `prefill()` `with _tracing.s
 
 - [ ] **Step 3c: Instrument `_drive_spec_prefill`**
 
-In `olmlx/engine/speculative.py`, add `import time` to the imports (after `import threading`, ~14):
+In `applerum/engine/speculative.py`, add `import time` to the imports (after `import threading`, ~14):
 
 ```python
 import threading
@@ -388,7 +388,7 @@ Then populate `breakdown` at the two `return` points. Wrap the tail of the funct
 
 - [ ] **Step 3d: Pass the breakdown from both callers**
 
-In `olmlx/engine/speculative.py`, in `SpeculativeDecoder._drive_segmented_prefill` (the `return _drive_spec_prefill(...)` at ~833), add the `breakdown` argument:
+In `applerum/engine/speculative.py`, in `SpeculativeDecoder._drive_segmented_prefill` (the `return _drive_spec_prefill(...)` at ~833), add the `breakdown` argument:
 
 ```python
         return _drive_spec_prefill(
@@ -430,9 +430,9 @@ Expected: PASS — the new test plus the existing `test_draft_prefill_chunks_lon
 - [ ] **Step 5: Commit**
 
 ```bash
-uv run ruff check olmlx/engine/spec_decoder_base.py olmlx/engine/speculative.py tests/test_speculative.py
-uv run ruff format olmlx/engine/spec_decoder_base.py olmlx/engine/speculative.py tests/test_speculative.py
-git add olmlx/engine/spec_decoder_base.py olmlx/engine/speculative.py tests/test_speculative.py
+uv run ruff check applerum/engine/spec_decoder_base.py applerum/engine/speculative.py tests/test_speculative.py
+uv run ruff format applerum/engine/spec_decoder_base.py applerum/engine/speculative.py tests/test_speculative.py
+git add applerum/engine/spec_decoder_base.py applerum/engine/speculative.py tests/test_speculative.py
 git commit -m "feat(prefill): per-lane spec prefill breakdown on span (#503)"
 ```
 
@@ -441,11 +441,11 @@ git commit -m "feat(prefill): per-lane spec prefill breakdown on span (#503)"
 ### Task 3: Deterministic `agentic-69k` bench prompt
 
 **Files:**
-- Modify: `olmlx/bench/prompts.py` (add body constant + `BenchPrompt`)
+- Modify: `applerum/bench/prompts.py` (add body constant + `BenchPrompt`)
 - Test: `tests/test_bench_prompts.py` (add category + length assertions)
 
 **Interfaces:**
-- Consumes: `BenchPrompt`, `PROMPTS` (both existing in `olmlx/bench/prompts.py`).
+- Consumes: `BenchPrompt`, `PROMPTS` (both existing in `applerum/bench/prompts.py`).
 - Produces: a `BenchPrompt(name="agentic-69k", category="agentic")` entry in `PROMPTS`.
 
 - [ ] **Step 1: Write the failing test**
@@ -481,7 +481,7 @@ Expected: FAIL — no `agentic` category / `agentic-69k` prompt exists.
 
 - [ ] **Step 3: Add the prompt**
 
-In `olmlx/bench/prompts.py`, after the `_LONG_CONTEXT_BODY` definition (~28), add a deterministic agentic code/log body sized for ~69k tokens (~276k chars at ~4 chars/token):
+In `applerum/bench/prompts.py`, after the `_LONG_CONTEXT_BODY` definition (~28), add a deterministic agentic code/log body sized for ~69k tokens (~276k chars at ~4 chars/token):
 
 ```python
 # Deterministic agentic "repo context" block — a realistic mix of code, diffs,
@@ -559,9 +559,9 @@ Expected: PASS (new test, updated `test_categories_covered`, and all existing pr
 - [ ] **Step 5: Commit**
 
 ```bash
-uv run ruff check olmlx/bench/prompts.py tests/test_bench_prompts.py
-uv run ruff format olmlx/bench/prompts.py tests/test_bench_prompts.py
-git add olmlx/bench/prompts.py tests/test_bench_prompts.py
+uv run ruff check applerum/bench/prompts.py tests/test_bench_prompts.py
+uv run ruff format applerum/bench/prompts.py tests/test_bench_prompts.py
+git add applerum/bench/prompts.py tests/test_bench_prompts.py
 git commit -m "feat(bench): deterministic agentic-69k prefill prompt (#503)"
 ```
 
@@ -587,7 +587,7 @@ heuristic (which still backs the client-facing Ollama/bench field, unchanged).
 `_drive_spec_prefill` records a per-lane breakdown (`target_lane_ns`,
 `draft_lane_ns`, `covered_tokens`, `fresh_tokens`, `n_target_chunks`) into
 `SpecDecoderBase._last_prefill_breakdown`, surfaced on the `spec.prefill` span.
-Drive the `agentic-69k` bench prompt (`olmlx bench run --prompts agentic-69k`)
+Drive the `agentic-69k` bench prompt (`applerum bench run --prompts agentic-69k`)
 to profile the long agentic prefill case.
 ```
 
@@ -598,12 +598,12 @@ Create `docs/superpowers/specs/2026-07-19-prefill-measurement-phase0-findings.md
 ```markdown
 # #503 Phase 0 — Prefill measurement findings
 
-**Status:** awaiting numbers (fill in after running `olmlx bench run --prompts agentic-69k`).
+**Status:** awaiting numbers (fill in after running `applerum bench run --prompts agentic-69k`).
 
 ## Setup
 - Model: <agentic model, e.g. Qwen3-32B-4bit>
 - Prompt: `agentic-69k` (~69k tokens, tool-defs system segment)
-- Command: `olmlx bench run --prompts agentic-69k --model <model>`
+- Command: `applerum bench run --prompts agentic-69k --model <model>`
 - Read: server log `prefill Xs (fresh F/N tok, cache-covered C)` + `decode`/`spec.prefill` span attrs.
 
 ## Numbers (TO FILL)

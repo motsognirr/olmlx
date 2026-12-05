@@ -35,7 +35,7 @@ import pytest
 
 @pytest.fixture
 def memory_exporter():
-    """Enable olmlx tracing against an in-memory OTel exporter; tear down after.
+    """Enable applerum tracing against an in-memory OTel exporter; tear down after.
 
     Shared by the tracing integration tests. Requires the [otel] dev deps
     (skips cleanly otherwise).
@@ -47,7 +47,7 @@ def memory_exporter():
         InMemorySpanExporter,
     )
 
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     exporter = InMemorySpanExporter()
     provider = TracerProvider()

@@ -1,9 +1,9 @@
-"""Vendored Flint architecture (olmlx.engine.backports) and its Flash-MoE router."""
+"""Vendored Flint architecture (applerum.engine.backports) and its Flash-MoE router."""
 
 import mlx.core as mx
 import mlx.nn as nn
 
-from olmlx.engine.backports import install_mlx_lm_backports
+from applerum.engine.backports import install_mlx_lm_backports
 
 _TINY_CONFIG = {
     "model_type": "flint",
@@ -66,7 +66,7 @@ def test_tiny_flint_forward_with_cache():
 
 
 def test_flash_moe_flint_matches_sparse_block():
-    from olmlx.engine.flash.flash_moe_model import _FlashMoEFlint, _is_flint_moe
+    from applerum.engine.flash.flash_moe_model import _FlashMoEFlint, _is_flint_moe
 
     model = _tiny_model()
     block = model.layers[1].mlp
@@ -85,13 +85,13 @@ def test_flash_moe_flint_matches_sparse_block():
 
 
 def test_failed_backport_is_logged_and_retried(monkeypatch, caplog):
-    import olmlx.engine.backports as bp
+    import applerum.engine.backports as bp
 
     monkeypatch.setattr(bp, "_installed", False)
     monkeypatch.setattr(
-        bp, "_BACKPORTS", {"nope_arch": "olmlx.engine.backports.does_not_exist"}
+        bp, "_BACKPORTS", {"nope_arch": "applerum.engine.backports.does_not_exist"}
     )
-    with caplog.at_level("WARNING", logger="olmlx.engine.backports"):
+    with caplog.at_level("WARNING", logger="applerum.engine.backports"):
         bp.install_mlx_lm_backports()  # must not raise
     assert "nope_arch" in caplog.text
     assert bp._installed is False  # not latched: the next load retries
@@ -101,7 +101,7 @@ def test_backport_non_import_error_is_contained(monkeypatch, caplog):
     """API drift surfacing as e.g. AttributeError must not break other loads."""
     import importlib
 
-    import olmlx.engine.backports as bp
+    import applerum.engine.backports as bp
 
     monkeypatch.setattr(bp, "_installed", False)
     monkeypatch.setattr(bp, "_warned", set())
@@ -111,7 +111,7 @@ def test_backport_non_import_error_is_contained(monkeypatch, caplog):
         raise AttributeError("mlx.nn has no attribute 'shard_linear'")
 
     monkeypatch.setattr(importlib, "import_module", boom)
-    with caplog.at_level("DEBUG", logger="olmlx.engine.backports"):
+    with caplog.at_level("DEBUG", logger="applerum.engine.backports"):
         bp.install_mlx_lm_backports()
         bp.install_mlx_lm_backports()
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
@@ -121,7 +121,7 @@ def test_backport_non_import_error_is_contained(monkeypatch, caplog):
 def test_flash_moe_qwen3_branch_rejects_shared_expert():
     import pytest
 
-    from olmlx.engine.flash.flash_moe_model import _FlashMoEQwen3
+    from applerum.engine.flash.flash_moe_model import _FlashMoEQwen3
 
     class _LinearGatedWithShared(nn.Module):
         def __init__(self):
@@ -138,7 +138,7 @@ def test_flash_moe_qwen3_branch_rejects_shared_expert():
 def test_flash_moe_qwen3_branch_rejects_share_expert_spelling():
     import pytest
 
-    from olmlx.engine.flash.flash_moe_model import _FlashMoEQwen3
+    from applerum.engine.flash.flash_moe_model import _FlashMoEQwen3
 
     class _Block(nn.Module):
         def __init__(self):

@@ -1,10 +1,10 @@
-"""Tests for olmlx.utils.timing."""
+"""Tests for applerum.utils.timing."""
 
 import time
 
 import pytest
 
-from olmlx.utils.timing import Timer, TimingStats
+from applerum.utils.timing import Timer, TimingStats
 
 
 class TestTimingStats:

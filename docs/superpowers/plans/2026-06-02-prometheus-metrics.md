@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Expose olmlx's existing operational metrics (request rates, TTFT, decode tok/s, token counts, prompt-cache/flash/speculative effectiveness, loaded-model gauges) at a Prometheus-scrapable `GET /metrics` endpoint.
+**Goal:** Expose applerum's existing operational metrics (request rates, TTFT, decode tok/s, token counts, prompt-cache/flash/speculative effectiveness, loaded-model gauges) at a Prometheus-scrapable `GET /metrics` endpoint.
 
-**Architecture:** Three collection layers in a single `olmlx/utils/metrics.py` module sharing one private `CollectorRegistry`: (1) a lazy custom `OlmlxStatsCollector` that reads `ModelManager` stats at scrape time for point-in-time gauges and process-global cumulative counters (folded via a `CounterAccumulator` so they survive model eviction), (2) HTTP middleware pushing request/duration/in-flight metrics and setting a `surface_var` ContextVar, and (3) engine instrumentation pushing per-generation inference metrics from two shared seams in `inference.py` plus the speculative streamer. Token/TTFT/tok-s values are read from the same finalized `TimingStats` the HTTP responses (and therefore `olmlx bench run`) use, so scraped values match bench within tolerance.
+**Architecture:** Three collection layers in a single `applerum/utils/metrics.py` module sharing one private `CollectorRegistry`: (1) a lazy custom `ApplerumStatsCollector` that reads `ModelManager` stats at scrape time for point-in-time gauges and process-global cumulative counters (folded via a `CounterAccumulator` so they survive model eviction), (2) HTTP middleware pushing request/duration/in-flight metrics and setting a `surface_var` ContextVar, and (3) engine instrumentation pushing per-generation inference metrics from two shared seams in `inference.py` plus the speculative streamer. Token/TTFT/tok-s values are read from the same finalized `TimingStats` the HTTP responses (and therefore `applerum bench run`) use, so scraped values match bench within tolerance.
 
 **Tech Stack:** Python, FastAPI/Starlette, `prometheus-client`, pytest/pytest-asyncio.
 
@@ -12,14 +12,14 @@
 
 ## File Structure
 
-- **new** `olmlx/utils/metrics.py` — registry, all metric objects, `CounterAccumulator`, `OlmlxStatsCollector`, and `observe_inference` / `record_speculative` / `record_http_request` helpers. Only module importing `prometheus_client`.
-- **new** `olmlx/routers/metrics.py` — `GET /metrics`.
+- **new** `applerum/utils/metrics.py` — registry, all metric objects, `CounterAccumulator`, `ApplerumStatsCollector`, and `observe_inference` / `record_speculative` / `record_http_request` helpers. Only module importing `prometheus_client`.
+- **new** `applerum/routers/metrics.py` — `GET /metrics`.
 - **new** `tests/test_metrics.py` — unit tests for helpers, accumulator, collector.
 - **new** `tests/test_routers_metrics.py` — endpoint + middleware + surface integration tests.
-- modify `olmlx/context.py` — add `surface_var`.
-- modify `olmlx/app.py` — `MetricsMiddleware`, include metrics router, register/unregister collector in `lifespan`.
-- modify `olmlx/engine/inference.py` — call `observe_inference` at the two shared text seams + the error path.
-- modify `olmlx/engine/speculative_stream.py` — call `record_speculative` in `_log_stats`.
+- modify `applerum/context.py` — add `surface_var`.
+- modify `applerum/app.py` — `MetricsMiddleware`, include metrics router, register/unregister collector in `lifespan`.
+- modify `applerum/engine/inference.py` — call `observe_inference` at the two shared text seams + the error path.
+- modify `applerum/engine/speculative_stream.py` — call `record_speculative` in `_log_stats`.
 - modify `pyproject.toml` — add `prometheus-client>=0.20`.
 - modify `CLAUDE.md` — document the endpoint under Key Design Decisions and the `/metrics` router in the structure block.
 
@@ -29,7 +29,7 @@
 
 **Files:**
 - Modify: `pyproject.toml:6-22` (core `dependencies`)
-- Create: `olmlx/utils/metrics.py`
+- Create: `applerum/utils/metrics.py`
 - Test: `tests/test_metrics.py`
 
 - [ ] **Step 1: Add the dependency**
@@ -52,15 +52,15 @@ Create `tests/test_metrics.py`:
 ```python
 from prometheus_client import generate_latest
 
-from olmlx.utils import metrics
+from applerum.utils import metrics
 
 
 def test_registry_exposes_metric_families():
     # Touch a counter so its family is emitted, then scrape.
     metrics.INFERENCE_REQUESTS.labels(model="m", surface="ollama").inc()
     body = generate_latest(metrics.REGISTRY).decode()
-    assert "olmlx_inference_requests_total" in body
-    assert "olmlx_http_requests_total" in body or "olmlx_http_requests" in body
+    assert "applerum_inference_requests_total" in body
+    assert "applerum_http_requests_total" in body or "applerum_http_requests" in body
 ```
 
 - [ ] **Step 4: Run it to verify it fails**
@@ -70,10 +70,10 @@ Expected: FAIL with `ModuleNotFoundError` / `AttributeError` (no `metrics` modul
 
 - [ ] **Step 5: Create the module with the registry and all metric objects**
 
-Create `olmlx/utils/metrics.py`:
+Create `applerum/utils/metrics.py`:
 
 ```python
-"""Prometheus metrics for olmlx (issue #371).
+"""Prometheus metrics for applerum (issue #371).
 
 This is the only module that imports ``prometheus_client``. Everything is
 registered against a private ``REGISTRY`` (not the global default) so tests get a
@@ -85,7 +85,7 @@ Three layers:
 * Push counters/histograms (HTTP middleware + engine inference seams) defined
   here as module-level metric objects.
 * Lazy gauges + process-global cumulative counters read from ``ModelManager`` at
-  scrape time via ``OlmlxStatsCollector`` (registered in ``app.lifespan``).
+  scrape time via ``ApplerumStatsCollector`` (registered in ``app.lifespan``).
 """
 
 from __future__ import annotations
@@ -95,45 +95,45 @@ from typing import TYPE_CHECKING
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
 if TYPE_CHECKING:
-    from olmlx.utils.timing import TimingStats
+    from applerum.utils.timing import TimingStats
 
 # Private registry — see module docstring.
 REGISTRY = CollectorRegistry()
 
 # --- Layer 2: HTTP middleware ---
 HTTP_REQUESTS = Counter(
-    "olmlx_http_requests_total",
+    "applerum_http_requests_total",
     "HTTP requests handled, by matched route template, method, and status.",
     ["path", "method", "status"],
     registry=REGISTRY,
 )
 HTTP_REQUEST_DURATION = Histogram(
-    "olmlx_http_request_duration_seconds",
+    "applerum_http_request_duration_seconds",
     "Wall-clock duration of HTTP requests, by route template and method.",
     ["path", "method"],
     registry=REGISTRY,
 )
 HTTP_IN_FLIGHT = Gauge(
-    "olmlx_http_requests_in_flight",
+    "applerum_http_requests_in_flight",
     "HTTP requests currently being handled.",
     registry=REGISTRY,
 )
 
 # --- Layer 3: engine inference ---
 INFERENCE_REQUESTS = Counter(
-    "olmlx_inference_requests_total",
+    "applerum_inference_requests_total",
     "Completed inference generations, by model and API surface.",
     ["model", "surface"],
     registry=REGISTRY,
 )
 INFERENCE_ERRORS = Counter(
-    "olmlx_inference_errors_total",
+    "applerum_inference_errors_total",
     "Inference generations that raised before completing.",
     ["model", "surface"],
     registry=REGISTRY,
 )
 INFERENCE_TOKENS = Counter(
-    "olmlx_inference_tokens_total",
+    "applerum_inference_tokens_total",
     "Tokens processed, by model, surface, and direction (prompt|completion).",
     ["model", "surface", "direction"],
     registry=REGISTRY,
@@ -141,14 +141,14 @@ INFERENCE_TOKENS = Counter(
 # Buckets sized for local single-box latencies (seconds).
 _LATENCY_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0)
 INFERENCE_TTFT = Histogram(
-    "olmlx_inference_ttft_seconds",
+    "applerum_inference_ttft_seconds",
     "Prefill time (time to first token), by model and surface.",
     ["model", "surface"],
     buckets=_LATENCY_BUCKETS,
     registry=REGISTRY,
 )
 INFERENCE_REQUEST_DURATION = Histogram(
-    "olmlx_inference_request_duration_seconds",
+    "applerum_inference_request_duration_seconds",
     "Total generation wall-clock duration, by model and surface.",
     ["model", "surface"],
     buckets=_LATENCY_BUCKETS,
@@ -156,7 +156,7 @@ INFERENCE_REQUEST_DURATION = Histogram(
 )
 _TOKS_BUCKETS = (1, 5, 10, 20, 40, 60, 80, 120, 200, 400, 800)
 INFERENCE_DECODE_TPS = Histogram(
-    "olmlx_inference_decode_tokens_per_second",
+    "applerum_inference_decode_tokens_per_second",
     "Decode throughput (tokens/sec) per generation, by model and surface.",
     ["model", "surface"],
     buckets=_TOKS_BUCKETS,
@@ -165,13 +165,13 @@ INFERENCE_DECODE_TPS = Histogram(
 
 # --- Speculative decoding ---
 SPECULATIVE_PROPOSED = Counter(
-    "olmlx_speculative_proposed_total",
+    "applerum_speculative_proposed_total",
     "Draft tokens proposed, by speculative strategy.",
     ["strategy"],
     registry=REGISTRY,
 )
 SPECULATIVE_ACCEPTED = Counter(
-    "olmlx_speculative_accepted_total",
+    "applerum_speculative_accepted_total",
     "Draft tokens accepted by target verification, by speculative strategy.",
     ["strategy"],
     registry=REGISTRY,
@@ -186,7 +186,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add pyproject.toml uv.lock olmlx/utils/metrics.py tests/test_metrics.py
+git add pyproject.toml uv.lock applerum/utils/metrics.py tests/test_metrics.py
 git commit -m "feat(metrics): add prometheus-client dep and metric registry (#371)"
 ```
 
@@ -195,13 +195,13 @@ git commit -m "feat(metrics): add prometheus-client dep and metric registry (#37
 ## Task 2: `observe_inference` helper
 
 **Files:**
-- Modify: `olmlx/utils/metrics.py`
-- Modify: `olmlx/context.py:5` (add `surface_var`)
+- Modify: `applerum/utils/metrics.py`
+- Modify: `applerum/context.py:5` (add `surface_var`)
 - Test: `tests/test_metrics.py`
 
 - [ ] **Step 1: Add `surface_var` to context (needed by the helper's fallback test)**
 
-In `olmlx/context.py`, after the `request_id_var` line (line 5), add:
+In `applerum/context.py`, after the `request_id_var` line (line 5), add:
 
 ```python
 # API surface for the current request: "ollama" | "openai" | "anthropic" |
@@ -214,7 +214,7 @@ surface_var: ContextVar[str] = ContextVar("surface", default="unknown")
 Add to `tests/test_metrics.py`:
 
 ```python
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 
 def _counter_value(counter, **labels):
@@ -266,7 +266,7 @@ def test_observe_inference_error_increments_error_counter():
 
 def test_observe_inference_matches_bench_tps():
     # Same TimingStats fed to bench's PromptResult must yield identical tok/s.
-    from olmlx.bench.results import PromptResult
+    from applerum.bench.results import PromptResult
 
     stats = TimingStats(
         prompt_eval_count=128,
@@ -285,23 +285,23 @@ def test_observe_inference_matches_bench_tps():
     assert metrics._decode_tps(stats) == pr.tokens_per_second
 ```
 
-> Note: `PromptResult` is a dataclass in `olmlx/bench/results.py`; if its constructor signature differs from the kwargs above when you implement, adjust the test to match the real fields (`eval_count`, `eval_duration_ns`, `prompt_eval_count`, `prompt_eval_duration_ns`, `total_duration_ns`, `status_code`). The assertion that matters is `metrics._decode_tps(stats) == pr.tokens_per_second`.
+> Note: `PromptResult` is a dataclass in `applerum/bench/results.py`; if its constructor signature differs from the kwargs above when you implement, adjust the test to match the real fields (`eval_count`, `eval_duration_ns`, `prompt_eval_count`, `prompt_eval_duration_ns`, `total_duration_ns`, `status_code`). The assertion that matters is `metrics._decode_tps(stats) == pr.tokens_per_second`.
 
 - [ ] **Step 3: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_metrics.py -k observe_inference -v`
-Expected: FAIL with `AttributeError: module 'olmlx.utils.metrics' has no attribute 'observe_inference'`.
+Expected: FAIL with `AttributeError: module 'applerum.utils.metrics' has no attribute 'observe_inference'`.
 
 - [ ] **Step 4: Implement the helper**
 
-Add to `olmlx/utils/metrics.py` (after the metric objects):
+Add to `applerum/utils/metrics.py` (after the metric objects):
 
 ```python
 def _decode_tps(stats: TimingStats) -> float:
     """Decode throughput in tokens/sec from a finalized TimingStats.
 
-    Mirrors ``olmlx.bench.results.PromptResult.tokens_per_second`` exactly so
-    scraped values match ``olmlx bench run`` on the same workload.
+    Mirrors ``applerum.bench.results.PromptResult.tokens_per_second`` exactly so
+    scraped values match ``applerum bench run`` on the same workload.
     """
     if stats.eval_count > 0 and stats.eval_duration > 0:
         return stats.eval_count / (stats.eval_duration / 1e9)
@@ -350,7 +350,7 @@ Expected: PASS (3 tests).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/utils/metrics.py olmlx/context.py tests/test_metrics.py
+git add applerum/utils/metrics.py applerum/context.py tests/test_metrics.py
 git commit -m "feat(metrics): observe_inference helper + surface_var (#371)"
 ```
 
@@ -359,7 +359,7 @@ git commit -m "feat(metrics): observe_inference helper + surface_var (#371)"
 ## Task 3: `record_speculative` helper with class→strategy mapping
 
 **Files:**
-- Modify: `olmlx/utils/metrics.py`
+- Modify: `applerum/utils/metrics.py`
 - Test: `tests/test_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -393,7 +393,7 @@ Expected: FAIL with `AttributeError: ... 'record_speculative'`.
 
 - [ ] **Step 3: Implement the helper**
 
-Add to `olmlx/utils/metrics.py`:
+Add to `applerum/utils/metrics.py`:
 
 ```python
 # Map decoder class name -> Prometheus strategy label. No strategy_name
@@ -426,7 +426,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/metrics.py tests/test_metrics.py
+git add applerum/utils/metrics.py tests/test_metrics.py
 git commit -m "feat(metrics): record_speculative helper (#371)"
 ```
 
@@ -435,7 +435,7 @@ git commit -m "feat(metrics): record_speculative helper (#371)"
 ## Task 4: `CounterAccumulator` (monotonic folding across eviction)
 
 **Files:**
-- Modify: `olmlx/utils/metrics.py`
+- Modify: `applerum/utils/metrics.py`
 - Test: `tests/test_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -469,7 +469,7 @@ Expected: FAIL with `AttributeError: ... 'CounterAccumulator'`.
 
 - [ ] **Step 3: Implement**
 
-Add to `olmlx/utils/metrics.py`:
+Add to `applerum/utils/metrics.py`:
 
 ```python
 class CounterAccumulator:
@@ -508,16 +508,16 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/metrics.py tests/test_metrics.py
+git add applerum/utils/metrics.py tests/test_metrics.py
 git commit -m "feat(metrics): monotonic CounterAccumulator (#371)"
 ```
 
 ---
 
-## Task 5: `OlmlxStatsCollector` (lazy gauges + folded counters)
+## Task 5: `ApplerumStatsCollector` (lazy gauges + folded counters)
 
 **Files:**
-- Modify: `olmlx/utils/metrics.py`
+- Modify: `applerum/utils/metrics.py`
 - Test: `tests/test_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -565,14 +565,14 @@ class _FakeManager:
 def test_collector_emits_gauges_and_folded_counters():
     reg = CollectorRegistry()
     manager = _FakeManager([_FakeLoadedModel("m1")])
-    collector = metrics.OlmlxStatsCollector(manager)
+    collector = metrics.ApplerumStatsCollector(manager)
     reg.register(collector)
     body = generate_latest(reg).decode()
-    assert "olmlx_loaded_models 1.0" in body
-    assert 'olmlx_model_size_bytes{model="m1"} 7000000.0' in body
-    assert 'olmlx_kv_cache_bytes{location="ram",model="m1"} 1024.0' in body
-    assert 'olmlx_kv_cache_bytes{location="disk",model="m1"} 2048.0' in body
-    assert 'olmlx_prompt_cache_lookups_total{kind="radix",model="m1",result="hit"} 5.0' in body
+    assert "applerum_loaded_models 1.0" in body
+    assert 'applerum_model_size_bytes{model="m1"} 7000000.0' in body
+    assert 'applerum_kv_cache_bytes{location="ram",model="m1"} 1024.0' in body
+    assert 'applerum_kv_cache_bytes{location="disk",model="m1"} 2048.0' in body
+    assert 'applerum_prompt_cache_lookups_total{kind="radix",model="m1",result="hit"} 5.0' in body
 
 
 def test_collector_safe_when_no_stores():
@@ -580,19 +580,19 @@ def test_collector_safe_when_no_stores():
     lm = _FakeLoadedModel("bare")
     lm.prompt_cache_store = None
     manager = _FakeManager([lm])
-    reg.register(metrics.OlmlxStatsCollector(manager))
+    reg.register(metrics.ApplerumStatsCollector(manager))
     body = generate_latest(reg).decode()  # must not raise
-    assert "olmlx_loaded_models 1.0" in body
+    assert "applerum_loaded_models 1.0" in body
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_metrics.py -k collector -v`
-Expected: FAIL with `AttributeError: ... 'OlmlxStatsCollector'`.
+Expected: FAIL with `AttributeError: ... 'ApplerumStatsCollector'`.
 
 - [ ] **Step 3: Implement the collector**
 
-Add to `olmlx/utils/metrics.py`. Add this import near the top with the other prometheus import:
+Add to `applerum/utils/metrics.py`. Add this import near the top with the other prometheus import:
 
 ```python
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
@@ -601,7 +601,7 @@ from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 Then add the collector class:
 
 ```python
-class OlmlxStatsCollector:
+class ApplerumStatsCollector:
     """Lazy collector: reads ModelManager stats at scrape time.
 
     Point-in-time values are emitted as gauges read fresh each scrape. Cumulative
@@ -621,51 +621,51 @@ class OlmlxStatsCollector:
             loaded = []
 
         loaded_g = GaugeMetricFamily(
-            "olmlx_loaded_models", "Models currently resident in memory."
+            "applerum_loaded_models", "Models currently resident in memory."
         )
         loaded_g.add_metric([], float(len(loaded)))
         yield loaded_g
 
         size_g = GaugeMetricFamily(
-            "olmlx_model_size_bytes", "Model weight size in bytes.", labels=["model"]
+            "applerum_model_size_bytes", "Model weight size in bytes.", labels=["model"]
         )
         refs_g = GaugeMetricFamily(
-            "olmlx_model_active_refs",
+            "applerum_model_active_refs",
             "Active inference references holding the model resident.",
             labels=["model"],
         )
         kv_g = GaugeMetricFamily(
-            "olmlx_kv_cache_bytes",
+            "applerum_kv_cache_bytes",
             "Prompt-cache KV bytes resident, by location.",
             labels=["model", "location"],
         )
         lookups_c = CounterMetricFamily(
-            "olmlx_prompt_cache_lookups_total",
+            "applerum_prompt_cache_lookups_total",
             "Prompt-cache lookups, by kind (cache_id|radix) and result (hit|miss).",
             labels=["model", "kind", "result"],
         )
         evict_c = CounterMetricFamily(
-            "olmlx_prompt_cache_evictions_total",
+            "applerum_prompt_cache_evictions_total",
             "Prompt-cache evictions, by location (ram|disk).",
             labels=["model", "location"],
         )
         expert_c = CounterMetricFamily(
-            "olmlx_flash_expert_cache_events_total",
+            "applerum_flash_expert_cache_events_total",
             "Flash-MoE expert cache events, by result (hit|miss|failure).",
             labels=["model", "result"],
         )
         expert_calls_c = CounterMetricFamily(
-            "olmlx_flash_expert_load_calls_total",
+            "applerum_flash_expert_load_calls_total",
             "Flash-MoE expert load_experts() invocations.",
             labels=["model"],
         )
         prefetch_c = CounterMetricFamily(
-            "olmlx_flash_prefetch_events_total",
+            "applerum_flash_prefetch_events_total",
             "Flash prefetch events, by result (hit|miss|failure).",
             labels=["model", "result"],
         )
         prefetch_sub_c = CounterMetricFamily(
-            "olmlx_flash_prefetch_submitted_total",
+            "applerum_flash_prefetch_submitted_total",
             "Flash prefetch requests submitted.",
             labels=["model"],
         )
@@ -768,8 +768,8 @@ Expected: all PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/utils/metrics.py tests/test_metrics.py
-git commit -m "feat(metrics): lazy OlmlxStatsCollector for gauges + folded counters (#371)"
+git add applerum/utils/metrics.py tests/test_metrics.py
+git commit -m "feat(metrics): lazy ApplerumStatsCollector for gauges + folded counters (#371)"
 ```
 
 ---
@@ -777,7 +777,7 @@ git commit -m "feat(metrics): lazy OlmlxStatsCollector for gauges + folded count
 ## Task 6: `MetricsMiddleware` (HTTP metrics + surface_var)
 
 **Files:**
-- Modify: `olmlx/utils/metrics.py` (add `record_http_request` + `surface_for_path`)
+- Modify: `applerum/utils/metrics.py` (add `record_http_request` + `surface_for_path`)
 - Test: `tests/test_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -815,7 +815,7 @@ Expected: FAIL with `AttributeError`.
 
 - [ ] **Step 3: Implement**
 
-Add to `olmlx/utils/metrics.py`:
+Add to `applerum/utils/metrics.py`:
 
 ```python
 def surface_for_path(path: str) -> str:
@@ -845,7 +845,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/metrics.py tests/test_metrics.py
+git add applerum/utils/metrics.py tests/test_metrics.py
 git commit -m "feat(metrics): surface_for_path + record_http_request helpers (#371)"
 ```
 
@@ -854,7 +854,7 @@ git commit -m "feat(metrics): surface_for_path + record_http_request helpers (#3
 ## Task 7: `/metrics` router
 
 **Files:**
-- Create: `olmlx/routers/metrics.py`
+- Create: `applerum/routers/metrics.py`
 - Test: `tests/test_routers_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -865,7 +865,7 @@ Create `tests/test_routers_metrics.py`:
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from olmlx.routers import metrics as metrics_router
+from applerum.routers import metrics as metrics_router
 
 
 def _app():
@@ -879,24 +879,24 @@ def test_metrics_endpoint_returns_prometheus_text():
     resp = client.get("/metrics")
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/plain")
-    assert "olmlx_inference_requests_total" in resp.text
+    assert "applerum_inference_requests_total" in resp.text
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_routers_metrics.py::test_metrics_endpoint_returns_prometheus_text -v`
-Expected: FAIL with `ModuleNotFoundError: olmlx.routers.metrics`.
+Expected: FAIL with `ModuleNotFoundError: applerum.routers.metrics`.
 
 - [ ] **Step 3: Implement the router**
 
-Create `olmlx/routers/metrics.py`:
+Create `applerum/routers/metrics.py`:
 
 ```python
 from fastapi import APIRouter
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from olmlx.utils.metrics import REGISTRY
+from applerum.utils.metrics import REGISTRY
 
 router = APIRouter()
 
@@ -915,7 +915,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/metrics.py tests/test_routers_metrics.py
+git add applerum/routers/metrics.py tests/test_routers_metrics.py
 git commit -m "feat(metrics): GET /metrics router (#371)"
 ```
 
@@ -924,7 +924,7 @@ git commit -m "feat(metrics): GET /metrics router (#371)"
 ## Task 8: Wire middleware, router, and collector into `app.py`
 
 **Files:**
-- Modify: `olmlx/app.py` (imports, `MetricsMiddleware` class, `create_app`, `lifespan`)
+- Modify: `applerum/app.py` (imports, `MetricsMiddleware` class, `create_app`, `lifespan`)
 - Test: `tests/test_routers_metrics.py`
 
 - [ ] **Step 1: Write the failing integration test**
@@ -934,13 +934,13 @@ Add to `tests/test_routers_metrics.py`:
 ```python
 import time
 
-from olmlx.utils import metrics
-from olmlx.context import surface_var
+from applerum.utils import metrics
+from applerum.context import surface_var
 
 
 def test_metrics_middleware_counts_requests_and_sets_surface():
     from starlette.middleware.base import BaseHTTPMiddleware
-    from olmlx.app import MetricsMiddleware
+    from applerum.app import MetricsMiddleware
 
     app = FastAPI()
     app.add_middleware(MetricsMiddleware)
@@ -972,21 +972,21 @@ def test_metrics_middleware_counts_requests_and_sets_surface():
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_routers_metrics.py::test_metrics_middleware_counts_requests_and_sets_surface -v`
-Expected: FAIL with `ImportError: cannot import name 'MetricsMiddleware' from 'olmlx.app'`.
+Expected: FAIL with `ImportError: cannot import name 'MetricsMiddleware' from 'applerum.app'`.
 
 - [ ] **Step 3: Add the middleware class to `app.py`**
 
-In `olmlx/app.py`, add imports near the existing ones (after line 12, the `request_id_var` import):
+In `applerum/app.py`, add imports near the existing ones (after line 12, the `request_id_var` import):
 
 ```python
 import time
 
-from olmlx.context import surface_var
-from olmlx.routers import metrics as metrics_router
-from olmlx.utils import metrics as metrics_mod
+from applerum.context import surface_var
+from applerum.routers import metrics as metrics_router
+from applerum.utils import metrics as metrics_mod
 ```
 
-> If `olmlx.context` is already imported for `request_id_var`, fold `surface_var` into that existing import instead of adding a duplicate line.
+> If `applerum.context` is already imported for `request_id_var`, fold `surface_var` into that existing import instead of adding a duplicate line.
 
 Add the middleware class after `RequestIDMiddleware` (after line 168):
 
@@ -1042,9 +1042,9 @@ In `lifespan`, after `app.state.model_manager = manager` (line 113), add:
 
 ```python
     # Lazy gauge/counter collector reads the manager at scrape time.
-    from olmlx.utils.metrics import REGISTRY, OlmlxStatsCollector
+    from applerum.utils.metrics import REGISTRY, ApplerumStatsCollector
 
-    stats_collector = OlmlxStatsCollector(manager)
+    stats_collector = ApplerumStatsCollector(manager)
     REGISTRY.register(stats_collector)
     app.state.metrics_collector = stats_collector
 ```
@@ -1055,7 +1055,7 @@ In the shutdown section of `lifespan`, after `await manager.stop()` (line 120), 
     # Unregister so a subsequent create_app() (e.g. in tests) does not raise a
     # duplicate-collector error against the module-level REGISTRY.
     try:
-        from olmlx.utils.metrics import REGISTRY
+        from applerum.utils.metrics import REGISTRY
 
         REGISTRY.unregister(app.state.metrics_collector)
     except Exception:
@@ -1070,7 +1070,7 @@ Expected: all PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/app.py tests/test_routers_metrics.py
+git add applerum/app.py tests/test_routers_metrics.py
 git commit -m "feat(metrics): wire middleware, /metrics router, lazy collector into app (#371)"
 ```
 
@@ -1079,7 +1079,7 @@ git commit -m "feat(metrics): wire middleware, /metrics router, lazy collector i
 ## Task 9: Instrument the two shared inference seams in `inference.py`
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (streaming done-chunk seam ~3655; non-streaming return ~4072)
+- Modify: `applerum/engine/inference.py` (streaming done-chunk seam ~3655; non-streaming return ~4072)
 - Test: `tests/test_inference_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1087,7 +1087,7 @@ git commit -m "feat(metrics): wire middleware, /metrics router, lazy collector i
 Create `tests/test_inference_metrics.py`:
 
 ```python
-from olmlx.utils import metrics
+from applerum.utils import metrics
 
 
 def test_full_completion_inner_records_inference_metrics(monkeypatch):
@@ -1101,7 +1101,7 @@ def test_full_completion_inner_records_inference_metrics(monkeypatch):
     # Import inside the test so the monkeypatched symbol is what inference.py
     # resolves at call time (inference.py must reference metrics.observe_inference,
     # not a from-import bound at module load).
-    from olmlx.engine import inference  # noqa: F401
+    from applerum.engine import inference  # noqa: F401
 
     assert hasattr(inference, "observe_inference") is False or callable(
         metrics.observe_inference
@@ -1117,16 +1117,16 @@ Expected: PASS (guard test). Proceed to wire the call sites, then verify the bro
 
 - [ ] **Step 3: Add the import to `inference.py`**
 
-In `olmlx/engine/inference.py`, near the existing `from olmlx.utils.timing import Timer, TimingStats` (line 57), add:
+In `applerum/engine/inference.py`, near the existing `from applerum.utils.timing import Timer, TimingStats` (line 57), add:
 
 ```python
-from olmlx.context import surface_var
-from olmlx.utils import metrics as _metrics
+from applerum.context import surface_var
+from applerum.utils import metrics as _metrics
 ```
 
 - [ ] **Step 4: Instrument the non-streaming seam in `_full_completion_inner`**
 
-In `olmlx/engine/inference.py`, in `_full_completion_inner`, immediately before `return result_dict` (line 4079), add:
+In `applerum/engine/inference.py`, in `_full_completion_inner`, immediately before `return result_dict` (line 4079), add:
 
 ```python
     try:
@@ -1170,7 +1170,7 @@ Expected: no new failures introduced by the edits (pre-existing skips/failures u
 - [ ] **Step 8: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_metrics.py
+git add applerum/engine/inference.py tests/test_inference_metrics.py
 git commit -m "feat(metrics): instrument inference stream/non-stream seams (#371)"
 ```
 
@@ -1179,7 +1179,7 @@ git commit -m "feat(metrics): instrument inference stream/non-stream seams (#371
 ## Task 10: Record speculative acceptance in `speculative_stream.py`
 
 **Files:**
-- Modify: `olmlx/engine/speculative_stream.py` (`_log_stats`, ~line 93)
+- Modify: `applerum/engine/speculative_stream.py` (`_log_stats`, ~line 93)
 - Test: `tests/test_speculative_metrics.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1187,7 +1187,7 @@ git commit -m "feat(metrics): instrument inference stream/non-stream seams (#371
 Create `tests/test_speculative_metrics.py`:
 
 ```python
-from olmlx.utils import metrics
+from applerum.utils import metrics
 
 
 class _FakeDecoder:
@@ -1203,7 +1203,7 @@ def test_log_stats_records_speculative_counts(monkeypatch):
         "record_speculative",
         lambda decoder, proposed, accepted: recorded.append((proposed, accepted)),
     )
-    from olmlx.engine import speculative_stream
+    from applerum.engine import speculative_stream
 
     # Build the closure the generator uses and invoke it directly.
     decoder = _FakeDecoder()
@@ -1214,14 +1214,14 @@ def test_log_stats_records_speculative_counts(monkeypatch):
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_speculative_metrics.py -v`
-Expected: FAIL with `AttributeError: module 'olmlx.engine.speculative_stream' has no attribute '_emit_speculative_metrics'`.
+Expected: FAIL with `AttributeError: module 'applerum.engine.speculative_stream' has no attribute '_emit_speculative_metrics'`.
 
 - [ ] **Step 3: Add a small module-level helper and call it from `_log_stats`**
 
-In `olmlx/engine/speculative_stream.py`, add an import near the top (after line 17, the `StreamToken` import):
+In `applerum/engine/speculative_stream.py`, add an import near the top (after line 17, the `StreamToken` import):
 
 ```python
-from olmlx.utils import metrics as _metrics
+from applerum.utils import metrics as _metrics
 ```
 
 Add a module-level helper (place it above `speculative_stream_generate`, after the protocols ~line 34):
@@ -1257,7 +1257,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/speculative_stream.py tests/test_speculative_metrics.py
+git add applerum/engine/speculative_stream.py tests/test_speculative_metrics.py
 git commit -m "feat(metrics): record speculative acceptance per strategy (#371)"
 ```
 
@@ -1280,7 +1280,7 @@ In the Project Structure block under `routers/`, add a line:
 Add a Key Design Decisions bullet:
 
 ```markdown
-- **Prometheus metrics** (`utils/metrics.py`, `routers/metrics.py`): `GET /metrics` exposes operational metrics from a private `CollectorRegistry`. Three layers: HTTP middleware (`olmlx_http_*` request/duration/in-flight, sets `surface_var`), engine inference instrumentation reading the finalized `TimingStats` at the two shared seams in `inference.py` (`olmlx_inference_*` requests/errors/tokens/ttft/decode-tok-s — values match `bench run`), and a lazy `OlmlxStatsCollector` that reads `ModelManager` at scrape time for point-in-time gauges (loaded models, KV bytes) and process-global cumulative counters (prompt-cache / flash / speculative) folded through `CounterAccumulator` so they survive model eviction. Labels are bounded (model, surface, strategy, route template); no per-request labels.
+- **Prometheus metrics** (`utils/metrics.py`, `routers/metrics.py`): `GET /metrics` exposes operational metrics from a private `CollectorRegistry`. Three layers: HTTP middleware (`applerum_http_*` request/duration/in-flight, sets `surface_var`), engine inference instrumentation reading the finalized `TimingStats` at the two shared seams in `inference.py` (`applerum_inference_*` requests/errors/tokens/ttft/decode-tok-s — values match `bench run`), and a lazy `ApplerumStatsCollector` that reads `ModelManager` at scrape time for point-in-time gauges (loaded models, KV bytes) and process-global cumulative counters (prompt-cache / flash / speculative) folded through `CounterAccumulator` so they survive model eviction. Labels are bounded (model, surface, strategy, route template); no per-request labels.
 ```
 
 - [ ] **Step 2: Run the full test suite**
@@ -1293,13 +1293,13 @@ Expected: no new failures relative to a pre-change baseline.
 
 - [ ] **Step 3: Lint and format (project requirement before push)**
 
-Run: `uv run ruff check olmlx tests && uv run ruff format olmlx tests`
+Run: `uv run ruff check applerum tests && uv run ruff format applerum tests`
 Expected: clean (or auto-fixed). Re-run `ruff check` to confirm no remaining errors.
 
 - [ ] **Step 4: Smoke-test the endpoint against a running server (optional but recommended)**
 
-Run: `uv run olmlx &` then `curl -s localhost:11434/metrics | head -40`
-Expected: Prometheus exposition text including `olmlx_http_requests_total`, `olmlx_loaded_models`, `olmlx_inference_*` (families with no samples yet appear once touched). Stop the server afterward.
+Run: `uv run applerum &` then `curl -s localhost:11434/metrics | head -40`
+Expected: Prometheus exposition text including `applerum_http_requests_total`, `applerum_loaded_models`, `applerum_inference_*` (families with no samples yet appear once touched). Stop the server afterward.
 
 - [ ] **Step 5: Commit**
 
@@ -1313,5 +1313,5 @@ git commit -m "docs(metrics): document Prometheus /metrics endpoint (#371)"
 ## Self-Review Notes (addressed)
 
 - **Spec coverage:** prometheus_client integration (T1), counters requests/errors/tokens/spec/cache (T2,T3,T5), histograms TTFT/inter-token/duration — TTFT + duration + decode-tok/s in T2; "inter-token latency" is represented by decode-tok/s (its reciprocal) per the single-box scope, avoiding a redundant histogram. Gauges loaded-models/KV-bytes/flash occupancy — loaded-models + KV bytes in T5; flash occupancy intentionally omitted (no public accessor — documented in spec). ExpertCacheStats/PrefetchStats/prompt-cache surfaced (T5). Acceptance: "matches bench" (T2 bench-parity test), "no latency regression" (lazy gauges + cheap counter incs), "bounded cardinality" (bounded label sets, route templates). Mount at GET /metrics (T7,T8).
-- **Type/name consistency:** `observe_inference(model, surface, stats, *, error=False)`, `record_speculative(decoder, proposed, accepted)`, `CounterAccumulator.total(key, live_value)`, `surface_for_path(path)`, `record_http_request(path, method, status, duration_seconds)`, `OlmlxStatsCollector(manager)` — used consistently across tasks.
+- **Type/name consistency:** `observe_inference(model, surface, stats, *, error=False)`, `record_speculative(decoder, proposed, accepted)`, `CounterAccumulator.total(key, live_value)`, `surface_for_path(path)`, `record_http_request(path, method, status, duration_seconds)`, `ApplerumStatsCollector(manager)` — used consistently across tasks.
 - **Placeholders:** none — every code step shows complete code.

@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from olmlx.engine.reap.plan import (
+from applerum.engine.reap.plan import (
     load_plan,
     plan_global,
     plan_graded,

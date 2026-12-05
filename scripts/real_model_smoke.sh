@@ -29,7 +29,7 @@ if [ ${#FILES[@]} -eq 0 ]; then
 fi
 
 # Models the curated default subset's live tests skipif when absent from the
-# olmlx store (~/.olmlx/models). Without them present those files skip every
+# applerum store (~/.applerum/models). Without them present those files skip every
 # test, which the summary below (correctly) treats as a failed smoke run, not a
 # green one. Pre-pull them so the run exercises real coverage. Pull reuses the
 # HF blob cache, so this is cheap once the runner has downloaded them once
@@ -48,7 +48,7 @@ DEFAULT_MODELS=(
 pull_with_retries() {
   local m="$1" attempt
   for attempt in 1 2 3; do
-    uv run olmlx models pull "$m" && return 0
+    uv run applerum models pull "$m" && return 0
     echo "pull attempt ${attempt}/3 failed for ${m}"
     [ "$attempt" -lt 3 ] && sleep $((attempt * 30))
   done

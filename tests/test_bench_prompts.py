@@ -1,6 +1,6 @@
-"""Tests for olmlx.bench.prompts."""
+"""Tests for applerum.bench.prompts."""
 
-from olmlx.bench.prompts import PROMPTS, BenchPrompt
+from applerum.bench.prompts import PROMPTS, BenchPrompt
 
 
 class TestBenchPrompt:

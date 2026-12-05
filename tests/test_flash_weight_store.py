@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.flash.weight_store and bundler."""
+"""Tests for applerum.engine.flash.weight_store and bundler."""
 
 from pathlib import Path
 
@@ -6,13 +6,13 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.bundler import (
+from applerum.engine.flash.bundler import (
     HEADER_MAGIC,
     HEADER_SIZE,
     bundle_ffn_weights,
     parse_header,
 )
-from olmlx.engine.flash.weight_store import FlashWeightStore
+from applerum.engine.flash.weight_store import FlashWeightStore
 
 
 # ---------------------------------------------------------------------------

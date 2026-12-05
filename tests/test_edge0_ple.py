@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.edge0.ple: the mmap FP8 n-gram table."""
+"""Tests for applerum.engine.edge0.ple: the mmap FP8 n-gram table."""
 
 import json
 import math
@@ -7,7 +7,7 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import ple
+from applerum.engine.edge0 import ple
 from tests.edge0_factories import (
     PLE_ROW_WIDTH,
     PLE_ROWS,
@@ -19,7 +19,7 @@ from tests.edge0_factories import (
 def _manifest(tmp_path, rows=()):
     rng = np.random.default_rng(0)
     known = write_tiny_ple(tmp_path / "ple-fp8.gguf", rng, rows)
-    from olmlx.engine.edge0.gguf import GGUFFile
+    from applerum.engine.edge0.gguf import GGUFFile
 
     with GGUFFile(tmp_path / "ple-fp8.gguf") as gguf:
         table = gguf.tensors["per_layer_token_embd.weight"]

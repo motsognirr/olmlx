@@ -1,4 +1,4 @@
-"""Tests for olmlx.chat.builtin_tools."""
+"""Tests for applerum.chat.builtin_tools."""
 
 import asyncio
 from pathlib import Path
@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.chat.builtin_tools import BuiltinToolManager
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
+from applerum.chat.builtin_tools import BuiltinToolManager
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
 
 
 @pytest.fixture
@@ -236,7 +236,7 @@ class TestGlob:
         loop — the glob is offloaded to a worker thread (#614)."""
         import threading
 
-        from olmlx.chat import builtin_tools
+        from applerum.chat import builtin_tools
 
         (tmp_path / "a.py").write_text("")
         recorded: dict = {}
@@ -380,7 +380,7 @@ class TestBash:
     async def test_bash_invalid_timeout_falls_back_to_default(
         self, manager, monkeypatch, bad
     ):
-        monkeypatch.setattr("olmlx.chat.builtin_tools._BASH_DEFAULT_TIMEOUT", 0.2)
+        monkeypatch.setattr("applerum.chat.builtin_tools._BASH_DEFAULT_TIMEOUT", 0.2)
         result = await manager.call_tool("bash", {"command": "sleep 5", "timeout": bad})
         assert isinstance(result, ToolError)
         assert "timed out after 0.2s" in result.message
@@ -389,7 +389,7 @@ class TestBash:
     async def test_bash_huge_int_timeout_does_not_raise(self, manager, monkeypatch):
         """A huge JSON integer (no float conversion) must clamp, not raise
         OverflowError out of call_tool."""
-        monkeypatch.setattr("olmlx.chat.builtin_tools._BASH_MAX_TIMEOUT", 0.2)
+        monkeypatch.setattr("applerum.chat.builtin_tools._BASH_MAX_TIMEOUT", 0.2)
         result = await manager.call_tool(
             "bash", {"command": "sleep 5", "timeout": 10**400}
         )
@@ -400,7 +400,7 @@ class TestBash:
     async def test_bash_configured_timeout_is_not_clamped(self, tmp_path, monkeypatch):
         """The operator's tool_timeout is trusted; only model-supplied values
         are capped at _BASH_MAX_TIMEOUT."""
-        monkeypatch.setattr("olmlx.chat.builtin_tools._BASH_MAX_TIMEOUT", 0.05)
+        monkeypatch.setattr("applerum.chat.builtin_tools._BASH_MAX_TIMEOUT", 0.05)
         config = ChatConfig(
             model_name="test:latest",
             plans_dir=tmp_path / "plans",
@@ -413,7 +413,7 @@ class TestBash:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("huge", [1e9, float("inf")])
     async def test_bash_oversized_timeout_is_clamped(self, manager, monkeypatch, huge):
-        monkeypatch.setattr("olmlx.chat.builtin_tools._BASH_MAX_TIMEOUT", 0.2)
+        monkeypatch.setattr("applerum.chat.builtin_tools._BASH_MAX_TIMEOUT", 0.2)
         result = await manager.call_tool(
             "bash", {"command": "sleep 5", "timeout": huge}
         )
@@ -473,7 +473,7 @@ class TestBashSubprocessCleanup:
         import os
 
         # Use a unique marker so pgrep doesn't match other sleep commands
-        marker = f"olmlx_test_{os.getpid()}"
+        marker = f"applerum_test_{os.getpid()}"
         task = asyncio.create_task(
             manager.call_tool(
                 "bash", {"command": f"sleep 60 # {marker}", "timeout": 30}
@@ -519,7 +519,7 @@ class TestWebFetchSchemeValidation:
 
 class TestHTMLExtractorNested:
     def test_nested_skip_tags(self):
-        from olmlx.chat.builtin_tools import _strip_html
+        from applerum.chat.builtin_tools import _strip_html
 
         html = "<noscript><style>css</style>hidden text</noscript>visible"
         result = _strip_html(html)
@@ -580,7 +580,7 @@ class TestWebSearch:
                 "body": "Second result",
             },
         ]
-        with patch("olmlx.chat.builtin_tools._web_search_impl") as mock_search:
+        with patch("applerum.chat.builtin_tools._web_search_impl") as mock_search:
             mock_search.return_value = mock_results
             result = await manager.call_tool("web_search", {"query": "test query"})
         assert "Result 1" in result
@@ -589,7 +589,7 @@ class TestWebSearch:
     @pytest.mark.asyncio
     async def test_web_search_missing_dependency(self, manager):
         with patch(
-            "olmlx.chat.builtin_tools._web_search_impl",
+            "applerum.chat.builtin_tools._web_search_impl",
             side_effect=ImportError("No module named 'ddgs'"),
         ):
             result = await manager.call_tool("web_search", {"query": "test"})
@@ -606,8 +606,8 @@ class TestSessionIntegration:
         """Built-in tools should be included in tools passed to generate_chat."""
         from unittest.mock import AsyncMock, MagicMock, patch
 
-        from olmlx.chat.session import ChatSession
-        from olmlx.engine.template_caps import TemplateCaps
+        from applerum.chat.session import ChatSession
+        from applerum.engine.template_caps import TemplateCaps
 
         config = ChatConfig(model_name="test:latest", plans_dir=tmp_path / "plans")
         mgr = MagicMock()
@@ -625,7 +625,7 @@ class TestSessionIntegration:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_stream(*a, **kw),
         ):
             async for _ in session.send_message("Hi"):
@@ -643,8 +643,8 @@ class TestSessionIntegration:
         """Built-in tool calls should be routed to BuiltinToolManager, not MCP."""
         from unittest.mock import AsyncMock, MagicMock, patch
 
-        from olmlx.chat.session import ChatSession
-        from olmlx.engine.template_caps import TemplateCaps
+        from applerum.chat.session import ChatSession
+        from applerum.engine.template_caps import TemplateCaps
 
         test_file = tmp_path / "test.txt"
         test_file.write_text("hello from file\n")
@@ -678,7 +678,7 @@ class TestSessionIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -697,7 +697,7 @@ class TestChatConfigFields:
 
     def test_plans_dir_default(self):
         config = ChatConfig(model_name="test")
-        assert config.plans_dir == Path.home() / ".olmlx" / "plans"
+        assert config.plans_dir == Path.home() / ".applerum" / "plans"
 
     def test_plans_dir_custom(self, tmp_path):
         config = ChatConfig(model_name="test", plans_dir=tmp_path / "my_plans")

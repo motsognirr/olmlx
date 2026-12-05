@@ -38,8 +38,8 @@ PARAGRAPH = (
 
 
 def _model_dir(model: str) -> Path:
-    from olmlx.config import settings
-    from olmlx.models.store import _safe_dir_name
+    from applerum.config import settings
+    from applerum.models.store import _safe_dir_name
 
     p = settings.models_dir / _safe_dir_name(model)
     if (p / "config.json").exists():
@@ -51,7 +51,7 @@ def _model_dir(model: str) -> Path:
 
 def _ensure_calibrations(model_dir: Path, bits: int, samples: int) -> None:
     if not (model_dir / "spectral" / "spectral_config.json").exists():
-        from olmlx.engine.spectralquant_calibrate import calibrate_model
+        from applerum.engine.spectralquant_calibrate import calibrate_model
 
         print(f"[calibrate] spectral ({samples} samples)...")
         calibrate_model(
@@ -61,7 +61,7 @@ def _ensure_calibrations(model_dir: Path, bits: int, samples: int) -> None:
             avg_bits=bits,
         )
     if not (model_dir / "shard" / "shard_config.json").exists():
-        from olmlx.engine.shardquant_calibrate import calibrate_model_shard
+        from applerum.engine.shardquant_calibrate import calibrate_model_shard
 
         print(f"[calibrate] shard ({samples} samples)...")
         calibrate_model_shard(
@@ -78,19 +78,19 @@ def _make_cache(mode: str, model, model_dir: Path, bits: int) -> list:
 
         return make_prompt_cache(model)
     if mode == "turboquant":
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         return make_turboquant_cache(model, bits=bits)
     if mode == "spectral":
-        from olmlx.engine.spectralquant_cache import make_spectral_cache
+        from applerum.engine.spectralquant_cache import make_spectral_cache
 
         return make_spectral_cache(model, model_dir / "spectral", avg_bits=bits)
     if mode == "shard":
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         return make_shard_cache(model, model_dir / "shard", bits=bits)
     if mode == "shard-fused":
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         return make_shard_cache(model, model_dir / "shard", bits=bits, fused=True)
     raise ValueError(mode)
@@ -116,7 +116,7 @@ def _resident_bytes(cache: list) -> int:
 
 def _reconstruction(model, model_dir: Path, modes: list[str], bits: int, kv_ref):
     """kv_ref: list of (K, V) per attention layer from an fp16 prefill."""
-    from olmlx.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.shardquant_cache import ShardKVCache
 
     results: dict[str, dict[str, float]] = {}
     for mode in modes:

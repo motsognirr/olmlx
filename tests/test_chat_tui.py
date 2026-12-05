@@ -1,10 +1,10 @@
-"""Tests for olmlx.chat.tui."""
+"""Tests for applerum.chat.tui."""
 
 from io import StringIO
 
 from rich.console import Console
 
-from olmlx.chat.tui import ChatTUI, StreamContext
+from applerum.chat.tui import ChatTUI, StreamContext
 
 
 class TestChatTUI:

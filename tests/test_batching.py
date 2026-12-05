@@ -17,7 +17,7 @@ from mlx_lm.models.cache import (
     RotatingKVCache,
 )
 
-from olmlx.config import Settings
+from applerum.config import Settings
 
 
 # ---------------------------------------------------------------------------
@@ -54,29 +54,29 @@ class TestRopeBatchedDecodeParity:
 
 class TestCacheProbe:
     def test_plain_kvcache_convertible(self):
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         assert caches_batch_convertible([KVCache(), KVCache()])
 
     def test_arrays_cache_convertible(self):
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         assert caches_batch_convertible([ArraysCache(size=2)])
 
     def test_rotating_without_keep_convertible(self):
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         assert caches_batch_convertible([RotatingKVCache(max_size=512)])
 
     def test_rotating_with_keep_not_convertible(self):
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         assert not caches_batch_convertible([RotatingKVCache(max_size=512, keep=4)])
 
     def test_kvcache_subclass_not_convertible(self):
         """mlx-lm uses an exact ``type(c) is KVCache`` check — subclasses
-        (olmlx's quantized caches) are rejected, so the probe must be too."""
-        from olmlx.engine.batching import caches_batch_convertible
+        (applerum's quantized caches) are rejected, so the probe must be too."""
+        from applerum.engine.batching import caches_batch_convertible
 
         class FancyKVCache(KVCache):
             pass
@@ -84,7 +84,7 @@ class TestCacheProbe:
         assert not caches_batch_convertible([FancyKVCache()])
 
     def test_unknown_cache_not_convertible(self):
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         class WeirdCache:
             pass
@@ -92,7 +92,7 @@ class TestCacheProbe:
         assert not caches_batch_convertible([KVCache(), WeirdCache()])
 
     def test_cache_list_recurses(self):
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         ok = CacheList(KVCache(), RotatingKVCache(max_size=64))
         bad = CacheList(KVCache(), RotatingKVCache(max_size=64, keep=2))
@@ -101,7 +101,7 @@ class TestCacheProbe:
 
     def test_empty_is_not_convertible(self):
         """No layers → nothing to batch; treat as not eligible."""
-        from olmlx.engine.batching import caches_batch_convertible
+        from applerum.engine.batching import caches_batch_convertible
 
         assert not caches_batch_convertible([])
 
@@ -111,7 +111,7 @@ class TestCacheProbe:
         the batched path and hung the suite)."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.batching import (
+        from applerum.engine.batching import (
             caches_batch_convertible,
             caches_plain_kv,
         )
@@ -277,7 +277,7 @@ def _make_scheduler(
     fairness_quantum=0.0,
     now=None,
 ):
-    from olmlx.engine.batching import BatchScheduler
+    from applerum.engine.batching import BatchScheduler
 
     gpu = _GpuLog()
     made = gens if gens is not None else []
@@ -318,7 +318,7 @@ def _tokens(events):
 
 class TestBatchScheduler:
     async def test_single_request_round_trip(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, gpu, gens = _make_scheduler([[(10, None), (11, None), (0, "stop")]])
         seq = await sched.submit(BatchRequest(tokens=[1, 2, 3], max_tokens=8))
@@ -331,7 +331,7 @@ class TestBatchScheduler:
         assert gens[0].closed
 
     async def test_length_finish_emits_final_token(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, _ = _make_scheduler([[(5, None), (6, "length")]])
         seq = await sched.submit(BatchRequest(tokens=[1], max_tokens=2))
@@ -340,7 +340,7 @@ class TestBatchScheduler:
         assert events[-1]["reason"] == "length"
 
     async def test_concurrent_requests_share_one_busy_period(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         gate = threading.Event()
 
@@ -367,7 +367,7 @@ class TestBatchScheduler:
         assert len(gens) == 1
 
     async def test_new_request_after_drain_starts_new_period(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, gpu, gens = _make_scheduler(
             [[(1, "length")], [(2, "length")]],
@@ -381,7 +381,7 @@ class TestBatchScheduler:
         assert all(g.closed for g in gens)
 
     async def test_cancel_frees_slot_and_emits_cancelled(self):
-        from olmlx.engine.batching import BatchRequest, BatchScheduler
+        from applerum.engine.batching import BatchRequest, BatchScheduler
 
         gate = threading.Event()
         long_script = [(i, None) for i in range(100)] + [(0, "stop")]
@@ -406,7 +406,7 @@ class TestBatchScheduler:
         assert gens[0].removed == [0]
 
     async def test_worker_error_fails_active_and_queued(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         gens = []
 
@@ -442,7 +442,7 @@ class TestBatchScheduler:
     async def test_pause_latches_mid_period(self):
         """A request arriving after the exclusive flag rises stays in the
         inbox for the whole busy period (admission latched shut)."""
-        from olmlx.engine.batching import BatchRequest, BatchSequence
+        from applerum.engine.batching import BatchRequest, BatchSequence
 
         flag = {"up": False}
         loop = asyncio.get_running_loop()
@@ -485,7 +485,7 @@ class TestBatchScheduler:
         quantum, the worker keeps admitting inbox requests so batched
         throughput survives interleaved exclusive traffic. The clock is
         pinned below the quantum the whole time, so the pause never latches."""
-        from olmlx.engine.batching import BatchRequest, BatchSequence
+        from applerum.engine.batching import BatchRequest, BatchSequence
 
         flag = {"up": False}
         loop = asyncio.get_running_loop()
@@ -523,7 +523,7 @@ class TestBatchScheduler:
         latches exactly as the un-tuned (quantum=0) path does: the
         mid-period request stays in the inbox for a second period, and the
         fairness-pause counter ticks."""
-        from olmlx.engine.batching import BatchRequest, BatchSequence
+        from applerum.engine.batching import BatchRequest, BatchSequence
 
         flag = {"up": False}
         clock = {"t": 0.0}
@@ -564,7 +564,7 @@ class TestBatchScheduler:
         """One event loop per test (pytest-asyncio) means a scheduler can
         outlive its loop on the LoadedModel. A submit from a fresh loop
         must rebind — the stale-manager variant hung the suite forever."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, gpu, gens = _make_scheduler([[(1, "length")]])
 
@@ -589,7 +589,7 @@ class TestBatchScheduler:
     def test_rejects_use_from_other_loop_while_bound_loop_alive(self):
         """Cross-loop use while the bound loop is still alive (merely not
         running) is a programming error, not a rebind."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, _ = _make_scheduler([[(1, "length")]])
 
@@ -616,7 +616,7 @@ class TestBatchScheduler:
         """Cancelling the manager task (shutdown) must NOT release the GPU
         while the worker thread is still running — the lock is held until
         the worker drains, then released and CancelledError propagates."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         running = threading.Event()
         gate = threading.Event()
@@ -648,7 +648,7 @@ class TestBatchScheduler:
         assert events[-1] == {"type": "done", "reason": "cancelled"}
 
     async def test_close_cancels_queued_and_stops_manager(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, gpu, _ = _make_scheduler([[(1, "stop")]])
         # Close with a queued item before any manager run is forced.
@@ -670,7 +670,7 @@ class TestBatchScheduler:
 
 class TestSchedulerCacheRoundTrip:
     async def test_done_carries_cache_and_tokens_when_requested(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, _ = _make_scheduler([[(10, None), (0, "stop")]])
         seq = await sched.submit(
@@ -685,7 +685,7 @@ class TestSchedulerCacheRoundTrip:
         assert done["tokens"] == [1, 2, 3, 10, 0]
 
     async def test_done_omits_cache_by_default(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, _ = _make_scheduler([[(10, None), (0, "stop")]])
         seq = await sched.submit(BatchRequest(tokens=[1], max_tokens=8))
@@ -694,7 +694,7 @@ class TestSchedulerCacheRoundTrip:
         assert "tokens" not in events[-1]
 
     async def test_pre_seeded_cache_and_history_reach_insert(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, gens = _make_scheduler([[(9, "length")]])
         cache = [FakeCache("seed")]
@@ -715,7 +715,7 @@ class TestSchedulerCacheRoundTrip:
         assert events[-1]["tokens"] == [1, 2, 3, 4, 5, 9]
 
     async def test_fresh_request_inserts_none_cache(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, gens = _make_scheduler([[(9, "length")]])
         await _collect(await sched.submit(BatchRequest(tokens=[1], max_tokens=8)))
@@ -724,7 +724,7 @@ class TestSchedulerCacheRoundTrip:
         assert call["all_tokens"] == [[]]
 
     async def test_cancel_with_want_cache_returns_cache(self):
-        from olmlx.engine.batching import BatchRequest, BatchScheduler
+        from applerum.engine.batching import BatchRequest, BatchScheduler
 
         gate = threading.Event()
         long_script = [(i, None) for i in range(100)] + [(0, "stop")]
@@ -750,7 +750,7 @@ class TestSchedulerCacheRoundTrip:
         assert done["tokens"][0] == 1  # prompt prefix preserved
 
     async def test_cancel_after_want_cache_cleared_omits_cache(self):
-        from olmlx.engine.batching import BatchRequest, BatchScheduler
+        from applerum.engine.batching import BatchRequest, BatchScheduler
 
         gate = threading.Event()
         long_script = [(i, None) for i in range(100)] + [(0, "stop")]
@@ -778,7 +778,7 @@ class TestSchedulerCacheRoundTrip:
 
 class TestSchedulerStats:
     async def test_counters_after_drain(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         # Sequential submits → two busy periods, each with a fresh FakeGen
         # consuming script index 0 (2 steps each).
@@ -794,7 +794,7 @@ class TestSchedulerStats:
         assert s["batch_queued"] == 0
 
     async def test_active_gauge_nonzero_mid_period(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         gate = threading.Event()
         observed = {}
@@ -824,7 +824,7 @@ class TestBackpressure:
     async def test_lagging_consumer_dropped(self):
         """A consumer that never acks events lets lag grow past the limit;
         the worker drops the sequence instead of decoding to max_tokens."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         long_script = [(i, None) for i in range(500)] + [(0, "stop")]
         # _collect drains seq.out but never calls note_consumed(), so the
@@ -843,7 +843,7 @@ class TestBackpressure:
     async def test_lag_cancel_omits_cache(self):
         """A lag-dropped sequence is incomplete, so its KV is not returned
         even when the request asked for it (want_cache cleared)."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         long_script = [(i, None) for i in range(500)] + [(0, "stop")]
         sched, _, _ = _make_scheduler([long_script], consumer_lag_limit=3)
@@ -855,7 +855,7 @@ class TestBackpressure:
         assert "cache" not in events[-1]
 
     async def test_lag_counter_tracks_emitted_minus_consumed(self):
-        from olmlx.engine.batching import BatchRequest, BatchSequence
+        from applerum.engine.batching import BatchRequest, BatchSequence
 
         loop = asyncio.get_running_loop()
         seq = BatchSequence(BatchRequest(tokens=[1], max_tokens=1), loop)
@@ -871,7 +871,7 @@ class TestBackpressure:
         tiny limit never trips. The worker is throttled one event per tick
         (modelling real decode latency) so the unthrottled fake can't burst
         past the acks."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         tick = threading.Event()
 
@@ -898,7 +898,7 @@ class TestBackpressure:
         assert gens[0].removed == []
 
     async def test_disabled_limit_never_cancels(self):
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, gens = _make_scheduler(
             [[(10, None), (11, None), (0, "stop")]], consumer_lag_limit=0
@@ -920,7 +920,7 @@ class TestKvAdmission:
         """A second request that would push projected KV over the ceiling is
         deferred (kept in the inbox) until the first finishes, all within one
         busy period — not bounced to a new acquire/release cycle."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         gate = threading.Event()
         active_peaks = []
@@ -968,7 +968,7 @@ class TestKvAdmission:
         """The aggregate gate never deadlocks an empty batch: a single request
         bigger than current headroom is admitted anyway (the per-request
         preflight is what rejects a genuinely-too-large prompt)."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         sched, _, gens = _make_scheduler(
             [[(5, "length")]],
@@ -981,7 +981,7 @@ class TestKvAdmission:
     async def test_ample_headroom_admits_concurrently(self):
         """With headroom to spare, the gate is transparent — both requests
         share one batch (same as the no-gate path)."""
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         gate = threading.Event()
         active_peaks = []
@@ -1048,8 +1048,8 @@ class TrimmableFakeCache(FakeCache):
 
 
 def _consumer_lm():
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.engine.prompt_cache.store import PromptCacheStore
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.engine.prompt_cache.store import PromptCacheStore
 
     return LoadedModel(
         name="consumer-test",
@@ -1071,7 +1071,7 @@ class _ScriptedScheduler:
         self.cancelled: list = []
 
     async def submit(self, request):
-        from olmlx.engine.batching import BatchSequence
+        from applerum.engine.batching import BatchSequence
 
         loop = asyncio.get_running_loop()
         seq = BatchSequence(request, loop)
@@ -1085,8 +1085,8 @@ class _ScriptedScheduler:
 
 async def _run_batched(lm, sched, monkeypatch, prompt, gen_kwargs=None, **kw):
     """Drive _stream_completion_batched against a scheduler; return chunks."""
-    from olmlx.engine import inference
-    from olmlx.utils.timing import TimingStats
+    from applerum.engine import inference
+    from applerum.utils.timing import TimingStats
 
     monkeypatch.setattr(inference, "_get_batch_scheduler", lambda _lm: sched)
     monkeypatch.setattr(inference, "_batched_kv_preflight", lambda *a, **k: None)
@@ -1119,7 +1119,7 @@ class TestConsumerCacheRoundTrip:
         assert stored.tokens == [1, 2, 3, 10, 0]
 
     async def test_prefix_hit_seeds_sequence_and_restores(self, monkeypatch):
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = _consumer_lm()
         seed_cache = [TrimmableFakeCache("seed")]
@@ -1149,7 +1149,7 @@ class TestConsumerCacheRoundTrip:
         assert stored.tokens == [1, 2, 3, 10, 0, 7, 8, 20]
 
     async def test_exact_match_trims_one_and_resubmits_last_token(self, monkeypatch):
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = _consumer_lm()
         seed_cache = [TrimmableFakeCache("seed")]
@@ -1168,7 +1168,7 @@ class TestConsumerCacheRoundTrip:
     async def test_move_semantics_entry_leaves_store_during_flight(self, monkeypatch):
         """The taken entry must not be reachable while the sequence runs
         (no shared mutable cache object across lockless consumers)."""
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = _consumer_lm()
         lm.prompt_cache_store.set(
@@ -1216,8 +1216,8 @@ class TestConsumerCacheRoundTrip:
         assert stored.tokens[:2] == [1, 2]
 
     async def test_disconnect_does_not_store(self, monkeypatch):
-        from olmlx.engine import inference
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import inference
+        from applerum.utils.timing import TimingStats
 
         lm = _consumer_lm()
         long_script = [(i, None) for i in range(10, 60)] + [(0, "stop")]
@@ -1237,10 +1237,10 @@ class TestConsumerCacheRoundTrip:
         """A batch queue timeout (503) must not eat the cache entry — the
         exclusive path's queue timeout fires before cache setup, so a
         retry there still gets its prefix; match that."""
-        from olmlx.engine import inference
-        from olmlx.engine.batching import BatchSequence
-        from olmlx.engine.model_manager import CachedPromptState
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import inference
+        from applerum.engine.batching import BatchSequence
+        from applerum.engine.model_manager import CachedPromptState
+        from applerum.utils.timing import TimingStats
 
         lm = _consumer_lm()
         lm.inference_queue_timeout = 0.05
@@ -1288,9 +1288,9 @@ class TestConsumerCacheRoundTrip:
         """A preflight rejection (503) must not eat the cache entry —
         exclusive-path parity: its preflight re-stores the trimmed cache
         so a retry still gets the prefix."""
-        from olmlx.engine import inference
-        from olmlx.engine.model_manager import CachedPromptState
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import inference
+        from applerum.engine.model_manager import CachedPromptState
+        from applerum.utils.timing import TimingStats
 
         lm = _consumer_lm()
         seed_cache = [TrimmableFakeCache("seed")]
@@ -1364,8 +1364,8 @@ class TestConsumerCacheRoundTrip:
         """A plain cancelled terminal (no ``truncated`` marker) is the
         model-unload path and must still raise — lag handling didn't
         soften it."""
-        from olmlx.engine import inference
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import inference
+        from applerum.utils.timing import TimingStats
 
         lm = _consumer_lm()
         sched = _ScriptedScheduler([{"type": "done", "reason": "cancelled"}])
@@ -1380,8 +1380,8 @@ class TestConsumerCacheRoundTrip:
 
 class TestFullCompletionBatched:
     async def test_aggregates_stream_into_result_dict(self, monkeypatch):
-        from olmlx.engine import inference
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import inference
+        from applerum.utils.timing import TimingStats
 
         lm = _consumer_lm()
         lm.batch_convertible = True
@@ -1410,8 +1410,8 @@ class TestFullCompletionBatched:
         assert lm.prompt_cache_store.peek("cid") is not None
 
     async def test_stop_sequence_sets_finish_reason(self, monkeypatch):
-        from olmlx.engine import inference
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import inference
+        from applerum.utils.timing import TimingStats
 
         lm = _consumer_lm()
         lm.batch_convertible = True
@@ -1442,7 +1442,7 @@ class TestBatchedKvPreflight:
         return SimpleNamespace(model=object(), kv_cache_quant=None)
 
     def test_rejects_when_over_limit(self, monkeypatch):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(
             inference.memory_utils, "get_system_memory_bytes", lambda: 100 * 1024**3
@@ -1459,7 +1459,7 @@ class TestBatchedKvPreflight:
             inference._batched_kv_preflight(self._lm(), 50_000, 1024)
 
     def test_allows_when_fits(self, monkeypatch):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(
             inference.memory_utils, "get_system_memory_bytes", lambda: 100 * 1024**3
@@ -1477,7 +1477,7 @@ class TestBatchedKvPreflight:
     def test_estimator_failure_degrades_open(self, monkeypatch):
         """Estimation failure must not block requests (matches the
         exclusive preflight's warn-and-continue)."""
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(
             inference.memory_utils, "get_system_memory_bytes", lambda: 100 * 1024**3
@@ -1521,7 +1521,7 @@ class TestSchedulerFactorySizes:
         ``BatchScheduler``."""
         import importlib
 
-        from olmlx.engine import batching, inference
+        from applerum.engine import batching, inference
 
         # ``mlx_lm.generate`` the attribute is the generate() function (the
         # package re-exports it), shadowing the submodule — import the real
@@ -1547,7 +1547,7 @@ class TestSchedulerFactorySizes:
         return gen_kwargs, sched_kwargs
 
     def test_defaults_fall_back_to_settings(self, monkeypatch):
-        from olmlx.config import settings
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "batch_completion_size", 8)
         monkeypatch.setattr(settings, "batch_prefill_size", 4)
@@ -1560,7 +1560,7 @@ class TestSchedulerFactorySizes:
         assert sched_kwargs["fairness_quantum"] == 0.0
 
     def test_per_model_sizes_override_settings(self, monkeypatch):
-        from olmlx.config import settings
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "batch_completion_size", 8)
         monkeypatch.setattr(settings, "batch_prefill_size", 4)
@@ -1611,12 +1611,12 @@ def _eligible_lm(**overrides):
 class TestBatchEligible:
     @pytest.fixture(autouse=True)
     def _batching_on(self, monkeypatch):
-        from olmlx.config import settings
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "batching", True)
 
     def _eligible(self, lm, gen_kwargs=None, **kw):
-        from olmlx.engine.inference import _batch_eligible
+        from applerum.engine.inference import _batch_eligible
 
         defaults = dict(max_tokens=64, images=None, audio=None)
         defaults.update(kw)
@@ -1626,15 +1626,15 @@ class TestBatchEligible:
         assert self._eligible(_eligible_lm())
 
     def test_disabled_by_default(self, monkeypatch):
-        from olmlx.config import settings
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "batching", False)
         assert not self._eligible(_eligible_lm())
 
     def test_per_model_override_enables_when_global_off(self, monkeypatch):
-        """A model with ``batching=True`` batches even when OLMLX_BATCHING
+        """A model with ``batching=True`` batches even when APPLERUM_BATCHING
         is off — 'default-on per-model' without flipping the global."""
-        from olmlx.config import settings
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "batching", False)
         assert self._eligible(_eligible_lm(batching=True))
@@ -1646,7 +1646,7 @@ class TestBatchEligible:
 
     def test_per_model_none_defers_to_global(self, monkeypatch):
         """``batching=None`` (default) follows the global setting both ways."""
-        from olmlx.config import settings
+        from applerum.config import settings
 
         assert self._eligible(_eligible_lm(batching=None))
         monkeypatch.setattr(settings, "batching", False)
@@ -1664,7 +1664,7 @@ class TestBatchEligible:
         MagicMock; its truthy .batching must not engage the batch path."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference, "settings", MagicMock())
         assert not self._eligible(_eligible_lm())
@@ -1706,7 +1706,7 @@ class TestBatchEligible:
         KV preflight/attach can't be bypassed via batching."""
         from mlx_lm.models.cache import RotatingKVCache
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         # Plug in exactly the layout the real factory builds for
         # kv_eviction (a real model build is out of scope here).
@@ -1769,12 +1769,12 @@ class TestBatchEligible:
 class TestBatchingSettings:
     def test_defaults(self, monkeypatch):
         for var in (
-            "OLMLX_BATCHING",
-            "OLMLX_BATCH_COMPLETION_SIZE",
-            "OLMLX_BATCH_PREFILL_SIZE",
-            "OLMLX_BATCH_PREFILL_STEP",
-            "OLMLX_BATCH_CONSUMER_LAG_LIMIT",
-            "OLMLX_BATCH_FAIRNESS_QUANTUM",
+            "APPLERUM_BATCHING",
+            "APPLERUM_BATCH_COMPLETION_SIZE",
+            "APPLERUM_BATCH_PREFILL_SIZE",
+            "APPLERUM_BATCH_PREFILL_STEP",
+            "APPLERUM_BATCH_CONSUMER_LAG_LIMIT",
+            "APPLERUM_BATCH_FAIRNESS_QUANTUM",
         ):
             monkeypatch.delenv(var, raising=False)
         s = Settings()
@@ -1786,11 +1786,11 @@ class TestBatchingSettings:
         assert s.batch_fairness_quantum == 0.0
 
     def test_env_override(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BATCHING", "true")
-        monkeypatch.setenv("OLMLX_BATCH_COMPLETION_SIZE", "16")
-        monkeypatch.setenv("OLMLX_BATCH_PREFILL_SIZE", "2")
-        monkeypatch.setenv("OLMLX_BATCH_PREFILL_STEP", "1024")
-        monkeypatch.setenv("OLMLX_BATCH_CONSUMER_LAG_LIMIT", "256")
+        monkeypatch.setenv("APPLERUM_BATCHING", "true")
+        monkeypatch.setenv("APPLERUM_BATCH_COMPLETION_SIZE", "16")
+        monkeypatch.setenv("APPLERUM_BATCH_PREFILL_SIZE", "2")
+        monkeypatch.setenv("APPLERUM_BATCH_PREFILL_STEP", "1024")
+        monkeypatch.setenv("APPLERUM_BATCH_CONSUMER_LAG_LIMIT", "256")
         s = Settings()
         assert s.batching is True
         assert s.batch_completion_size == 16
@@ -1800,15 +1800,15 @@ class TestBatchingSettings:
 
     def test_lag_limit_zero_allowed(self, monkeypatch):
         # 0 disables backpressure cancellation (unlike the size knobs).
-        monkeypatch.setenv("OLMLX_BATCH_CONSUMER_LAG_LIMIT", "0")
+        monkeypatch.setenv("APPLERUM_BATCH_CONSUMER_LAG_LIMIT", "0")
         assert Settings().batch_consumer_lag_limit == 0
 
     def test_fairness_quantum_env_override(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BATCH_FAIRNESS_QUANTUM", "2.5")
+        monkeypatch.setenv("APPLERUM_BATCH_FAIRNESS_QUANTUM", "2.5")
         assert Settings().batch_fairness_quantum == 2.5
 
     def test_fairness_quantum_rejects_negative(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BATCH_FAIRNESS_QUANTUM", "-1")
+        monkeypatch.setenv("APPLERUM_BATCH_FAIRNESS_QUANTUM", "-1")
         with pytest.raises(ValueError):
             Settings()
 
@@ -1816,16 +1816,16 @@ class TestBatchingSettings:
     def test_fairness_quantum_rejects_non_finite(self, monkeypatch, bad):
         # +inf passes Field(ge=0) but would disable the fairness latch
         # (held >= inf is never true); allow_inf_nan=False rejects it.
-        monkeypatch.setenv("OLMLX_BATCH_FAIRNESS_QUANTUM", bad)
+        monkeypatch.setenv("APPLERUM_BATCH_FAIRNESS_QUANTUM", bad)
         with pytest.raises(ValueError):
             Settings()
 
     @pytest.mark.parametrize(
         "var",
         [
-            "OLMLX_BATCH_COMPLETION_SIZE",
-            "OLMLX_BATCH_PREFILL_SIZE",
-            "OLMLX_BATCH_PREFILL_STEP",
+            "APPLERUM_BATCH_COMPLETION_SIZE",
+            "APPLERUM_BATCH_PREFILL_SIZE",
+            "APPLERUM_BATCH_PREFILL_STEP",
         ],
     )
     def test_sizes_reject_zero(self, monkeypatch, var):
@@ -1846,7 +1846,7 @@ class TestBatchWorkerEntropy:
 
         import mlx.core as mx
 
-        from olmlx.engine.batching import BatchRequest
+        from applerum.engine.batching import BatchRequest
 
         loop = asyncio.get_running_loop()
         draws: list[list[float]] = []

@@ -3,11 +3,11 @@
 A default ``uv sync`` must not pull mlx-audio + misaki + spaCy + the
 en_core_web_sm wheel (TTS-only) or torchvision (transformers falls back to
 its PIL image-processor backend). torch stays installed transitively via
-xgrammar and mlx-whisper but must not be pinned by olmlx itself.
+xgrammar and mlx-whisper but must not be pinned by applerum itself.
 
 The spaCy model ``en_core_web_sm`` is a special case: spaCy models are not on
 PyPI (distributed as GitHub-release wheels), so a bare ``en-core-web-sm``
-requirement is unresolvable for ``pip install "olmlx[audio]"`` and the
+requirement is unresolvable for ``pip install "applerum[audio]"`` and the
 ``[tool.uv.sources]`` URL override does not travel in published wheel metadata.
 It therefore lives in the ``dev`` dependency-group (so ``uv sync`` still
 provisions it) and is NOT in the published ``[audio]`` extra; end users fetch
@@ -58,7 +58,7 @@ def test_audio_extra_carries_tts_deps(project):
 
 def test_spacy_model_excluded_from_published_extras(project):
     # en-core-web-sm is unresolvable on PyPI, so it must NOT appear in any
-    # published extra — otherwise `pip install "olmlx[audio]"` fails on an
+    # published extra — otherwise `pip install "applerum[audio]"` fails on an
     # unsatisfiable Requires-Dist.
     for extra, reqs in project["optional-dependencies"].items():
         assert "en-core-web-sm" not in _names(reqs), (
@@ -81,18 +81,18 @@ def test_voice_extra_includes_audio_extra(project):
     # must also pull the [audio] deps (self-referential extra).
     voice = project["optional-dependencies"]["voice"]
     assert any(
-        req.replace(" ", "").lower().startswith("olmlx[audio]") for req in voice
-    ), "[voice] extra must include olmlx[audio]"
+        req.replace(" ", "").lower().startswith("applerum[audio]") for req in voice
+    ), "[voice] extra must include applerum[audio]"
 
 
 def test_lockfile_expands_voice_extra_to_audio_deps():
     # The self-reference is only as good as its resolution: assert uv.lock
-    # actually expanded olmlx[voice] to the audio deps (a malformed
+    # actually expanded applerum[voice] to the audio deps (a malformed
     # self-reference would resolve to sounddevice alone).
     with (PYPROJECT.parent / "uv.lock").open("rb") as f:
         lock = tomllib.load(f)
-    olmlx = next(p for p in lock["package"] if p["name"] == "olmlx")
-    extras = olmlx["optional-dependencies"]
+    applerum = next(p for p in lock["package"] if p["name"] == "applerum")
+    extras = applerum["optional-dependencies"]
     audio = {d["name"] for d in extras["audio"]}
     voice = {d["name"] for d in extras["voice"]}
     assert {"mlx-audio", "misaki"} <= audio

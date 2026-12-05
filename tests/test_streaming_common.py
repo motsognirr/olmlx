@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.streaming_common (issue #471).
+"""Tests for applerum.routers.streaming_common (issue #471).
 
 The buffer-and-parse plumbing shared by the OpenAI, Anthropic, and Ollama
 chat routers when tools force full-output buffering.
@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from olmlx.routers.streaming_common import (
+from applerum.routers.streaming_common import (
     BufferedModelOutput,
     buffer_stream,
     collect_stream,
@@ -16,7 +16,7 @@ from olmlx.routers.streaming_common import (
     validate_declared_tools,
     with_keepalive_pings,
 )
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 PING = "event: ping\ndata: {}\n\n"
 

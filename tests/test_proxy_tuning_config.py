@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from olmlx.config import Settings
-from olmlx.engine.registry import (
+from applerum.config import Settings
+from applerum.engine.registry import (
     _FLASH_MOE_INCOMPATIBLE_STRATEGIES,
     _VALID_SPECULATIVE_STRATEGIES,
     ModelConfig,
     SpeculativeConfig,
 )
-from olmlx.engine.speculative_loaders import SpeculativeLoaderMixin
+from applerum.engine.speculative_loaders import SpeculativeLoaderMixin
 
 
 def test_proxy_tuning_is_valid_strategy():
@@ -68,7 +68,7 @@ def test_proxy_strategy_requires_expert_when_only_antiexpert_set():
 
 
 def test_resolved_speculative_carries_proxy_fields(monkeypatch):
-    from olmlx import config as config_mod
+    from applerum import config as config_mod
 
     # Set proxy fields before strategy to avoid triggering the model-validator
     # (validate_assignment=True fires on each setattr; strategy must come last

@@ -5,7 +5,7 @@ import json
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.uint8_packing import (
+from applerum.engine.uint8_packing import (
     PackedWeightsError,
     normalize_uint8_packing_in_place,
 )
@@ -213,7 +213,7 @@ def test_gemma4_unified_path_is_normalized_first(tmp_path, monkeypatch):
     """The gemma4_unified early return must not bypass normalization."""
     from unittest.mock import MagicMock
 
-    import olmlx.engine.model_load_utils as mlu
+    import applerum.engine.model_load_utils as mlu
 
     calls = []
     monkeypatch.setattr(
@@ -297,7 +297,7 @@ def test_symlinked_checkpoint_is_left_alone(tmp_path, caplog):
         (model_dir / "config.json").read_text(),
     )
 
-    with caplog.at_level("WARNING", logger="olmlx.engine.uint8_packing"):
+    with caplog.at_level("WARNING", logger="applerum.engine.uint8_packing"):
         assert normalize_uint8_packing_in_place(model_dir) is False
 
     assert "symlinks" in caplog.text and "model-00001.safetensors" in caplog.text
@@ -348,7 +348,7 @@ def test_unwritable_dir_warns_and_skips(tmp_path, caplog):
     _write_checkpoint(model_dir, as_uint8=True)
     os.chmod(model_dir, 0o555)
     try:
-        with caplog.at_level("WARNING", logger="olmlx.engine.uint8_packing"):
+        with caplog.at_level("WARNING", logger="applerum.engine.uint8_packing"):
             assert normalize_uint8_packing_in_place(model_dir) is False
     finally:
         os.chmod(model_dir, 0o755)

@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.engine.speculative.
+"""Regression coverage for applerum.engine.speculative.
 
 Focus areas (currently-uncovered branches):
 - ``verify_draft_greedy``: accept / first-mismatch / full-acceptance bonus.
@@ -16,7 +16,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.speculative import (
+from applerum.engine.speculative import (
     PromptLookupDecoder,
     SpeculativeDecoder,
     verify_draft_greedy,
@@ -491,8 +491,8 @@ class TestPLDStep:
 
 class TestEvalCacheEmpty:
     def test_empty_cache_list_no_log(self, caplog):
-        from olmlx.engine.speculative import _eval_cache
+        from applerum.engine.speculative import _eval_cache
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.speculative"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.speculative"):
             _eval_cache([])
         assert not any("no mx.array entries found" in r.message for r in caplog.records)

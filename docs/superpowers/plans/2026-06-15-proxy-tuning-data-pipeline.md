@@ -2,16 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the offline data pipeline that turns the olmlx repo into a curated ~10k-example chat-format SFT dataset (`train.jsonl` / `valid.jsonl`) for training the proxy-tuning expert M⁺.
+**Goal:** Build the offline data pipeline that turns the applerum repo into a curated ~10k-example chat-format SFT dataset (`train.jsonl` / `valid.jsonl`) for training the proxy-tuning expert M⁺.
 
-**Architecture:** A three-phase offline pipeline in a new importable package `olmlx/proxy_tuning_pipeline/`: (1) **mechanical extraction** mines grounded `(source, seed)` units from functions, CLAUDE.md invariants, docs, tests, and git commits — pure stdlib, deterministic; (2) **expansion** sends each unit to a `Generator` (OpenAI GPT-5.4-mini by default, dependency-injected so tests use a fake) to produce diverse instruction→response pairs; (3) **curation** dedupes, filters, and splits into mlx-lm chat JSONL. A thin CLI wires the phases with intermediate artifacts under `data/proxy_tuning/` (gitignored).
+**Architecture:** A three-phase offline pipeline in a new importable package `applerum/proxy_tuning_pipeline/`: (1) **mechanical extraction** mines grounded `(source, seed)` units from functions, CLAUDE.md invariants, docs, tests, and git commits — pure stdlib, deterministic; (2) **expansion** sends each unit to a `Generator` (OpenAI GPT-5.4-mini by default, dependency-injected so tests use a fake) to produce diverse instruction→response pairs; (3) **curation** dedupes, filters, and splits into mlx-lm chat JSONL. A thin CLI wires the phases with intermediate artifacts under `data/proxy_tuning/` (gitignored).
 
 **Tech Stack:** Python 3.11 (stdlib `ast`, `subprocess`, `json`, `re`, `hashlib`, `random`), `openai>=1.66` (already a dependency; lazy/injected), pytest.
 
-**Scope:** This plan is **Stage 1 only** of `docs/superpowers/specs/2026-06-15-olmlx-proxy-tuning-pair-design.md`. Stages 2 (training) and 3 (eval/serve) are separate plans, each blocked on this stage's artifacts.
+**Scope:** This plan is **Stage 1 only** of `docs/superpowers/specs/2026-06-15-applerum-proxy-tuning-pair-design.md`. Stages 2 (training) and 3 (eval/serve) are separate plans, each blocked on this stage's artifacts.
 
 **Key design choices (locked in this plan):**
-- Package `olmlx/proxy_tuning_pipeline/` (importable; never imported by the running server, so it adds no runtime coupling).
+- Package `applerum/proxy_tuning_pipeline/` (importable; never imported by the running server, so it adds no runtime coupling).
 - `Generator` is a `Protocol`; `expand_units` takes one via dependency injection. Tests use `FakeGenerator`; the concrete `OpenAIGenerator` accepts an injectable client so its test needs no network and no real `openai` object.
 - Generator returns JSON `{"pairs": [{"instruction": ..., "response": ...}]}`; the driver parses + validates.
 - Dedup is **normalized-exact** (lowercase + whitespace-collapsed hash) — no embedding/ML deps (YAGNI). Near-dup-by-embedding is a documented future option, not built here.
@@ -23,12 +23,12 @@
 
 | File | Responsibility | Action |
 |---|---|---|
-| `olmlx/proxy_tuning_pipeline/__init__.py` | Package marker | Create |
-| `olmlx/proxy_tuning_pipeline/schema.py` | `ExtractionUnit`, `ChatExample` dataclasses + JSONL read/write | Create |
-| `olmlx/proxy_tuning_pipeline/extract.py` | `strip_secrets` + 5 extractors + `extract_repo` aggregator + `dedupe_units` | Create |
-| `olmlx/proxy_tuning_pipeline/expand.py` | `Generator` protocol, `build_messages`, `parse_pairs`, `expand_units`, `OpenAIGenerator` | Create |
-| `olmlx/proxy_tuning_pipeline/curate.py` | `quality_filter`, `dedupe_examples`, `split_train_valid` | Create |
-| `olmlx/proxy_tuning_pipeline/cli.py` | `main()` — wire extract → expand → curate → write artifacts | Create |
+| `applerum/proxy_tuning_pipeline/__init__.py` | Package marker | Create |
+| `applerum/proxy_tuning_pipeline/schema.py` | `ExtractionUnit`, `ChatExample` dataclasses + JSONL read/write | Create |
+| `applerum/proxy_tuning_pipeline/extract.py` | `strip_secrets` + 5 extractors + `extract_repo` aggregator + `dedupe_units` | Create |
+| `applerum/proxy_tuning_pipeline/expand.py` | `Generator` protocol, `build_messages`, `parse_pairs`, `expand_units`, `OpenAIGenerator` | Create |
+| `applerum/proxy_tuning_pipeline/curate.py` | `quality_filter`, `dedupe_examples`, `split_train_valid` | Create |
+| `applerum/proxy_tuning_pipeline/cli.py` | `main()` — wire extract → expand → curate → write artifacts | Create |
 | `tests/test_proxy_tuning_pipeline.py` | All unit + end-to-end tests for the pipeline | Create |
 | `.gitignore` | Ignore `data/proxy_tuning/` outputs | Modify |
 
@@ -37,8 +37,8 @@
 ## Task 1: Package + schema + JSONL IO
 
 **Files:**
-- Create: `olmlx/proxy_tuning_pipeline/__init__.py`
-- Create: `olmlx/proxy_tuning_pipeline/schema.py`
+- Create: `applerum/proxy_tuning_pipeline/__init__.py`
+- Create: `applerum/proxy_tuning_pipeline/schema.py`
 - Modify: `.gitignore`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
@@ -47,11 +47,11 @@
 Create `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-"""Tests for the proxy-tuning data pipeline (olmlx/proxy_tuning_pipeline)."""
+"""Tests for the proxy-tuning data pipeline (applerum/proxy_tuning_pipeline)."""
 
 from __future__ import annotations
 
-from olmlx.proxy_tuning_pipeline.schema import (
+from applerum.proxy_tuning_pipeline.schema import (
     ChatExample,
     ExtractionUnit,
     read_jsonl,
@@ -69,13 +69,13 @@ def test_jsonl_round_trip(tmp_path):
 def test_extraction_unit_to_dict():
     u = ExtractionUnit(
         kind="function",
-        provenance="olmlx/foo.py:10",
+        provenance="applerum/foo.py:10",
         instruction_hint="explain this",
         source_context="def f(): ...",
     )
     assert u.to_dict() == {
         "kind": "function",
-        "provenance": "olmlx/foo.py:10",
+        "provenance": "applerum/foo.py:10",
         "instruction_hint": "explain this",
         "source_context": "def f(): ...",
     }
@@ -84,7 +84,7 @@ def test_extraction_unit_to_dict():
 def test_chat_example_to_jsonl_row_is_mlx_chat_format():
     ex = ChatExample(
         kind="function",
-        provenance="olmlx/foo.py:10",
+        provenance="applerum/foo.py:10",
         user="How does f work?",
         assistant="It returns nothing.",
     )
@@ -100,22 +100,22 @@ def test_chat_example_to_jsonl_row_is_mlx_chat_format():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.proxy_tuning_pipeline'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.proxy_tuning_pipeline'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/proxy_tuning_pipeline/__init__.py`:
+Create `applerum/proxy_tuning_pipeline/__init__.py`:
 
 ```python
 """Offline data/training tooling for proxy-tuning (Stage 1: data pipeline).
 
-NOT imported by the running olmlx server — this package builds the SFT dataset
+NOT imported by the running applerum server — this package builds the SFT dataset
 used to train the proxy-tuning expert M+. See
-docs/superpowers/specs/2026-06-15-olmlx-proxy-tuning-pair-design.md.
+docs/superpowers/specs/2026-06-15-applerum-proxy-tuning-pair-design.md.
 """
 ```
 
-Create `olmlx/proxy_tuning_pipeline/schema.py`:
+Create `applerum/proxy_tuning_pipeline/schema.py`:
 
 ```python
 """Data types + JSONL IO for the proxy-tuning data pipeline."""
@@ -133,7 +133,7 @@ class ExtractionUnit:
     """A grounded source chunk + a seed describing what to generate from it."""
 
     kind: str  # "function" | "invariant" | "doc" | "test" | "commit"
-    provenance: str  # "olmlx/foo.py:10" or "git:<sha>"
+    provenance: str  # "applerum/foo.py:10" or "git:<sha>"
     instruction_hint: str  # short seed for the generator
     source_context: str  # grounding text the generator must answer from
 
@@ -203,7 +203,7 @@ Expected: 3 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/__init__.py olmlx/proxy_tuning_pipeline/schema.py tests/test_proxy_tuning_pipeline.py .gitignore
+git add applerum/proxy_tuning_pipeline/__init__.py applerum/proxy_tuning_pipeline/schema.py tests/test_proxy_tuning_pipeline.py .gitignore
 git commit -m "feat(proxy-tuning-data): schema + JSONL IO for the data pipeline"
 ```
 
@@ -212,7 +212,7 @@ git commit -m "feat(proxy-tuning-data): schema + JSONL IO for the data pipeline"
 ## Task 2: `strip_secrets`
 
 **Files:**
-- Create: `olmlx/proxy_tuning_pipeline/extract.py`
+- Create: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -220,14 +220,14 @@ git commit -m "feat(proxy-tuning-data): schema + JSONL IO for the data pipeline"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.extract import strip_secrets
+from applerum.proxy_tuning_pipeline.extract import strip_secrets
 
 
 def test_strip_secrets_redacts_known_token_shapes():
     text = (
         "key sk-abc123def456ghi789jkl012mno345pqr and "
         "hf_AbCdEfGhIjKlMnOpQrStUvWxYz012345 plus "
-        "OLMLX_SECRET=topsecretvalue123 done"
+        "APPLERUM_SECRET=topsecretvalue123 done"
     )
     out = strip_secrets(text)
     assert "sk-abc123" not in out
@@ -246,20 +246,20 @@ def test_strip_secrets_leaves_ordinary_text_untouched():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -k strip_secrets -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.proxy_tuning_pipeline.extract'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.proxy_tuning_pipeline.extract'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/proxy_tuning_pipeline/extract.py`:
+Create `applerum/proxy_tuning_pipeline/extract.py`:
 
 ```python
-"""Mechanical extraction of grounded units from the olmlx repo (no LLM)."""
+"""Mechanical extraction of grounded units from the applerum repo (no LLM)."""
 
 from __future__ import annotations
 
 import re
 
-from olmlx.proxy_tuning_pipeline.schema import ExtractionUnit
+from applerum.proxy_tuning_pipeline.schema import ExtractionUnit
 
 # Token shapes to redact before any text leaves the repo for generation.
 _SECRET_PATTERNS = [
@@ -284,7 +284,7 @@ Expected: 2 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): strip_secrets redaction"
 ```
 
@@ -293,7 +293,7 @@ git commit -m "feat(proxy-tuning-data): strip_secrets redaction"
 ## Task 3: Function/docstring extractor
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/extract.py`
+- Modify: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -301,7 +301,7 @@ git commit -m "feat(proxy-tuning-data): strip_secrets redaction"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.extract import extract_functions
+from applerum.proxy_tuning_pipeline.extract import extract_functions
 
 
 def test_extract_functions_yields_unit_per_function(tmp_path):
@@ -339,7 +339,7 @@ Expected: FAIL with `ImportError: cannot import name 'extract_functions'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/extract.py` (append imports + function):
+Add to `applerum/proxy_tuning_pipeline/extract.py` (append imports + function):
 
 ```python
 import ast
@@ -379,7 +379,7 @@ def extract_functions(root: str | Path) -> Iterator[ExtractionUnit]:
             yield ExtractionUnit(
                 kind="function",
                 provenance=f"{rel}:{node.lineno}",
-                instruction_hint=f"the `{node.name}` function and its olmlx conventions",
+                instruction_hint=f"the `{node.name}` function and its applerum conventions",
                 source_context=strip_secrets(segment[:_MAX_SOURCE_CHARS]),
             )
 ```
@@ -392,7 +392,7 @@ Expected: 2 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): function/docstring extractor"
 ```
 
@@ -401,7 +401,7 @@ git commit -m "feat(proxy-tuning-data): function/docstring extractor"
 ## Task 4: CLAUDE.md invariants extractor
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/extract.py`
+- Modify: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 **Context:** In `CLAUDE.md`, the `## Non-Obvious Invariants` section contains one invariant per paragraph, each starting with a bold title then an em-dash: `**Metal stream hazard** — All non-speculative inference ...`. Paragraphs are blank-line separated. The section ends at the next `## ` heading.
@@ -411,7 +411,7 @@ git commit -m "feat(proxy-tuning-data): function/docstring extractor"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.extract import extract_invariants
+from applerum.proxy_tuning_pipeline.extract import extract_invariants
 
 
 def test_extract_invariants_parses_bold_lead_paragraphs(tmp_path):
@@ -441,7 +441,7 @@ Expected: FAIL with `ImportError: cannot import name 'extract_invariants'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/extract.py`:
+Add to `applerum/proxy_tuning_pipeline/extract.py`:
 
 ```python
 def extract_invariants(claude_md_path: str | Path) -> Iterator[ExtractionUnit]:
@@ -463,7 +463,7 @@ def extract_invariants(claude_md_path: str | Path) -> Iterator[ExtractionUnit]:
         yield ExtractionUnit(
             kind="invariant",
             provenance=f"{path.name}#non-obvious-invariants",
-            instruction_hint=f"the olmlx invariant: {title_m.group(1)}",
+            instruction_hint=f"the applerum invariant: {title_m.group(1)}",
             source_context=strip_secrets(para[:_MAX_SOURCE_CHARS]),
         )
 ```
@@ -476,7 +476,7 @@ Expected: 1 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): CLAUDE.md invariants extractor"
 ```
 
@@ -485,7 +485,7 @@ git commit -m "feat(proxy-tuning-data): CLAUDE.md invariants extractor"
 ## Task 5: Docs/specs extractor
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/extract.py`
+- Modify: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -493,14 +493,14 @@ git commit -m "feat(proxy-tuning-data): CLAUDE.md invariants extractor"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.extract import extract_docs
+from applerum.proxy_tuning_pipeline.extract import extract_docs
 
 
 def test_extract_docs_chunks_by_section(tmp_path):
     d = tmp_path / "docs"
     d.mkdir()
     (d / "a.md").write_text(
-        "# Intro\n\nWelcome to olmlx.\n\n"
+        "# Intro\n\nWelcome to applerum.\n\n"
         "## Speculative\n\nDraft then verify.\n\n"
         "## Flash\n\nSSD-backed MoE.\n"
     )
@@ -523,7 +523,7 @@ Expected: FAIL with `ImportError: cannot import name 'extract_docs'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/extract.py`:
+Add to `applerum/proxy_tuning_pipeline/extract.py`:
 
 ```python
 def extract_docs(docs_dir: str | Path) -> Iterator[ExtractionUnit]:
@@ -543,7 +543,7 @@ def extract_docs(docs_dir: str | Path) -> Iterator[ExtractionUnit]:
             yield ExtractionUnit(
                 kind="doc",
                 provenance=f"docs/{rel}#{heading[:40]}",
-                instruction_hint=f"the olmlx documentation section: {heading}",
+                instruction_hint=f"the applerum documentation section: {heading}",
                 source_context=strip_secrets((parts[i] + "\n" + body)[:_MAX_SOURCE_CHARS]),
             )
 ```
@@ -556,7 +556,7 @@ Expected: 1 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): docs/specs section extractor"
 ```
 
@@ -565,7 +565,7 @@ git commit -m "feat(proxy-tuning-data): docs/specs section extractor"
 ## Task 6: Tests extractor
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/extract.py`
+- Modify: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -573,7 +573,7 @@ git commit -m "feat(proxy-tuning-data): docs/specs section extractor"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.extract import extract_tests
+from applerum.proxy_tuning_pipeline.extract import extract_tests
 
 
 def test_extract_tests_yields_unit_per_test_function(tmp_path):
@@ -602,7 +602,7 @@ Expected: FAIL with `ImportError: cannot import name 'extract_tests'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/extract.py`:
+Add to `applerum/proxy_tuning_pipeline/extract.py`:
 
 ```python
 def extract_tests(tests_dir: str | Path) -> Iterator[ExtractionUnit]:
@@ -641,7 +641,7 @@ Expected: 1 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): test-function extractor"
 ```
 
@@ -650,7 +650,7 @@ git commit -m "feat(proxy-tuning-data): test-function extractor"
 ## Task 7: Git-commit extractor
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/extract.py`
+- Modify: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -660,7 +660,7 @@ Append to `tests/test_proxy_tuning_pipeline.py`:
 ```python
 import subprocess
 
-from olmlx.proxy_tuning_pipeline.extract import extract_commits
+from applerum.proxy_tuning_pipeline.extract import extract_commits
 
 
 def _git(repo, *args):
@@ -701,7 +701,7 @@ Expected: FAIL with `ImportError: cannot import name 'extract_commits'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/extract.py` (append `import subprocess` near the top imports):
+Add to `applerum/proxy_tuning_pipeline/extract.py` (append `import subprocess` near the top imports):
 
 ```python
 import subprocess
@@ -731,7 +731,7 @@ def extract_commits(root: str | Path, limit: int = 400) -> Iterator[ExtractionUn
         yield ExtractionUnit(
             kind="commit",
             provenance=f"git:{sha[:12]}",
-            instruction_hint="implementing this change the olmlx way (message -> diff)",
+            instruction_hint="implementing this change the applerum way (message -> diff)",
             source_context=strip_secrets(show[:_MAX_SOURCE_CHARS]),
         )
 ```
@@ -744,7 +744,7 @@ Expected: 1 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): git-commit extractor"
 ```
 
@@ -753,7 +753,7 @@ git commit -m "feat(proxy-tuning-data): git-commit extractor"
 ## Task 8: `extract_repo` aggregator + `dedupe_units`
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/extract.py`
+- Modify: `applerum/proxy_tuning_pipeline/extract.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -761,7 +761,7 @@ git commit -m "feat(proxy-tuning-data): git-commit extractor"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.extract import dedupe_units, extract_repo
+from applerum.proxy_tuning_pipeline.extract import dedupe_units, extract_repo
 
 
 def test_dedupe_units_drops_identical_source_context():
@@ -775,8 +775,8 @@ def test_dedupe_units_drops_identical_source_context():
 
 def test_extract_repo_composes_all_extractors(tmp_path):
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
     (repo / "CLAUDE.md").write_text(
         "## Non-Obvious Invariants\n\n**Inv one** — a rule.\n"
     )
@@ -797,7 +797,7 @@ Expected: FAIL with `ImportError: cannot import name 'dedupe_units'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/extract.py`:
+Add to `applerum/proxy_tuning_pipeline/extract.py`:
 
 ```python
 def dedupe_units(units: list[ExtractionUnit]) -> list[ExtractionUnit]:
@@ -821,7 +821,7 @@ def extract_repo(root: str | Path) -> list[ExtractionUnit]:
     """
     root = Path(root)
     units: list[ExtractionUnit] = []
-    units += list(extract_functions(root / "olmlx" if (root / "olmlx").is_dir() else root))
+    units += list(extract_functions(root / "applerum" if (root / "applerum").is_dir() else root))
     claude = root / "CLAUDE.md"
     if claude.is_file():
         units += list(extract_invariants(claude))
@@ -842,11 +842,11 @@ Expected: 2 passed
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/proxy_tuning_pipeline/ && uv run ruff format olmlx/proxy_tuning_pipeline/`
+Run: `uv run ruff check applerum/proxy_tuning_pipeline/ && uv run ruff format applerum/proxy_tuning_pipeline/`
 Expected: no errors
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/extract.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): extract_repo aggregator + unit dedup"
 ```
 
@@ -855,7 +855,7 @@ git commit -m "feat(proxy-tuning-data): extract_repo aggregator + unit dedup"
 ## Task 9: `Generator` protocol + `build_messages` + `parse_pairs`
 
 **Files:**
-- Create: `olmlx/proxy_tuning_pipeline/expand.py`
+- Create: `applerum/proxy_tuning_pipeline/expand.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -865,7 +865,7 @@ Append to `tests/test_proxy_tuning_pipeline.py`:
 ```python
 import pytest
 
-from olmlx.proxy_tuning_pipeline.expand import build_messages, parse_pairs
+from applerum.proxy_tuning_pipeline.expand import build_messages, parse_pairs
 
 
 def test_build_messages_grounds_in_source_and_requests_json():
@@ -907,11 +907,11 @@ def test_parse_pairs_returns_empty_on_garbage():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -k "build_messages or parse_pairs" -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.proxy_tuning_pipeline.expand'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.proxy_tuning_pipeline.expand'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/proxy_tuning_pipeline/expand.py`:
+Create `applerum/proxy_tuning_pipeline/expand.py`:
 
 ```python
 """Expansion of extracted units into instruction->response pairs via a Generator."""
@@ -922,18 +922,18 @@ import json
 import re
 from typing import Protocol
 
-from olmlx.proxy_tuning_pipeline.schema import ChatExample, ExtractionUnit
+from applerum.proxy_tuning_pipeline.schema import ChatExample, ExtractionUnit
 
 # Clamp the grounding so a long unit can't blow the generator's context budget.
 _MAX_USER_CHARS = 12000
 
 _SYSTEM_PROMPT = (
-    "You are generating supervised fine-tuning data about the olmlx codebase "
+    "You are generating supervised fine-tuning data about the applerum codebase "
     "(an Ollama-compatible MLX inference server) and adjacent MLX / inference "
     "optimization topics. You MUST ground every answer strictly in the SOURCE "
     "provided by the user — do not invent APIs, file names, or behavior that "
     "is not in the SOURCE; if the SOURCE does not support a detail, omit it. "
-    "Produce diverse, natural instruction/response pairs that teach olmlx's "
+    "Produce diverse, natural instruction/response pairs that teach applerum's "
     "conventions and idioms. Reply with ONLY a JSON object of the form "
     '{"pairs": [{"instruction": "...", "response": "..."}]} and nothing else.'
 )
@@ -991,7 +991,7 @@ Expected: 5 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/expand.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/expand.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): Generator protocol + prompt build + pair parse"
 ```
 
@@ -1000,7 +1000,7 @@ git commit -m "feat(proxy-tuning-data): Generator protocol + prompt build + pair
 ## Task 10: `expand_units` driver (with injected generator)
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/expand.py`
+- Modify: `applerum/proxy_tuning_pipeline/expand.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1008,7 +1008,7 @@ git commit -m "feat(proxy-tuning-data): Generator protocol + prompt build + pair
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.expand import expand_units
+from applerum.proxy_tuning_pipeline.expand import expand_units
 
 
 class _FakeGenerator:
@@ -1052,7 +1052,7 @@ Expected: FAIL with `ImportError: cannot import name 'expand_units'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/expand.py`:
+Add to `applerum/proxy_tuning_pipeline/expand.py`:
 
 ```python
 import logging
@@ -1096,7 +1096,7 @@ Expected: 2 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/expand.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/expand.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): expand_units driver"
 ```
 
@@ -1105,7 +1105,7 @@ git commit -m "feat(proxy-tuning-data): expand_units driver"
 ## Task 11: `OpenAIGenerator` (injectable client)
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/expand.py`
+- Modify: `applerum/proxy_tuning_pipeline/expand.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 **Context:** `openai>=1.66` is already a project dependency. The real call is `client.chat.completions.create(model=..., messages=[...]).choices[0].message.content`. The class accepts an injectable `client` so the test needs no network and no real `openai` object; the real client is lazily constructed only when `client is None`. `DEFAULT_MODEL = "gpt-5.4-mini"` is the user-chosen generator and is overridable.
@@ -1115,7 +1115,7 @@ git commit -m "feat(proxy-tuning-data): expand_units driver"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.expand import DEFAULT_MODEL, OpenAIGenerator
+from applerum.proxy_tuning_pipeline.expand import DEFAULT_MODEL, OpenAIGenerator
 
 
 class _FakeMessage:
@@ -1174,7 +1174,7 @@ Expected: FAIL with `ImportError: cannot import name 'OpenAIGenerator'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/expand.py`:
+Add to `applerum/proxy_tuning_pipeline/expand.py`:
 
 ```python
 from typing import Any
@@ -1218,11 +1218,11 @@ Expected: 2 passed
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/proxy_tuning_pipeline/ && uv run ruff format olmlx/proxy_tuning_pipeline/`
+Run: `uv run ruff check applerum/proxy_tuning_pipeline/ && uv run ruff format applerum/proxy_tuning_pipeline/`
 Expected: no errors
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/expand.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/expand.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): OpenAIGenerator (GPT-5.4-mini)"
 ```
 
@@ -1231,7 +1231,7 @@ git commit -m "feat(proxy-tuning-data): OpenAIGenerator (GPT-5.4-mini)"
 ## Task 12: Curation — `quality_filter` + `dedupe_examples`
 
 **Files:**
-- Create: `olmlx/proxy_tuning_pipeline/curate.py`
+- Create: `applerum/proxy_tuning_pipeline/curate.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1239,7 +1239,7 @@ git commit -m "feat(proxy-tuning-data): OpenAIGenerator (GPT-5.4-mini)"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.curate import dedupe_examples, quality_filter
+from applerum.proxy_tuning_pipeline.curate import dedupe_examples, quality_filter
 
 
 def _ex(user, assistant, kind="function", prov="a.py:1"):
@@ -1266,11 +1266,11 @@ def test_dedupe_examples_drops_normalized_duplicates():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -k "quality_filter or dedupe_examples" -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.proxy_tuning_pipeline.curate'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.proxy_tuning_pipeline.curate'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/proxy_tuning_pipeline/curate.py`:
+Create `applerum/proxy_tuning_pipeline/curate.py`:
 
 ```python
 """Curation: quality filtering, dedup, and train/valid split."""
@@ -1279,7 +1279,7 @@ from __future__ import annotations
 
 import random
 
-from olmlx.proxy_tuning_pipeline.schema import ChatExample
+from applerum.proxy_tuning_pipeline.schema import ChatExample
 
 _MIN_USER_CHARS = 8
 _MIN_ASSISTANT_CHARS = 12
@@ -1323,7 +1323,7 @@ Expected: 2 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/curate.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/curate.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): quality filter + example dedup"
 ```
 
@@ -1332,7 +1332,7 @@ git commit -m "feat(proxy-tuning-data): quality filter + example dedup"
 ## Task 13: Curation — `split_train_valid`
 
 **Files:**
-- Modify: `olmlx/proxy_tuning_pipeline/curate.py`
+- Modify: `applerum/proxy_tuning_pipeline/curate.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1340,7 +1340,7 @@ git commit -m "feat(proxy-tuning-data): quality filter + example dedup"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.curate import split_train_valid
+from applerum.proxy_tuning_pipeline.curate import split_train_valid
 
 
 def test_split_train_valid_ratio_and_determinism():
@@ -1368,7 +1368,7 @@ Expected: FAIL with `ImportError: cannot import name 'split_train_valid'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/proxy_tuning_pipeline/curate.py`:
+Add to `applerum/proxy_tuning_pipeline/curate.py`:
 
 ```python
 def split_train_valid(
@@ -1396,11 +1396,11 @@ Expected: 2 passed
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/proxy_tuning_pipeline/ && uv run ruff format olmlx/proxy_tuning_pipeline/`
+Run: `uv run ruff check applerum/proxy_tuning_pipeline/ && uv run ruff format applerum/proxy_tuning_pipeline/`
 Expected: no errors
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/curate.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/curate.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): deterministic train/valid split"
 ```
 
@@ -1409,7 +1409,7 @@ git commit -m "feat(proxy-tuning-data): deterministic train/valid split"
 ## Task 14: CLI wiring (`cli.py`) + end-to-end test
 
 **Files:**
-- Create: `olmlx/proxy_tuning_pipeline/cli.py`
+- Create: `applerum/proxy_tuning_pipeline/cli.py`
 - Test: `tests/test_proxy_tuning_pipeline.py`
 
 **Context:** `run_pipeline` is the testable core (takes an injected `Generator`, writes artifacts, returns a stats dict). `main()` is the thin argv wrapper that constructs the real `OpenAIGenerator`. The end-to-end test drives `run_pipeline` with a `_FakeGenerator` over a fixture repo — no network. Stats include `generated` vs `kept` so truncation is never silent (per spec §5c).
@@ -1419,14 +1419,14 @@ git commit -m "feat(proxy-tuning-data): deterministic train/valid split"
 Append to `tests/test_proxy_tuning_pipeline.py`:
 
 ```python
-from olmlx.proxy_tuning_pipeline.cli import run_pipeline
+from applerum.proxy_tuning_pipeline.cli import run_pipeline
 
 
 def test_run_pipeline_end_to_end(tmp_path):
     # Minimal fixture repo.
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
     (repo / "CLAUDE.md").write_text(
         "## Non-Obvious Invariants\n\n**Inv one** — a real rule about streams.\n"
     )
@@ -1434,7 +1434,7 @@ def test_run_pipeline_end_to_end(tmp_path):
 
     gen = _FakeGenerator(
         '{"pairs": [{"instruction": "Explain this clearly?", '
-        '"response": "A grounded, sufficiently long answer about olmlx."}]}'
+        '"response": "A grounded, sufficiently long answer about applerum."}]}'
     )
     stats = run_pipeline(
         repo_root=repo,
@@ -1463,17 +1463,17 @@ def test_run_pipeline_end_to_end(tmp_path):
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -k run_pipeline -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.proxy_tuning_pipeline.cli'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.proxy_tuning_pipeline.cli'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/proxy_tuning_pipeline/cli.py`:
+Create `applerum/proxy_tuning_pipeline/cli.py`:
 
 ```python
 """CLI + orchestration for the proxy-tuning data pipeline.
 
 Usage:
-    OPENAI_API_KEY=... uv run python -m olmlx.proxy_tuning_pipeline.cli \
+    OPENAI_API_KEY=... uv run python -m applerum.proxy_tuning_pipeline.cli \
         --repo . --out data/proxy_tuning --n-per-unit 4
 """
 
@@ -1484,19 +1484,19 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from olmlx.proxy_tuning_pipeline.curate import (
+from applerum.proxy_tuning_pipeline.curate import (
     dedupe_examples,
     quality_filter,
     split_train_valid,
 )
-from olmlx.proxy_tuning_pipeline.expand import (
+from applerum.proxy_tuning_pipeline.expand import (
     DEFAULT_MODEL,
     Generator,
     OpenAIGenerator,
     expand_units,
 )
-from olmlx.proxy_tuning_pipeline.extract import extract_repo
-from olmlx.proxy_tuning_pipeline.schema import write_jsonl
+from applerum.proxy_tuning_pipeline.extract import extract_repo
+from applerum.proxy_tuning_pipeline.schema import write_jsonl
 
 logger = logging.getLogger(__name__)
 
@@ -1538,7 +1538,7 @@ def run_pipeline(
 
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    ap = argparse.ArgumentParser(description="Build proxy-tuning SFT data from the olmlx repo.")
+    ap = argparse.ArgumentParser(description="Build proxy-tuning SFT data from the applerum repo.")
     ap.add_argument("--repo", default=".", help="repo root to mine")
     ap.add_argument("--out", default="data/proxy_tuning", help="output dir for train/valid jsonl")
     ap.add_argument("--n-per-unit", type=int, default=4, help="pairs requested per source unit")
@@ -1569,17 +1569,17 @@ Expected: 1 passed
 
 - [ ] **Step 5: Run the full pipeline test suite + ruff, then commit**
 
-Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -v && uv run ruff check olmlx/proxy_tuning_pipeline/ tests/test_proxy_tuning_pipeline.py && uv run ruff format olmlx/proxy_tuning_pipeline/ tests/test_proxy_tuning_pipeline.py`
+Run: `uv run pytest tests/test_proxy_tuning_pipeline.py -v && uv run ruff check applerum/proxy_tuning_pipeline/ tests/test_proxy_tuning_pipeline.py && uv run ruff format applerum/proxy_tuning_pipeline/ tests/test_proxy_tuning_pipeline.py`
 Expected: all pass; ruff clean
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/cli.py tests/test_proxy_tuning_pipeline.py
+git add applerum/proxy_tuning_pipeline/cli.py tests/test_proxy_tuning_pipeline.py
 git commit -m "feat(proxy-tuning-data): CLI wiring + end-to-end pipeline"
 ```
 
 ---
 
-## Task 15: Real dry run on the olmlx repo (manual validation)
+## Task 15: Real dry run on the applerum repo (manual validation)
 
 **Files:** none (operational validation — needs an `OPENAI_API_KEY`)
 
@@ -1589,14 +1589,14 @@ git commit -m "feat(proxy-tuning-data): CLI wiring + end-to-end pipeline"
 
 Add a temporary `--limit-units` guard if you want, or just run with `--n-per-unit 1` and Ctrl-C after ~20 units. Simplest: run the extractor-only count first to confirm volume:
 
-Run: `uv run python -c "from olmlx.proxy_tuning_pipeline.extract import extract_repo; print(len(extract_repo('.')))"`
+Run: `uv run python -c "from applerum.proxy_tuning_pipeline.extract import extract_repo; print(len(extract_repo('.')))"`
 Expected: a few thousand units (functions + tests dominate).
 
 - [ ] **Step 2: Small real generation pass**
 
 Run:
 ```bash
-OPENAI_API_KEY=$OPENAI_API_KEY uv run python -m olmlx.proxy_tuning_pipeline.cli \
+OPENAI_API_KEY=$OPENAI_API_KEY uv run python -m applerum.proxy_tuning_pipeline.cli \
   --repo . --out /tmp/ptdata_smoke --n-per-unit 1 --valid-frac 0.1
 ```
 (Interrupt after a minute if you only want a smoke sample, or let it complete for a real partial set.)
@@ -1605,7 +1605,7 @@ Expected: logs show `extracted N units` and a final `pipeline stats: {...}`; `/t
 - [ ] **Step 3: Eyeball the output quality**
 
 Run: `head -3 /tmp/ptdata_smoke/train.jsonl`
-Expected: valid mlx-lm chat rows; responses are **grounded in real olmlx code/conventions**, not hallucinated APIs. If responses invent non-existent olmlx APIs, tighten the grounding language in `_SYSTEM_PROMPT` (expand.py) and re-run before the full pass.
+Expected: valid mlx-lm chat rows; responses are **grounded in real applerum code/conventions**, not hallucinated APIs. If responses invent non-existent applerum APIs, tighten the grounding language in `_SYSTEM_PROMPT` (expand.py) and re-run before the full pass.
 
 - [ ] **Step 4: No commit** — validation only. If Step 3 surfaces a grounding/quality issue, fix `_SYSTEM_PROMPT` or filters with a failing test first, then re-run.
 

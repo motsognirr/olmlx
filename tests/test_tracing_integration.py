@@ -11,7 +11,7 @@ def test_root_span_emitted_for_request(memory_exporter):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from olmlx.app import MetricsMiddleware, RequestIDMiddleware, RootSpanMiddleware
+    from applerum.app import MetricsMiddleware, RequestIDMiddleware, RootSpanMiddleware
 
     app = FastAPI()
 
@@ -50,16 +50,16 @@ async def test_completion_trace_has_inference_prefill_decode(
     """
     from unittest.mock import AsyncMock, MagicMock, patch
 
-    from olmlx.engine.inference import generate_completion
+    from applerum.engine.inference import generate_completion
 
     mock_mx = MagicMock()
     mock_mx.core = mock_mx
     mock_mlx_lm = MagicMock()
 
-    with patch("olmlx.engine.inference.mx", mock_mx):
+    with patch("applerum.engine.inference.mx", mock_mx):
         with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread",
+                "applerum.engine.inference.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="Generated output",
             ):
@@ -90,8 +90,8 @@ async def test_streaming_trace_has_inference_prefill_decode(
     """
     from unittest.mock import AsyncMock, MagicMock, patch
 
-    from olmlx.engine.inference import generate_completion
-    from olmlx.utils.streaming import CancellableStream, StreamToken
+    from applerum.engine.inference import generate_completion
+    from applerum.utils.streaming import CancellableStream, StreamToken
 
     tokens = [
         StreamToken(
@@ -126,8 +126,10 @@ async def test_streaming_trace_has_inference_prefill_decode(
     mock_stream.__anext__ = lambda self: anext_impl()
 
     mock_mx = MagicMock()
-    with patch("olmlx.engine.inference.mx", mock_mx):
-        with patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream):
+    with patch("applerum.engine.inference.mx", mock_mx):
+        with patch(
+            "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+        ):
             gen = await generate_completion(mock_manager, "qwen3", "Hello", stream=True)
             async for _chunk in gen:
                 pass
@@ -151,7 +153,7 @@ def test_speculative_step_and_verify_spans(memory_exporter):
     a spec.verify sub-span with proposed/accepted attributes."""
     import mlx.core as mx
 
-    from olmlx.engine.speculative import SpeculativeDecoder
+    from applerum.engine.speculative import SpeculativeDecoder
     from tests.test_flash_speculative import MockModel
 
     vocab_size, hidden_size = 32, 16
@@ -184,8 +186,8 @@ def test_flash_weight_load_span(memory_exporter, tmp_path):
     import numpy as np
     from safetensors.numpy import save_file
 
-    from olmlx.engine.flash.bundler import bundle_ffn_weights
-    from olmlx.engine.flash.weight_store import FlashWeightStore
+    from applerum.engine.flash.bundler import bundle_ffn_weights
+    from applerum.engine.flash.weight_store import FlashWeightStore
 
     hidden, inter, num_layers = 16, 8, 2
     tensors = {}
@@ -223,7 +225,7 @@ def test_disk_cache_spans(memory_exporter, tmp_path):
     from pathlib import Path
     from unittest.mock import patch
 
-    from olmlx.engine.model_manager import CachedPromptState, PromptCacheStore
+    from applerum.engine.model_manager import CachedPromptState, PromptCacheStore
 
     store = PromptCacheStore(max_slots=4, disk_path=tmp_path, model_name="test-model")
     state = CachedPromptState(tokens=[1, 2, 3], cache=["kv"])
@@ -242,15 +244,16 @@ def test_disk_cache_spans(memory_exporter, tmp_path):
         }
 
     with patch(
-        "olmlx.engine.prompt_cache.store.save_prompt_cache", side_effect=fake_save
+        "applerum.engine.prompt_cache.store.save_prompt_cache", side_effect=fake_save
     ):
         store._save_to_disk(cid, state)
     with (
         patch(
-            "olmlx.engine.prompt_cache.store.load_prompt_cache", side_effect=fake_load
+            "applerum.engine.prompt_cache.store.load_prompt_cache",
+            side_effect=fake_load,
         ),
         # Placeholder cache can't be mx.eval'd (#757 restore materialization).
-        patch("olmlx.engine.prompt_cache.store.materialize_restored_cache"),
+        patch("applerum.engine.prompt_cache.store.materialize_restored_cache"),
     ):
         loaded = store._load_from_disk(cid)
     assert loaded is not None
@@ -269,8 +272,8 @@ async def test_mcp_tool_call_span(memory_exporter):
     when the call is dispatched through MCP)."""
     from unittest.mock import AsyncMock, MagicMock
 
-    from olmlx.chat.config import ChatConfig
-    from olmlx.chat.session import ChatSession
+    from applerum.chat.config import ChatConfig
+    from applerum.chat.session import ChatSession
 
     config = ChatConfig(model_name="test:latest")
     manager = MagicMock()

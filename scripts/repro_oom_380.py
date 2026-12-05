@@ -1,4 +1,4 @@
-"""Reproduction harness for issue #380 — olmlx serve memory accumulation
+"""Reproduction harness for issue #380 — applerum serve memory accumulation
 across model swaps.
 
 The real-world OOM took ~5-7 h and hard-rebooted a 64 GB machine. We do NOT
@@ -25,8 +25,8 @@ import subprocess
 import sys
 
 # Default to a long-lived prompt cache exactly like the bench did, unless the
-# caller overrides. Must be set before importing olmlx.config / settings.
-os.environ.setdefault("OLMLX_PROMPT_CACHE", "true")
+# caller overrides. Must be set before importing applerum.config / settings.
+os.environ.setdefault("APPLERUM_PROMPT_CACHE", "true")
 
 
 def _rss_bytes() -> int:
@@ -96,14 +96,14 @@ async def main() -> int:
     args = parser.parse_args()
 
     if args.no_cache:
-        os.environ["OLMLX_PROMPT_CACHE"] = "false"
+        os.environ["APPLERUM_PROMPT_CACHE"] = "false"
 
-    # Import after env is set so settings pick up OLMLX_PROMPT_CACHE.
-    from olmlx.engine.inference import generate_chat
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
-    from olmlx.utils.memory import get_metal_memory
+    # Import after env is set so settings pick up APPLERUM_PROMPT_CACHE.
+    from applerum.engine.inference import generate_chat
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
+    from applerum.utils.memory import get_metal_memory
 
     models = (
         [m.strip() for m in args.models.split(",") if m.strip()]
@@ -115,7 +115,7 @@ async def main() -> int:
     store = ModelStore(registry)
     manager = ModelManager(registry, store)
 
-    cache_on = os.environ.get("OLMLX_PROMPT_CACHE", "true").lower() == "true"
+    cache_on = os.environ.get("APPLERUM_PROMPT_CACHE", "true").lower() == "true"
     print(
         f"prompt_cache={'ON' if cache_on else 'OFF'}  rounds={args.rounds}  "
         f"gens/load={args.gens_per_load}  models={len(models)}"

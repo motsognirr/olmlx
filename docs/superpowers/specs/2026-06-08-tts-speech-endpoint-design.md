@@ -7,14 +7,14 @@
 ## Summary
 
 Add an OpenAI-compatible text-to-speech endpoint, `POST /v1/audio/speech`, to
-olmlx. It mirrors the existing Whisper transcription path (#366): TTS becomes a
+applerum. It mirrors the existing Whisper transcription path (#366): TTS becomes a
 first-class `ModelManager` kind, an engine function (`generate_speech`) drives
 inference under the serialized lock, and a route is added to the shared
 `routers/audio.py`. The backend is the `mlx-audio` package; the v1 model is
 Kokoro-82M. Both streaming and non-streaming responses are supported, across all
 six OpenAI audio formats.
 
-This gives olmlx full OpenAI audio parity (transcription + speech) so the OpenAI
+This gives applerum full OpenAI audio parity (transcription + speech) so the OpenAI
 SDK's `client.audio.speech.create()` works without changes.
 
 ## Scope
@@ -30,7 +30,7 @@ SDK's `client.audio.speech.create()` works without changes.
   `pcm`. `wav`/`pcm` natively; the compressed formats via the already-required
   ffmpeg.
 - Streaming (chunked audio, per Kokoro segment) **and** buffered responses.
-- TTS model class loadable via `olmlx models pull`.
+- TTS model class loadable via `applerum models pull`.
 
 ## Out of scope
 
@@ -61,7 +61,7 @@ Add `mlx-audio` (pinned) to `pyproject.toml`, alongside `mlx-whisper` /
 - `LoadedModel` gains `is_tts: bool = False`. `is_tts` guards the LLM-only paths
   (prompt cache, KV-quant, speculative, keep-alive bookkeeping) exactly where
   `is_whisper` does today.
-- `olmlx models pull prince-canuma/Kokoro-82M` works via the existing
+- `applerum models pull prince-canuma/Kokoro-82M` works via the existing
   auto-register-on-pull behavior; a friendly alias is added to `models.json`
   defaults.
 
@@ -102,7 +102,7 @@ Converts the float audio segment stream into the requested container:
   (`alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer`) to chosen Kokoro
   voices; any other string passes through as a native Kokoro voice id; an
   unknown id yields HTTP 422.
-- Input length bounded by a new `OLMLX_TTS_MAX_INPUT_CHARS` setting (config.py).
+- Input length bounded by a new `APPLERUM_TTS_MAX_INPUT_CHARS` setting (config.py).
 
 ### 6. Data flow
 
@@ -123,7 +123,7 @@ client → POST /v1/audio/speech (JSON)
 | Model is not a TTS model | 400, actionable message (#366 pattern) |
 | Unknown voice id | 422 |
 | Unsupported `response_format` | 422 |
-| Input exceeds `OLMLX_TTS_MAX_INPUT_CHARS` | 413 |
+| Input exceeds `APPLERUM_TTS_MAX_INPUT_CHARS` | 413 |
 | Empty input | 422 |
 | Client disconnect mid-stream | cancel generation, kill ffmpeg, release lock |
 

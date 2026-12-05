@@ -1,6 +1,6 @@
-"""Tests for olmlx.chat.skills."""
+"""Tests for applerum.chat.skills."""
 
-from olmlx.chat.skills import SkillManager, _parse_skill_file, load_skills_from_dir
+from applerum.chat.skills import SkillManager, _parse_skill_file, load_skills_from_dir
 
 
 class TestParseSkillFile:

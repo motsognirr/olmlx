@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.flash.flash_moe_model — Flash-MoE model wrapper."""
+"""Tests for applerum.engine.flash.flash_moe_model — Flash-MoE model wrapper."""
 
 import json
 
@@ -172,11 +172,11 @@ class TestFlashMoeModelWrapper:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -191,8 +191,8 @@ class TestFlashMoeModelWrapper:
         """MoE layers should be replaced with FlashMoE, dense layers preserved."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe import FlashMoE
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe import FlashMoE
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -202,7 +202,7 @@ class TestFlashMoeModelWrapper:
         # Layer 0 (dense) should be unchanged
         assert isinstance(wrapped.layers[0].mlp, _MockMLP)
         # Layers 1, 2 (MoE) should be replaced entirely
-        from olmlx.engine.flash.flash_moe_model import _FlashMoEDeepSeek
+        from applerum.engine.flash.flash_moe_model import _FlashMoEDeepSeek
 
         for i in [1, 2]:
             mlp = wrapped.layers[i].mlp
@@ -213,7 +213,7 @@ class TestFlashMoeModelWrapper:
         """Gate (router) and shared experts should remain in the MoE layer."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -229,7 +229,7 @@ class TestFlashMoeModelWrapper:
         """Original SwitchGLU weights should be deleted after wrapping."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -246,7 +246,7 @@ class TestFlashMoeModelWrapper:
         """Wrapper should proxy model attributes like layers and args."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -258,7 +258,7 @@ class TestFlashMoeModelWrapper:
 
     def test_base_class_sharding_check(self):
         """_FlashMoEBase should reject modules with a sharding group."""
-        from olmlx.engine.flash.flash_moe_model import _FlashMoEBase
+        from applerum.engine.flash.flash_moe_model import _FlashMoEBase
 
         class _FakeMoE:
             sharding_group = object()
@@ -268,7 +268,7 @@ class TestFlashMoeModelWrapper:
 
     def test_base_class_route_not_implemented(self):
         """_FlashMoEBase.__call__ should raise when _route is not overridden."""
-        from olmlx.engine.flash.flash_moe_model import _FlashMoEBase
+        from applerum.engine.flash.flash_moe_model import _FlashMoEBase
 
         class _FakeMoE:
             sharding_group = None
@@ -281,7 +281,7 @@ class TestFlashMoeModelWrapper:
         """All Flash-MoE replacement classes should inherit _FlashMoEBase."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEBase,
         )
@@ -314,7 +314,7 @@ class TestWrapFlashMoeMaterializesParams:
     def _setup(self, tmp_path):
         import json
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         hidden, inter, experts = 64, 32, 8
         num_dense, num_moe = 1, 2
@@ -352,7 +352,7 @@ class TestWrapFlashMoeMaterializesParams:
 
         from mlx.utils import tree_flatten
 
-        from olmlx.engine.flash.flash_moe_model import wrap_flash_moe
+        from applerum.engine.flash.flash_moe_model import wrap_flash_moe
 
         model, flash_dir = self._setup(tmp_path)
         # wrap_flash_moe runs on THIS (main) thread — same as the server's load
@@ -488,11 +488,11 @@ class TestFlashMoeQwen3Next:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -507,7 +507,7 @@ class TestFlashMoeQwen3Next:
         """Qwen3-Next MoE layers (plain nn.Linear gate) should be detected and replaced."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEBase,
         )
@@ -532,7 +532,7 @@ class TestFlashMoeQwen3Next:
         """Forward pass through Qwen3-Next Flash-MoE wrapper should not raise."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -639,11 +639,11 @@ class TestFlashMoeQwen3:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -658,7 +658,7 @@ class TestFlashMoeQwen3:
         """Plain Qwen3-MoE layers must map to _FlashMoEQwen3, not _FlashMoEDeepSeek."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEDeepSeek,
             _FlashMoEQwen3,
@@ -679,7 +679,7 @@ class TestFlashMoeQwen3:
         """Forward through plain Qwen3 Flash-MoE wrapper must not raise on routing."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -809,11 +809,11 @@ class TestFlashMoeMiniMax:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -828,7 +828,7 @@ class TestFlashMoeMiniMax:
         """MoE layers at block_sparse_moe should be replaced with FlashMoE."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEBase,
         )
@@ -850,7 +850,7 @@ class TestFlashMoeMiniMax:
         """Gate and correction bias should be preserved in the wrapper."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [0, 1]
         wrapped = FlashMoeModelWrapper(
@@ -866,7 +866,7 @@ class TestFlashMoeMiniMax:
         """Forward pass through MiniMax Flash-MoE wrapper should produce correct shape."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [0, 1]
         wrapped = FlashMoeModelWrapper(
@@ -1002,11 +1002,11 @@ class TestFlashMoeGemma4Vlm:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -1021,7 +1021,7 @@ class TestFlashMoeGemma4Vlm:
         """Gemma4 VLM: should replace layer.experts, keep layer.mlp intact."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -1042,7 +1042,7 @@ class TestFlashMoeGemma4Vlm:
         """Gemma4 VLM: router should remain untouched."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -1056,7 +1056,7 @@ class TestFlashMoeGemma4Vlm:
         """Gemma4 VLM: dense layers should not be modified at all."""
         model, store, hidden, inter, experts, num_experts_per_tok = model_and_store
 
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         moe_layer_indices = [1, 2]
         wrapped = FlashMoeModelWrapper(
@@ -1071,7 +1071,7 @@ class TestFlashMoEDeepSeekShareExpertSingular:
     """Step-3.5MoE uses share_expert (singular), not shared_experts (plural)."""
 
     def test_share_expert_singular_picked_up(self):
-        from olmlx.engine.flash.flash_moe_model import _FlashMoEDeepSeek
+        from applerum.engine.flash.flash_moe_model import _FlashMoEDeepSeek
 
         class _FakeGate(nn.Module):
             def __call__(self, x):
@@ -1107,8 +1107,8 @@ def test_load_flash_moe_model_builds_wrapper_and_returns_store(tmp_path):
     import json
     from unittest.mock import MagicMock, patch
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
-    from olmlx.engine.flash.flash_moe_model import (
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.flash_moe_model import (
         FlashMoeModelWrapper,
         _FlashMoEBase,
         load_flash_moe_model,
@@ -1136,7 +1136,7 @@ def test_load_flash_moe_model_builds_wrapper_and_returns_store(tmp_path):
     tok = MagicMock()
 
     with patch(
-        "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+        "applerum.engine.flash.prepare.load_model_with_strict_fallback",
         return_value=(synth, tok),
     ) as load_mock:
         model, tokenizer, store = load_flash_moe_model(
@@ -1160,8 +1160,8 @@ def test_flash_moe_wrapper_forwards_cache_to_inner_model(tmp_path):
 
     import mlx.core as mx
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
-    from olmlx.engine.flash.flash_moe_model import load_flash_moe_model
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.flash_moe_model import load_flash_moe_model
 
     hidden, inter, experts = 64, 32, 8
     num_dense, num_moe, ntok = 1, 2, 2
@@ -1183,7 +1183,7 @@ def test_flash_moe_wrapper_forwards_cache_to_inner_model(tmp_path):
 
     synth = _MockModel(hidden, inter, experts, ntok, num_dense, num_moe)
     with patch(
-        "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+        "applerum.engine.flash.prepare.load_model_with_strict_fallback",
         return_value=(synth, MagicMock()),
     ):
         wrapped, _, store = load_flash_moe_model(
@@ -1209,8 +1209,8 @@ def test_load_flash_moe_model_falls_back_to_vlm_loader(tmp_path):
     import json
     from unittest.mock import MagicMock, patch
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
-    from olmlx.engine.flash.flash_moe_model import (
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.flash_moe_model import (
         FlashMoeModelWrapper,
         load_flash_moe_model,
     )
@@ -1243,7 +1243,7 @@ def test_load_flash_moe_model_falls_back_to_vlm_loader(tmp_path):
 
     with (
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             side_effect=ValueError("Model type gemma4 not supported"),
         ),
         patch.dict("sys.modules", {"mlx_vlm": fake_vlm}),
@@ -1268,7 +1268,7 @@ class TestWrapFlashMoe:
     def _bundle(self, tmp_path, hidden=64, inter=32, experts=8):
         import json
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 2, 1, tmp_path)
         flash_dir = tmp_path / "flash_moe"
@@ -1287,7 +1287,7 @@ class TestWrapFlashMoe:
         return flash_dir
 
     def test_wraps_model_and_returns_store(self, tmp_path):
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEBase,
             wrap_flash_moe,
@@ -1309,14 +1309,14 @@ class TestWrapFlashMoe:
     def test_closes_store_when_wrapping_fails(self, tmp_path):
         from unittest.mock import MagicMock, patch
 
-        from olmlx.engine.flash import flash_moe_model as fmm
+        from applerum.engine.flash import flash_moe_model as fmm
 
         flash_dir = self._bundle(tmp_path)
         spy_store = MagicMock()
 
         with (
             patch(
-                "olmlx.engine.flash.moe_weight_store.FlashMoeWeightStore",
+                "applerum.engine.flash.moe_weight_store.FlashMoeWeightStore",
                 return_value=spy_store,
             ),
             patch.object(fmm, "FlashMoeModelWrapper", side_effect=RuntimeError("boom")),
@@ -1383,8 +1383,8 @@ class TestFlashMoeQwen4ExpVlm:
 
         from mlx_vlm.models.qwen4_exp.language import Qwen4ExpSparseMoeBlock
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         mx.random.seed(0)
         cfg = _tiny_qwen4_exp_text_config()
@@ -1421,7 +1421,7 @@ class TestFlashMoeQwen4ExpVlm:
         store.close()
 
     def test_dispatches_to_vlm_qwen35_class(self, block_and_store):
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEQwen35Vlm,
         )
@@ -1440,7 +1440,7 @@ class TestFlashMoeQwen4ExpVlm:
         assert isinstance(model.layers[0].mlp, _FlashMoEQwen35Vlm)
 
     def test_matches_upstream_block_output(self, block_and_store):
-        from olmlx.engine.flash.flash_moe_model import FlashMoeModelWrapper
+        from applerum.engine.flash.flash_moe_model import FlashMoeModelWrapper
 
         block, store, cfg = block_and_store
         x = mx.random.normal((1, 5, cfg.hidden_size)).astype(mx.float32)
@@ -1469,7 +1469,7 @@ class TestFlashMoeQwen4ExpVlm:
         the wrapper replaces MoE layers on ``language_model`` but keeps the
         full VLM as the wrapped model (``mlx_vlm.stream_generate`` reads
         ``model.language_model``), and ``layers`` resolves to the decoder."""
-        from olmlx.engine.flash.flash_moe_model import (
+        from applerum.engine.flash.flash_moe_model import (
             FlashMoeModelWrapper,
             _FlashMoEQwen35Vlm,
         )
@@ -1505,7 +1505,7 @@ def test_qwen3_next_branch_without_norm_topk_prob_raises_clearly():
     must fail with an actionable error, not a bare AttributeError."""
     from unittest.mock import MagicMock
 
-    from olmlx.engine.flash.flash_moe_model import _FlashMoEQwen3Next
+    from applerum.engine.flash.flash_moe_model import _FlashMoEQwen3Next
 
     class _Block(nn.Module):
         def __init__(self):

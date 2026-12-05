@@ -1,7 +1,7 @@
 from prometheus_client import CollectorRegistry, generate_latest
 
-from olmlx.utils import metrics
-from olmlx.utils.timing import TimingStats
+from applerum.utils import metrics
+from applerum.utils.timing import TimingStats
 
 
 def _counter_value(counter, **labels):
@@ -12,8 +12,8 @@ def _counter_value(counter, **labels):
 def test_registry_exposes_metric_families():
     metrics.INFERENCE_REQUESTS.labels(model="m", surface="ollama").inc()
     body = generate_latest(metrics.REGISTRY).decode()
-    assert "olmlx_inference_requests_total" in body
-    assert "olmlx_http_requests" in body
+    assert "applerum_inference_requests_total" in body
+    assert "applerum_http_requests" in body
 
 
 # --- Task 2: observe_inference ---
@@ -56,7 +56,7 @@ def test_observe_inference_error_increments_error_counter():
 
 
 def test_observe_inference_matches_bench_tps():
-    from olmlx.bench.results import PromptResult
+    from applerum.bench.results import PromptResult
 
     stats = TimingStats(
         prompt_eval_count=128,
@@ -115,7 +115,7 @@ def test_counter_accumulator_independent_keys():
     assert acc.total("a", 10) == 10  # no change for a
 
 
-# --- Task 5: OlmlxStatsCollector ---
+# --- Task 5: ApplerumStatsCollector ---
 class _FakeCacheMetrics:
     cache_id_hits = 3
     cache_id_misses = 1
@@ -153,15 +153,15 @@ class _FakeManager:
 def test_collector_emits_gauges_and_folded_counters():
     reg = CollectorRegistry()
     manager = _FakeManager([_FakeLoadedModel("m1")])
-    collector = metrics.OlmlxStatsCollector(manager)
+    collector = metrics.ApplerumStatsCollector(manager)
     reg.register(collector)
     body = generate_latest(reg).decode()
-    assert "olmlx_loaded_models 1.0" in body
-    assert 'olmlx_model_size_bytes{model="m1"} 7e+06' in body
-    assert 'olmlx_kv_cache_bytes{location="ram",model="m1"} 1024.0' in body
-    assert 'olmlx_kv_cache_bytes{location="disk",model="m1"} 2048.0' in body
+    assert "applerum_loaded_models 1.0" in body
+    assert 'applerum_model_size_bytes{model="m1"} 7e+06' in body
+    assert 'applerum_kv_cache_bytes{location="ram",model="m1"} 1024.0' in body
+    assert 'applerum_kv_cache_bytes{location="disk",model="m1"} 2048.0' in body
     assert (
-        'olmlx_prompt_cache_lookups_total{kind="radix",model="m1",result="hit"} 5.0'
+        'applerum_prompt_cache_lookups_total{kind="radix",model="m1",result="hit"} 5.0'
         in body
     )
 
@@ -183,13 +183,14 @@ def test_collector_reads_expert_stats_without_snapshot_method():
     reg = CollectorRegistry()
     lm = _FakeLoadedModel("moe")
     lm.weight_store = _FakeWeightStore()
-    reg.register(metrics.OlmlxStatsCollector(_FakeManager([lm])))
+    reg.register(metrics.ApplerumStatsCollector(_FakeManager([lm])))
     body = generate_latest(reg).decode()
     # Live values must be reported, not silently zeroed by the {} fallback.
     assert (
-        'olmlx_flash_expert_cache_events_total{model="moe",result="hit"} 11.0' in body
+        'applerum_flash_expert_cache_events_total{model="moe",result="hit"} 11.0'
+        in body
     )
-    assert 'olmlx_flash_expert_load_calls_total{model="moe"} 6.0' in body
+    assert 'applerum_flash_expert_load_calls_total{model="moe"} 6.0' in body
 
 
 def test_collector_scrape_survives_one_malformed_model():
@@ -202,10 +203,10 @@ def test_collector_scrape_survives_one_malformed_model():
     bad.prompt_cache_store = _ExplodingStore()
     good = _FakeLoadedModel("good")
     reg = CollectorRegistry()
-    reg.register(metrics.OlmlxStatsCollector(_FakeManager([bad, good])))
+    reg.register(metrics.ApplerumStatsCollector(_FakeManager([bad, good])))
     body = generate_latest(reg).decode()  # must not raise
     # The healthy model is still reported despite the bad one blowing up.
-    assert 'olmlx_model_size_bytes{model="good"} 7e+06' in body
+    assert 'applerum_model_size_bytes{model="good"} 7e+06' in body
 
 
 def test_collector_safe_when_no_stores():
@@ -213,9 +214,9 @@ def test_collector_safe_when_no_stores():
     lm = _FakeLoadedModel("bare")
     lm.prompt_cache_store = None
     manager = _FakeManager([lm])
-    reg.register(metrics.OlmlxStatsCollector(manager))
+    reg.register(metrics.ApplerumStatsCollector(manager))
     body = generate_latest(reg).decode()  # must not raise
-    assert "olmlx_loaded_models 1.0" in body
+    assert "applerum_loaded_models 1.0" in body
 
 
 class _FakeBatchScheduler:
@@ -236,12 +237,12 @@ def test_collector_emits_batch_metrics():
     reg = CollectorRegistry()
     lm = _FakeLoadedModel("b1")
     lm.batch_scheduler = _FakeBatchScheduler()
-    reg.register(metrics.OlmlxStatsCollector(_FakeManager([lm])))
+    reg.register(metrics.ApplerumStatsCollector(_FakeManager([lm])))
     body = generate_latest(reg).decode()
-    assert 'olmlx_batch_active_sequences{model="b1"} 2.0' in body
-    assert 'olmlx_batch_inserts_total{model="b1"} 7.0' in body
-    assert 'olmlx_batch_aggregate_tokens_total{model="b1"} 120.0' in body
-    assert 'olmlx_batch_fairness_pauses_total{model="b1"} 3.0' in body
+    assert 'applerum_batch_active_sequences{model="b1"} 2.0' in body
+    assert 'applerum_batch_inserts_total{model="b1"} 7.0' in body
+    assert 'applerum_batch_aggregate_tokens_total{model="b1"} 120.0' in body
+    assert 'applerum_batch_fairness_pauses_total{model="b1"} 3.0' in body
 
 
 def test_collector_batch_counters_survive_scheduler_recreation():
@@ -251,12 +252,12 @@ def test_collector_batch_counters_survive_scheduler_recreation():
     reg = CollectorRegistry()
     lm = _FakeLoadedModel("b2")
     lm.batch_scheduler = _FakeBatchScheduler(inserts=10, tokens=100)
-    reg.register(metrics.OlmlxStatsCollector(_FakeManager([lm])))
+    reg.register(metrics.ApplerumStatsCollector(_FakeManager([lm])))
     generate_latest(reg)
     lm.batch_scheduler = _FakeBatchScheduler(inserts=2, tokens=20)  # reset
     body = generate_latest(reg).decode()
-    assert 'olmlx_batch_inserts_total{model="b2"} 12.0' in body
-    assert 'olmlx_batch_aggregate_tokens_total{model="b2"} 120.0' in body
+    assert 'applerum_batch_inserts_total{model="b2"} 12.0' in body
+    assert 'applerum_batch_aggregate_tokens_total{model="b2"} 120.0' in body
 
 
 # --- Task 6: HTTP helpers ---

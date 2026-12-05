@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.flash.flash_moe — runtime FlashMoE module."""
+"""Tests for applerum.engine.flash.flash_moe — runtime FlashMoE module."""
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -14,15 +14,15 @@ def _setup_flash_moe(tmp_path, hidden=64, inter=32, experts=8, num_experts_per_t
     model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 1, 0, tmp_path)
     output_dir = tmp_path / "flash_moe"
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
     bundle_moe_experts(model_dir, output_dir)
 
-    from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+    from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
     store = FlashMoeWeightStore(output_dir, num_io_threads=4, cache_budget_experts=16)
 
-    from olmlx.engine.flash.flash_moe import FlashMoE
+    from applerum.engine.flash.flash_moe import FlashMoE
 
     flash_moe = FlashMoE(
         layer_idx=0,
@@ -228,15 +228,15 @@ def _setup_nemotron_flash_moe(
     )
     output_dir = tmp_path / "flash_moe"
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
     bundle_moe_experts(model_dir, output_dir)
 
-    from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+    from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
     store = FlashMoeWeightStore(output_dir, num_io_threads=4, cache_budget_experts=16)
 
-    from olmlx.engine.flash.flash_moe import FlashMoE
+    from applerum.engine.flash.flash_moe import FlashMoE
 
     # Nemotron uses relu2 (ReLU²) activation — no gating
     def relu2(x):

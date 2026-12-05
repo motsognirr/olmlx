@@ -9,15 +9,15 @@ All tests are hermetic: generate_chat is mocked, no model, no GPU.
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.session import (
+from applerum.chat.config import ChatConfig
+from applerum.chat.session import (
     ChatSession,
     ThinkingTracker,
     _parse_turn_output,
     _ToolMarkupStripper,
     _longest_partial_tag_suffix,
 )
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.engine.template_caps import TemplateCaps
 
 
 def _make_session(
@@ -97,7 +97,7 @@ class TestParseTurnOutput:
 
     def test_parse_failure_falls_back_to_stripped_text(self):
         with patch(
-            "olmlx.chat.session.parse_model_output",
+            "applerum.chat.session.parse_model_output",
             side_effect=ValueError("boom"),
         ):
             visible, tool_uses, error = _parse_turn_output(
@@ -123,7 +123,7 @@ class TestStreamOneTurn:
             {"text": "", "done": True},
         )
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(session, result)
 
         token_text = "".join(e["text"] for e in events if e["type"] == "token")
@@ -140,7 +140,7 @@ class TestStreamOneTurn:
             {"text": "", "done": True},
         )
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(session, result)
 
         assert result["thinking_expected"] is True
@@ -155,7 +155,7 @@ class TestStreamOneTurn:
             {"text": "", "done": True},
         )
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(session, result)
 
         assert [e["type"] for e in events] == ["token"]
@@ -170,7 +170,7 @@ class TestStreamOneTurn:
             {"text": "", "done": True},
         )
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(session, result)
 
         types = [e["type"] for e in events]
@@ -190,7 +190,7 @@ class TestStreamOneTurn:
         chunks.append({"text": "", "done": True})
         gen = _stream(*chunks)
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(session, result)
 
         types = [e["type"] for e in events]
@@ -207,7 +207,7 @@ class TestStreamOneTurn:
             {"text": "", "done": True},
         )
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(
                 session,
                 result,
@@ -227,7 +227,7 @@ class TestStreamOneTurn:
         chunks.append({"text": "", "done": True})
         gen = _stream(*chunks)
         result = _new_result()
-        with patch("olmlx.chat.session.generate_chat", side_effect=gen):
+        with patch("applerum.chat.session.generate_chat", side_effect=gen):
             events = await _drain_turn(session, result)
 
         types = [e["type"] for e in events]

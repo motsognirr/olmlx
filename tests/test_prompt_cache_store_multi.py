@@ -1,7 +1,7 @@
 """Tests for the multi-checkpoint extension of PromptCacheStore."""
 
-from olmlx.engine.prompt_cache.state import CachedPromptState
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 
 def _state(tokens, *, cache_type="system", is_checkpoint=True):
@@ -86,8 +86,8 @@ def test_estimate_state_bytes_counts_arrayscache_state():
     Without the fallback path, every checkpoint entry for a hybrid SSM
     model reports 0 bytes and the RAM eviction pressure never fires."""
     import mlx.core as mx
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     class _ArraysCacheLike:
         """Minimal stand-in for ArraysCache: no .keys/.values, only .state."""
@@ -111,8 +111,8 @@ def test_estimate_state_bytes_counts_arrayscache_state():
 def test_estimate_state_bytes_still_counts_kvcache_keys_values():
     """Regression: the .keys/.values fast path must still work."""
     import mlx.core as mx
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     class _KvCacheLike:
         keys = mx.zeros((1, 4, 16, 32))
@@ -134,8 +134,8 @@ def test_estimate_state_bytes_counts_owned_arrays_outside_state():
     soft-eviction.
     """
     import mlx.core as mx
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     class _TurboLike:
         def __init__(self):
@@ -173,9 +173,9 @@ def test_estimate_state_bytes_warns_once_for_unrecognized_layout(caplog):
     unexplained Metal memory pressure."""
     import logging
 
-    import olmlx.engine.prompt_cache.store as store_mod
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    import applerum.engine.prompt_cache.store as store_mod
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     getattr(store_mod, "_UNSIZED_LAYER_CLASSES", set()).clear()
 
@@ -189,7 +189,7 @@ def test_estimate_state_bytes_warns_once_for_unrecognized_layout(caplog):
         tokens=[1, 2, 3],
         cache=[_OpaqueCache(), _OpaqueCache()],
     )
-    with caplog.at_level(logging.WARNING, logger="olmlx.engine.prompt_cache.store"):
+    with caplog.at_level(logging.WARNING, logger="applerum.engine.prompt_cache.store"):
         assert _estimate_state_bytes(state) == 0
         # Repeated estimates (and multiple layers) must not spam the log.
         assert _estimate_state_bytes(state) == 0
@@ -209,9 +209,9 @@ def test_estimate_state_bytes_warns_per_distinct_unknown_class(caplog):
     layout must still get its own warning."""
     import logging
 
-    import olmlx.engine.prompt_cache.store as store_mod
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    import applerum.engine.prompt_cache.store as store_mod
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     getattr(store_mod, "_UNSIZED_LAYER_CLASSES", set()).clear()
 
@@ -222,7 +222,7 @@ def test_estimate_state_bytes_warns_per_distinct_unknown_class(caplog):
         pass
 
     state = CachedPromptState(tokens=[1], cache=[_OpaqueA(), _OpaqueB()])
-    with caplog.at_level(logging.WARNING, logger="olmlx.engine.prompt_cache.store"):
+    with caplog.at_level(logging.WARNING, logger="applerum.engine.prompt_cache.store"):
         _estimate_state_bytes(state)
 
     messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
@@ -239,9 +239,9 @@ def test_estimate_state_bytes_no_warning_for_empty_known_layouts(caplog):
 
     from mlx_lm.models.cache import ArraysCache, KVCache
 
-    import olmlx.engine.prompt_cache.store as store_mod
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    import applerum.engine.prompt_cache.store as store_mod
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     getattr(store_mod, "_UNSIZED_LAYER_CLASSES", set()).clear()
 
@@ -249,7 +249,7 @@ def test_estimate_state_bytes_no_warning_for_empty_known_layouts(caplog):
         tokens=[1, 2, 3],
         cache=[KVCache(), ArraysCache(2)],
     )
-    with caplog.at_level(logging.WARNING, logger="olmlx.engine.prompt_cache.store"):
+    with caplog.at_level(logging.WARNING, logger="applerum.engine.prompt_cache.store"):
         assert _estimate_state_bytes(state) == 0
 
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
@@ -269,8 +269,8 @@ def test_estimate_state_bytes_does_not_double_count_quant_state_slices():
     budget. The estimator must count each real allocation once — i.e. the
     full packed buffers, not the buffers *plus* their views."""
     import mlx.core as mx
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
 
     class _QuantLike:
         """Stand-in for a quant KV cache: full-capacity packed buffers in
@@ -310,9 +310,9 @@ def test_estimate_state_bytes_skips_shared_calibration_constants():
     32-layer model and fired the RAM-budget soft eviction early."""
     import mlx.core as mx
 
-    from olmlx.engine.prompt_cache.store import _estimate_state_bytes
-    from olmlx.engine.shardquant_cache import ShardKVCache
-    from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+    from applerum.engine.prompt_cache.store import _estimate_state_bytes
+    from applerum.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
     class _ShardLike:
         _SHARED_CONSTANTS = ShardKVCache._SHARED_CONSTANTS

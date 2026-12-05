@@ -6,7 +6,7 @@ import types
 import numpy as np
 import pytest
 
-from olmlx.chat.voice import playback
+from applerum.chat.voice import playback
 
 
 def _fake_sounddevice(monkeypatch, recorded):

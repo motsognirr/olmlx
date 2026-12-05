@@ -9,38 +9,38 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import olmlx.cli.distributed_launch as _distributed_launch
-from olmlx.config import Settings
+import applerum.cli.distributed_launch as _distributed_launch
+from applerum.config import Settings
 
 # Captured at import, before the autouse fixture monkeypatches it.
-_REAL_OLMLX_HOME = _distributed_launch._olmlx_home
+_REAL_APPLERUM_HOME = _distributed_launch._applerum_home
 
 
 @pytest.fixture(autouse=True)
-def isolated_olmlx_home(tmp_path, monkeypatch):
-    """Keep every test in this module off the real ``~/.olmlx`` (#742).
+def isolated_applerum_home(tmp_path, monkeypatch):
+    """Keep every test in this module off the real ``~/.applerum`` (#742).
 
-    The launcher writes the ring hostfile and worker logs under the olmlx
+    The launcher writes the ring hostfile and worker logs under the applerum
     home, and ``_cleanup_workers`` unlinks the hostfile; on the real home that
     raced between tests (flaky ``FileNotFoundError``) and wrote into the
-    developer's model store. ``_olmlx_home`` is redirected to a tmp dir, and
+    developer's model store. ``_applerum_home`` is redirected to a tmp dir, and
     ``HOME`` points at an empty fake home so any write that bypasses the
     helper lands there and fails the test instead of touching the real one.
     """
-    import olmlx.cli.distributed_launch as cli_module
+    import applerum.cli.distributed_launch as cli_module
 
     fake_home = tmp_path / "fake-home"
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
-    olmlx_home = tmp_path / "olmlx-home"
-    monkeypatch.setattr(cli_module, "_olmlx_home", lambda: olmlx_home)
-    yield olmlx_home
+    applerum_home = tmp_path / "applerum-home"
+    monkeypatch.setattr(cli_module, "_applerum_home", lambda: applerum_home)
+    yield applerum_home
     # Also check the effective home: a test may override HOME itself, and this
     # teardown runs before monkeypatch restores the env. Only when HOME is set —
     # unset, Path.home() falls back to the real home via passwd.
-    guarded = {fake_home / ".olmlx"}
+    guarded = {fake_home / ".applerum"}
     if os.environ.get("HOME"):
-        guarded.add(Path(os.environ["HOME"]) / ".olmlx")
+        guarded.add(Path(os.environ["HOME"]) / ".applerum")
     for stray in guarded:
         if stray.exists():
             written = (
@@ -48,7 +48,9 @@ def isolated_olmlx_home(tmp_path, monkeypatch):
                 if stray.is_dir()
                 else [stray.name]
             )
-            pytest.fail(f"test wrote under {stray}, bypassing _olmlx_home: {written}")
+            pytest.fail(
+                f"test wrote under {stray}, bypassing _applerum_home: {written}"
+            )
 
 
 class TestDistributedSettings:
@@ -56,27 +58,27 @@ class TestDistributedSettings:
 
     def test_defaults(self, monkeypatch):
         for key in (
-            "OLMLX_DISTRIBUTED",
-            "OLMLX_DISTRIBUTED_HOSTFILE",
-            "OLMLX_DISTRIBUTED_BACKEND",
-            "OLMLX_DISTRIBUTED_PORT",
-            "OLMLX_DISTRIBUTED_SIDEBAND_PORT",
-            "OLMLX_DISTRIBUTED_SECRET",
+            "APPLERUM_DISTRIBUTED",
+            "APPLERUM_DISTRIBUTED_HOSTFILE",
+            "APPLERUM_DISTRIBUTED_BACKEND",
+            "APPLERUM_DISTRIBUTED_PORT",
+            "APPLERUM_DISTRIBUTED_SIDEBAND_PORT",
+            "APPLERUM_DISTRIBUTED_SECRET",
         ):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
         assert s.distributed is False
-        assert s.distributed_hostfile == Path("~/.olmlx/hostfile.json")
+        assert s.distributed_hostfile == Path("~/.applerum/hostfile.json")
         assert s.distributed_backend == "ring"
         assert s.distributed_port == 32323
         assert s.distributed_sideband_port == 32400
 
     def test_env_override(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_DISTRIBUTED", "true")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_HOSTFILE", "/tmp/hosts.json")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_BACKEND", "mpi")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_PORT", "40000")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_SIDEBAND_PORT", "40100")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED", "true")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_HOSTFILE", "/tmp/hosts.json")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_BACKEND", "mpi")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_PORT", "40000")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_SIDEBAND_PORT", "40100")
         s = Settings()
         assert s.distributed is True
         assert s.distributed_hostfile == Path("/tmp/hosts.json")
@@ -85,22 +87,22 @@ class TestDistributedSettings:
         assert s.distributed_sideband_port == 40100
 
     def test_distributed_false_by_default(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_DISTRIBUTED", raising=False)
+        monkeypatch.delenv("APPLERUM_DISTRIBUTED", raising=False)
         s = Settings()
         assert s.distributed is False
 
-    def test_olmlx_prefix(self, monkeypatch):
-        """Settings uses OLMLX_ prefix for distributed fields."""
-        monkeypatch.setenv("OLMLX_DISTRIBUTED", "true")
+    def test_applerum_prefix(self, monkeypatch):
+        """Settings uses APPLERUM_ prefix for distributed fields."""
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED", "true")
         s = Settings()
-        assert s.distributed is True  # Should read OLMLX_DISTRIBUTED
+        assert s.distributed is True  # Should read APPLERUM_DISTRIBUTED
 
 
 class TestInferenceRequest:
     """Tests for InferenceRequest serialization."""
 
     def test_to_json_roundtrip(self):
-        from olmlx.engine.distributed import InferenceRequest
+        from applerum.engine.distributed import InferenceRequest
 
         req = InferenceRequest(
             prompt_tokens=[1, 2, 3, 4],
@@ -118,7 +120,7 @@ class TestInferenceRequest:
         assert restored.action == "generate"
 
     def test_shutdown_action(self):
-        from olmlx.engine.distributed import InferenceRequest
+        from applerum.engine.distributed import InferenceRequest
 
         req = InferenceRequest(
             prompt_tokens=[],
@@ -132,7 +134,7 @@ class TestInferenceRequest:
         assert restored.action == "shutdown"
 
     def test_from_json_bytes(self):
-        from olmlx.engine.distributed import InferenceRequest
+        from applerum.engine.distributed import InferenceRequest
 
         req = InferenceRequest(
             prompt_tokens=[10, 20],
@@ -151,7 +153,7 @@ class TestSidebandProtocol:
     """Tests for the length-prefixed JSON sideband protocol."""
 
     def test_send_recv_message(self):
-        from olmlx.engine.distributed import _recv_message, _send_message
+        from applerum.engine.distributed import _recv_message, _send_message
 
         # Create a socket pair for testing
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -175,7 +177,7 @@ class TestSidebandProtocol:
             server_sock.close()
 
     def test_recv_returns_none_on_closed_connection(self):
-        from olmlx.engine.distributed import _recv_message
+        from applerum.engine.distributed import _recv_message
 
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -200,7 +202,7 @@ class TestCoordinatorWorkerIntegration:
     """Integration tests for coordinator and worker sideband communication."""
 
     def test_coordinator_broadcasts_to_worker(self):
-        from olmlx.engine.distributed import (
+        from applerum.engine.distributed import (
             DistributedCoordinator,
             DistributedWorker,
             InferenceRequest,
@@ -246,7 +248,7 @@ class TestCoordinatorWorkerIntegration:
         assert req.action == "generate"
 
     def test_coordinator_broadcasts_shutdown(self):
-        from olmlx.engine.distributed import (
+        from applerum.engine.distributed import (
             DistributedCoordinator,
             DistributedWorker,
         )
@@ -279,7 +281,7 @@ class TestCoordinatorWorkerIntegration:
         assert received_requests[0] is None
 
     def test_coordinator_wait_for_workers_timeout(self):
-        from olmlx.engine.distributed import DistributedCoordinator
+        from applerum.engine.distributed import DistributedCoordinator
 
         coordinator = DistributedCoordinator(world_size=3, port=0)
         try:
@@ -290,7 +292,10 @@ class TestCoordinatorWorkerIntegration:
 
     def test_coordinator_wait_for_ready_timeout(self):
         """Coordinator times out if worker connects but never sends ready."""
-        from olmlx.engine.distributed import DistributedWorker, DistributedCoordinator
+        from applerum.engine.distributed import (
+            DistributedWorker,
+            DistributedCoordinator,
+        )
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -315,7 +320,7 @@ class TestCoordinatorWorkerIntegration:
             t.join(timeout=5.0)
 
     def test_multiple_broadcasts(self):
-        from olmlx.engine.distributed import (
+        from applerum.engine.distributed import (
             DistributedCoordinator,
             DistributedWorker,
         )
@@ -357,7 +362,7 @@ class TestCoordinatorWorkerIntegration:
 
     def test_worker_retries_sideband_connection(self):
         """Worker retries connecting to sideband if coordinator isn't ready yet."""
-        from olmlx.engine.distributed import (
+        from applerum.engine.distributed import (
             DistributedCoordinator,
             DistributedWorker,
         )
@@ -402,7 +407,7 @@ class TestCoordinatorWorkerIntegration:
 
     def test_worker_sideband_retry_timeout(self):
         """Worker gives up after connect_retry_timeout if sideband never appears."""
-        from olmlx.engine.distributed import DistributedWorker
+        from applerum.engine.distributed import DistributedWorker
 
         # Use a port that nothing is listening on
         free_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -437,8 +442,8 @@ class TestModelManagerDistributed:
     """Tests for distributed-aware ModelManager."""
 
     def test_model_manager_accepts_distributed_group(self):
-        from olmlx.engine.model_manager import ModelManager
-        from olmlx.engine.registry import ModelRegistry
+        from applerum.engine.model_manager import ModelManager
+        from applerum.engine.registry import ModelRegistry
 
         registry = ModelRegistry()
         group = MagicMock()
@@ -447,8 +452,8 @@ class TestModelManagerDistributed:
         assert manager._distributed_group is group
 
     def test_model_manager_default_no_distributed(self):
-        from olmlx.engine.model_manager import ModelManager
-        from olmlx.engine.registry import ModelRegistry
+        from applerum.engine.model_manager import ModelManager
+        from applerum.engine.registry import ModelRegistry
 
         registry = ModelRegistry()
         manager = ModelManager(registry)
@@ -459,7 +464,7 @@ class TestLoadedModelDistributed:
     """Tests for is_distributed flag on LoadedModel."""
 
     def test_loaded_model_default_not_distributed(self):
-        from olmlx.engine.model_manager import LoadedModel
+        from applerum.engine.model_manager import LoadedModel
 
         lm = LoadedModel(
             name="test",
@@ -470,7 +475,7 @@ class TestLoadedModelDistributed:
         assert lm.is_distributed is False
 
     def test_loaded_model_distributed_flag(self):
-        from olmlx.engine.model_manager import LoadedModel
+        from applerum.engine.model_manager import LoadedModel
 
         lm = LoadedModel(
             name="test",
@@ -486,14 +491,14 @@ class TestInferenceDistributedBroadcast:
     """Tests for distributed broadcast before inference."""
 
     def test_set_distributed_coordinator(self):
-        from olmlx.engine.inference import (
+        from applerum.engine.inference import (
             set_distributed_coordinator,
         )
 
         mock_coordinator = MagicMock()
         set_distributed_coordinator(mock_coordinator)
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         assert inference._distributed_coordinator is mock_coordinator
 
@@ -501,7 +506,7 @@ class TestInferenceDistributedBroadcast:
         set_distributed_coordinator(None)
 
     def test_no_coordinator_by_default(self):
-        from olmlx.engine.inference import _distributed_coordinator
+        from applerum.engine.inference import _distributed_coordinator
 
         # After cleanup from previous test or fresh import
         assert _distributed_coordinator is None
@@ -519,7 +524,7 @@ class TestModelManagerSharding:
 
     def test_shard_called_when_distributed_group_set(self, mock_registry, monkeypatch):
         """When distributed_group is set, model.shard(group) should be called after load."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = MagicMock()
         model.shard = MagicMock()
@@ -544,7 +549,7 @@ class TestModelManagerSharding:
 
     def test_shard_not_called_when_no_group(self, mock_registry):
         """When no distributed_group, model.shard() should NOT be called."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = MagicMock()
         model.shard = MagicMock()
@@ -565,7 +570,7 @@ class TestModelManagerSharding:
 
     def test_shard_raises_for_unsupported_model(self, mock_registry):
         """Models without shard() should raise ValueError when distributed."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = MagicMock(spec=[])  # No shard method
         tokenizer = MagicMock()
@@ -587,7 +592,7 @@ class TestInferenceBroadcast:
 
     def test_broadcast_called_before_streaming(self):
         """When coordinator is set and model is distributed, broadcast should happen."""
-        from olmlx.engine.inference import (
+        from applerum.engine.inference import (
             set_distributed_coordinator,
         )
 
@@ -595,7 +600,7 @@ class TestInferenceBroadcast:
         set_distributed_coordinator(mock_coordinator)
 
         try:
-            from olmlx.engine.inference import _maybe_broadcast_distributed
+            from applerum.engine.inference import _maybe_broadcast_distributed
 
             lm = MagicMock()
             lm.is_distributed = True
@@ -615,13 +620,13 @@ class TestInferenceBroadcast:
 
     def test_no_broadcast_when_not_distributed(self):
         """When model is not distributed, no broadcast should happen."""
-        from olmlx.engine.inference import set_distributed_coordinator
+        from applerum.engine.inference import set_distributed_coordinator
 
         mock_coordinator = MagicMock()
         set_distributed_coordinator(mock_coordinator)
 
         try:
-            from olmlx.engine.inference import _maybe_broadcast_distributed
+            from applerum.engine.inference import _maybe_broadcast_distributed
 
             lm = MagicMock()
             lm.is_distributed = False
@@ -634,7 +639,7 @@ class TestInferenceBroadcast:
 
     def test_no_broadcast_when_no_coordinator(self):
         """When no coordinator is set, no broadcast should happen."""
-        from olmlx.engine.inference import (
+        from applerum.engine.inference import (
             _maybe_broadcast_distributed,
             set_distributed_coordinator,
         )
@@ -652,13 +657,13 @@ class TestSettingsSingleton:
     """Tests that the settings singleton is available."""
 
     def test_settings_singleton_exists(self):
-        from olmlx.config import settings
+        from applerum.config import settings
 
         assert settings is not None
         assert isinstance(settings, Settings)
 
     def test_settings_distributed_disabled_by_default(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_DISTRIBUTED", raising=False)
+        monkeypatch.delenv("APPLERUM_DISTRIBUTED", raising=False)
         s = Settings()
         assert s.distributed is False
 
@@ -668,7 +673,7 @@ class TestProtocolViolation:
 
     def test_unexpected_message_raises_runtime_error(self):
         """Worker sending wrong message should raise RuntimeError, not TimeoutError."""
-        from olmlx.engine.distributed import DistributedCoordinator, _send_message
+        from applerum.engine.distributed import DistributedCoordinator, _send_message
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -696,7 +701,7 @@ class TestProtocolViolation:
         workers that already reported ready. Otherwise FDs leak locally and the
         peer worker stays connected-but-idle until its own timeout fires.
         """
-        from olmlx.engine.distributed import DistributedCoordinator, _send_message
+        from applerum.engine.distributed import DistributedCoordinator, _send_message
 
         coordinator = DistributedCoordinator(world_size=3, port=0)
         actual_port = coordinator.port
@@ -741,7 +746,10 @@ class TestServerSocketClose:
 
     def test_server_socket_closed_after_workers_ready(self):
         """Server socket should be closed after all workers connect."""
-        from olmlx.engine.distributed import DistributedCoordinator, DistributedWorker
+        from applerum.engine.distributed import (
+            DistributedCoordinator,
+            DistributedWorker,
+        )
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -775,7 +783,10 @@ class TestDeadSocketCleanup:
 
     def test_workers_cleared_after_broadcast_failure(self):
         """After broadcast failure, all workers should be cleaned up."""
-        from olmlx.engine.distributed import DistributedCoordinator, DistributedWorker
+        from applerum.engine.distributed import (
+            DistributedCoordinator,
+            DistributedWorker,
+        )
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -812,7 +823,7 @@ class TestCoordinatorThreadSafety:
 
     def test_set_and_read_coordinator_thread_safe(self):
         """Concurrent set/read of coordinator should not crash."""
-        from olmlx.engine.inference import (
+        from applerum.engine.inference import (
             _maybe_broadcast_distributed,
             set_distributed_coordinator,
         )
@@ -859,7 +870,7 @@ class TestShutdownOrdering:
         # The startup/shutdown body lives in _lifespan_inner; the public
         # lifespan is a thin loop-affinity binding wrapper (#463).
         import inspect
-        from olmlx.app import _lifespan_inner
+        from applerum.app import _lifespan_inner
 
         source = inspect.getsource(_lifespan_inner)
         # manager.stop() must appear before coordinator.broadcast_shutdown()
@@ -876,7 +887,7 @@ class TestAtexitGuard:
 
     def test_atexit_registered_once(self):
         """_launch_distributed_workers should register atexit only once."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         # Reset the flag
         cli_module._atexit_registered = False
@@ -889,7 +900,7 @@ class TestFileHandleLeak:
 
     def test_log_fh_closed_on_popen_failure(self, tmp_path, monkeypatch):
         """If Popen raises, the log file handle should be closed."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         # Reset state
         cli_module._worker_procs.clear()
@@ -899,7 +910,7 @@ class TestFileHandleLeak:
         hostfile.write_text('{"hosts": ["host0", "host1"], "model": "test/model"}')
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -914,7 +925,7 @@ class TestFileHandleLeak:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -934,19 +945,19 @@ class TestFileHandleLeak:
 
 
 class TestDistributedPrefix:
-    """Issue 11: OLMLX_ env prefix for distributed settings."""
+    """Issue 11: APPLERUM_ env prefix for distributed settings."""
 
-    def test_olmlx_distributed_prefix(self, monkeypatch):
-        """Settings should use OLMLX_ prefix for distributed fields."""
-        monkeypatch.setenv("OLMLX_DISTRIBUTED", "true")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_BACKEND", "mpi")
+    def test_applerum_distributed_prefix(self, monkeypatch):
+        """Settings should use APPLERUM_ prefix for distributed fields."""
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED", "true")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_BACKEND", "mpi")
         s = Settings()
         assert s.distributed is True
         assert s.distributed_backend == "mpi"
 
     def test_old_prefix_no_longer_works(self, monkeypatch):
         """Old EXPERIMENTAL_ prefix should NOT be recognized."""
-        monkeypatch.delenv("OLMLX_DISTRIBUTED", raising=False)
+        monkeypatch.delenv("APPLERUM_DISTRIBUTED", raising=False)
         monkeypatch.setenv("EXPERIMENTAL_DISTRIBUTED", "true")
         s = Settings()
         assert s.distributed is False
@@ -957,7 +968,7 @@ class TestSharedSecret:
 
     def test_worker_rejected_with_wrong_secret(self):
         """Workers with wrong secret should be rejected."""
-        from olmlx.engine.distributed import DistributedCoordinator, _send_message
+        from applerum.engine.distributed import DistributedCoordinator, _send_message
 
         coordinator = DistributedCoordinator(
             world_size=2, port=0, secret="correct-secret"
@@ -983,7 +994,7 @@ class TestSharedSecret:
 
     def test_worker_accepted_with_correct_secret(self):
         """Workers with correct secret should be accepted."""
-        from olmlx.engine.distributed import DistributedCoordinator, _send_message
+        from applerum.engine.distributed import DistributedCoordinator, _send_message
 
         coordinator = DistributedCoordinator(world_size=2, port=0, secret="my-secret")
         actual_port = coordinator.port
@@ -1005,7 +1016,10 @@ class TestSharedSecret:
 
     def test_no_secret_required_by_default(self):
         """When no secret is set, workers should connect without one."""
-        from olmlx.engine.distributed import DistributedCoordinator, DistributedWorker
+        from applerum.engine.distributed import (
+            DistributedCoordinator,
+            DistributedWorker,
+        )
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -1030,7 +1044,7 @@ class TestVLMDistributedRejection:
 
     def test_vlm_rejected_in_distributed_mode(self):
         """VLM models should be rejected when distributed_group is set."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = MagicMock()
         model.shard = MagicMock()
@@ -1049,7 +1063,7 @@ class TestVLMDistributedRejection:
 
     def test_text_model_accepted_in_distributed_mode(self):
         """Text models should work fine in distributed mode."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = MagicMock()
         model.shard = MagicMock()
@@ -1073,7 +1087,7 @@ class TestSSHFailureDetection:
 
     def test_ssh_failure_detected_early(self, tmp_path, monkeypatch):
         """Immediate SSH failure should be detected before server starts."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._atexit_registered = False
@@ -1082,7 +1096,7 @@ class TestSSHFailureDetection:
         hostfile.write_text('{"hosts": ["host0", "host1"], "model": "test/model"}')
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -1097,7 +1111,7 @@ class TestSSHFailureDetection:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1122,7 +1136,7 @@ class TestPromptCacheDistributed:
         # Verify the condition in generate_chat disables cache for distributed models
         import inspect
 
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         source = inspect.getsource(generate_chat)
         assert "not lm.is_distributed" in source, (
@@ -1133,7 +1147,7 @@ class TestPromptCacheDistributed:
         """gen_kwargs sent to workers must not contain prompt_cache or input_ids."""
         import inspect
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         source = inspect.getsource(inference._stream_completion)
         assert "prompt_cache" in source and "input_ids" in source, (
@@ -1146,7 +1160,7 @@ class TestCleanupWorkersRobust:
 
     def test_cleanup_kills_after_terminate_timeout(self):
         """If terminate doesn't work within timeout, kill should be called."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         mock_proc = MagicMock()
         mock_proc.terminate = MagicMock()
@@ -1171,7 +1185,7 @@ class TestLogFileHandleLifetime:
 
     def test_log_handles_stored_alongside_procs(self, tmp_path, monkeypatch):
         """Log file handles should be stored and not closed immediately."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -1181,7 +1195,7 @@ class TestLogFileHandleLifetime:
         hostfile.write_text('{"hosts": ["host0", "host1"], "model": "test/model"}')
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -1196,7 +1210,7 @@ class TestLogFileHandleLifetime:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1234,7 +1248,7 @@ class TestExperimentalEnvFile:
 
     def test_env_file_configured(self):
         """ExperimentalSettings should have env_file='.env' in model_config."""
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         assert ExperimentalSettings.model_config.get("env_file") == ".env"
 
@@ -1244,8 +1258,8 @@ class TestRemoteExecutionConfig:
 
     def test_defaults(self, monkeypatch):
         for key in (
-            "OLMLX_DISTRIBUTED_REMOTE_WORKING_DIR",
-            "OLMLX_DISTRIBUTED_REMOTE_PYTHON",
+            "APPLERUM_DISTRIBUTED_REMOTE_WORKING_DIR",
+            "APPLERUM_DISTRIBUTED_REMOTE_PYTHON",
         ):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
@@ -1254,45 +1268,47 @@ class TestRemoteExecutionConfig:
 
     def test_env_override(self, monkeypatch):
         monkeypatch.setenv(
-            "OLMLX_DISTRIBUTED_REMOTE_WORKING_DIR",
-            "~/Documents/olmlx_distributed",
+            "APPLERUM_DISTRIBUTED_REMOTE_WORKING_DIR",
+            "~/Documents/applerum_distributed",
         )
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_REMOTE_PYTHON", "uv run python")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_REMOTE_PYTHON", "uv run python")
         s = Settings()
-        assert s.distributed_remote_working_dir == "~/Documents/olmlx_distributed"
+        assert s.distributed_remote_working_dir == "~/Documents/applerum_distributed"
         assert s.distributed_remote_python == "uv run python"
 
 
 class TestRingHostfileGeneration:
     """Tests for MLX ring hostfile generation."""
 
-    def test_ring_hostfile_path_under_olmlx_home(self, isolated_olmlx_home):
-        """Writer and cleanup share one path helper rooted at _olmlx_home."""
-        import olmlx.cli.distributed_launch as cli_module
+    def test_ring_hostfile_path_under_applerum_home(self, isolated_applerum_home):
+        """Writer and cleanup share one path helper rooted at _applerum_home."""
+        import applerum.cli.distributed_launch as cli_module
 
         assert (
             cli_module._ring_hostfile_path()
-            == isolated_olmlx_home / "ring_hostfile.json"
+            == isolated_applerum_home / "ring_hostfile.json"
         )
 
-    def test_olmlx_home_defaults_to_home_dot_olmlx(self, monkeypatch, tmp_path):
+    def test_applerum_home_defaults_to_home_dot_applerum(self, monkeypatch, tmp_path):
         monkeypatch.setenv("HOME", str(tmp_path))
-        assert _REAL_OLMLX_HOME() == tmp_path / ".olmlx"
+        assert _REAL_APPLERUM_HOME() == tmp_path / ".applerum"
 
-    def test_cleanup_unlinks_ring_hostfile_via_helper(self, isolated_olmlx_home):
-        import olmlx.cli.distributed_launch as cli_module
+    def test_cleanup_unlinks_ring_hostfile_via_helper(self, isolated_applerum_home):
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
-        isolated_olmlx_home.mkdir(parents=True)
+        isolated_applerum_home.mkdir(parents=True)
         ring = cli_module._ring_hostfile_path()
         ring.write_text("[]")
         cli_module._cleanup_workers()
         assert not ring.exists()
 
-    def test_ring_hostfile_generated(self, tmp_path, monkeypatch, isolated_olmlx_home):
+    def test_ring_hostfile_generated(
+        self, tmp_path, monkeypatch, isolated_applerum_home
+    ):
         """_launch_distributed_workers should generate a ring hostfile."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -1304,7 +1320,7 @@ class TestRingHostfileGeneration:
         )
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -1319,7 +1335,7 @@ class TestRingHostfileGeneration:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1334,7 +1350,7 @@ class TestRingHostfileGeneration:
 
         # Ring hostfile should be written
         ring_hostfile = cli_module._ring_hostfile_path()
-        assert ring_hostfile.parent == isolated_olmlx_home
+        assert ring_hostfile.parent == isolated_applerum_home
         assert ring_hostfile.exists()
         import json
 
@@ -1355,7 +1371,7 @@ class TestRingHostfileGeneration:
 
     def test_ring_hostfile_port_increments(self, tmp_path, monkeypatch):
         """Each host should get an incrementing port in the ring hostfile."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -1367,7 +1383,7 @@ class TestRingHostfileGeneration:
         )
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -1382,7 +1398,7 @@ class TestRingHostfileGeneration:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1415,7 +1431,7 @@ class TestSidebandSocketTimeout:
 
     def test_recv_message_times_out_on_incomplete_header(self):
         """_recv_message should raise socket.timeout when client sends partial data."""
-        from olmlx.engine.distributed import _recv_message
+        from applerum.engine.distributed import _recv_message
 
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1443,7 +1459,7 @@ class TestSidebandSocketTimeout:
         """_recv_message should raise ValueError on malformed JSON payload."""
         import struct
 
-        from olmlx.engine.distributed import _recv_message
+        from applerum.engine.distributed import _recv_message
 
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1469,7 +1485,10 @@ class TestSidebandSocketTimeout:
 
     def test_coordinator_resets_timeout_after_handshake(self):
         """After handshake, worker sockets should be blocking (no timeout) for inference loop."""
-        from olmlx.engine.distributed import DistributedCoordinator, DistributedWorker
+        from applerum.engine.distributed import (
+            DistributedCoordinator,
+            DistributedWorker,
+        )
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -1499,7 +1518,10 @@ class TestSidebandSocketTimeout:
 
     def test_worker_wait_for_inference_handles_timeout_gracefully(self):
         """Worker.wait_for_inference should propagate socket.timeout, not crash."""
-        from olmlx.engine.distributed import DistributedCoordinator, DistributedWorker
+        from applerum.engine.distributed import (
+            DistributedCoordinator,
+            DistributedWorker,
+        )
 
         coordinator = DistributedCoordinator(world_size=2, port=0)
         actual_port = coordinator.port
@@ -1541,7 +1563,7 @@ class TestSSHCommandConstruction:
 
     def test_ssh_command_includes_working_dir(self, tmp_path, monkeypatch):
         """SSH command should cd to working dir when configured."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -1553,14 +1575,14 @@ class TestSSHCommandConstruction:
         )
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
                 distributed_sideband_port=32400,
                 distributed_port=32323,
                 distributed_secret="",
-                distributed_remote_working_dir="~/Documents/olmlx_distributed",
+                distributed_remote_working_dir="~/Documents/applerum_distributed",
                 distributed_remote_python="uv run python",
                 distributed_pre_shard=False,
                 flash_moe=False,
@@ -1568,7 +1590,7 @@ class TestSSHCommandConstruction:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1587,8 +1609,8 @@ class TestSSHCommandConstruction:
         call_args = popen_mock.call_args[0][0]
         remote_cmd = call_args[-1]  # Last arg is the remote command
 
-        assert "cd '~/Documents/olmlx_distributed'" in remote_cmd
-        assert "uv run python -m olmlx.engine.distributed_worker" in remote_cmd
+        assert "cd '~/Documents/applerum_distributed'" in remote_cmd
+        assert "uv run python -m applerum.engine.distributed_worker" in remote_cmd
 
         cli_module._cleanup_workers()
         for key in ("MLX_RANK", "MLX_HOSTFILE"):
@@ -1596,7 +1618,7 @@ class TestSSHCommandConstruction:
 
     def test_ssh_command_includes_hostfile(self, tmp_path, monkeypatch):
         """SSH command should create a temp hostfile on the remote."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -1608,7 +1630,7 @@ class TestSSHCommandConstruction:
         )
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -1623,7 +1645,7 @@ class TestSSHCommandConstruction:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1650,7 +1672,7 @@ class TestSSHCommandConstruction:
 
     def test_ssh_command_no_mlx_port_or_world_size(self, tmp_path, monkeypatch):
         """SSH command should NOT include MLX_PORT or MLX_WORLD_SIZE (ring backend uses hostfile)."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -1662,7 +1684,7 @@ class TestSSHCommandConstruction:
         )
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -1677,7 +1699,7 @@ class TestSSHCommandConstruction:
             ),
         )
         monkeypatch.setattr(
-            "olmlx.config.experimental",
+            "applerum.config.experimental",
             MagicMock(
                 flash=False,
                 flash_moe=False,
@@ -1708,7 +1730,7 @@ class TestSidebandProtocolExtended:
 
     def test_sideband_protocol_send_recv_roundtrip(self):
         """Create a real socket pair, send via _send_message, receive via _recv_message."""
-        from olmlx.engine.distributed import _recv_message, _send_message
+        from applerum.engine.distributed import _recv_message, _send_message
 
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1740,7 +1762,7 @@ class TestSidebandProtocolExtended:
 
     def test_sideband_protocol_large_message(self):
         """Send a large JSON payload and verify integrity."""
-        from olmlx.engine.distributed import _recv_message, _send_message
+        from applerum.engine.distributed import _recv_message, _send_message
 
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1780,7 +1802,7 @@ class TestSidebandProtocolExtended:
         """Verify _recv_message returns None when connection drops mid-message."""
         import struct
 
-        from olmlx.engine.distributed import _recv_message
+        from applerum.engine.distributed import _recv_message
 
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1815,7 +1837,7 @@ def _restore_signal_disposition():
     """
     import signal
 
-    import olmlx.cli.distributed_launch as cli_module
+    import applerum.cli.distributed_launch as cli_module
 
     old_term = signal.getsignal(signal.SIGTERM)
     old_int = signal.getsignal(signal.SIGINT)
@@ -1841,7 +1863,7 @@ class TestSignalCleanup:
         """Start each test from the interpreter-default dispositions."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -1852,7 +1874,7 @@ class TestSignalCleanup:
         """After install, both handlers are non-default Python callables."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._install_signal_handlers()
 
@@ -1866,7 +1888,7 @@ class TestSignalCleanup:
         """The SIGTERM handler calls _cleanup_workers and exits 128+15."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cleanup = MagicMock()
         monkeypatch.setattr(cli_module, "_cleanup_workers", cleanup)
@@ -1884,7 +1906,7 @@ class TestSignalCleanup:
         """A cleanup failure must not leave the coordinator alive on signal."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cleanup = MagicMock(side_effect=ProcessLookupError("worker already gone"))
         monkeypatch.setattr(cli_module, "_cleanup_workers", cleanup)
@@ -1902,7 +1924,7 @@ class TestSignalCleanup:
         """A raising chained handler must not prevent the exit either."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cleanup = MagicMock()
         monkeypatch.setattr(cli_module, "_cleanup_workers", cleanup)
@@ -1924,7 +1946,7 @@ class TestSignalCleanup:
         """Default SIGINT disposition (default_int_handler) is not chained."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cleanup = MagicMock()
         monkeypatch.setattr(cli_module, "_cleanup_workers", cleanup)
@@ -1943,7 +1965,7 @@ class TestSignalCleanup:
         """A non-default handler installed earlier still runs."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cleanup = MagicMock()
         monkeypatch.setattr(cli_module, "_cleanup_workers", cleanup)
@@ -1967,7 +1989,7 @@ class TestSignalCleanup:
         """Calling install twice must not re-wrap (no self-chaining)."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._install_signal_handlers()
         first = signal.getsignal(signal.SIGTERM)
@@ -1976,7 +1998,7 @@ class TestSignalCleanup:
 
     def test_cleanup_workers_idempotent(self):
         """Safe to run from both the signal path and atexit."""
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         mock_proc = MagicMock()
         cli_module._worker_procs.clear()
@@ -1996,7 +2018,7 @@ class TestSignalCleanup:
         """Handlers must already be installed when Popen runs."""
         import signal
 
-        import olmlx.cli.distributed_launch as cli_module
+        import applerum.cli.distributed_launch as cli_module
 
         cli_module._worker_procs.clear()
         cli_module._worker_log_fhs.clear()
@@ -2006,7 +2028,7 @@ class TestSignalCleanup:
         hostfile.write_text('{"hosts": ["host0", "host1"], "model": "test/model"}')
 
         monkeypatch.setattr(
-            "olmlx.config.settings",
+            "applerum.config.settings",
             MagicMock(
                 distributed_hostfile=str(hostfile),
                 distributed_backend="ring",
@@ -2054,8 +2076,8 @@ class TestDegradedShutdownWarning:
         """A failed shutdown send during degradation names the worker."""
         import logging
 
-        from olmlx.engine import distributed as dist_module
-        from olmlx.engine.distributed import DistributedCoordinator
+        from applerum.engine import distributed as dist_module
+        from applerum.engine.distributed import DistributedCoordinator
 
         coordinator = object.__new__(DistributedCoordinator)
         coordinator._workers = [MagicMock(), MagicMock()]
@@ -2068,7 +2090,7 @@ class TestDegradedShutdownWarning:
 
         monkeypatch.setattr(dist_module, "_send_message", fake_send)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.distributed"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.distributed"):
             with pytest.raises(RuntimeError, match="cannot recover"):
                 coordinator.broadcast_inference([1, 2], "ab", 10, {})
 
@@ -2090,7 +2112,7 @@ class TestDistributedTokenIdPrompt:
     token ids rank 0 uses."""
 
     def test_payload_for_token_id_prompt_sends_ids(self):
-        from olmlx.engine.inference import _distributed_prompt_payload
+        from applerum.engine.inference import _distributed_prompt_payload
 
         lm = MagicMock()
         lm.text_tokenizer.bos_token = "<s>"
@@ -2099,7 +2121,7 @@ class TestDistributedTokenIdPrompt:
         assert text == ""
 
     def test_payload_for_string_prompt_keeps_text(self):
-        from olmlx.engine.inference import _distributed_prompt_payload
+        from applerum.engine.inference import _distributed_prompt_payload
 
         lm = MagicMock()
         tokens, text = _distributed_prompt_payload(lm, "hello", [1, 2])
@@ -2107,7 +2129,7 @@ class TestDistributedTokenIdPrompt:
         assert text == "hello"
 
     def test_worker_generates_from_ids_when_text_empty(self):
-        from olmlx.engine.distributed import InferenceRequest
+        from applerum.engine.distributed import InferenceRequest
 
         req = InferenceRequest.from_json(
             InferenceRequest(
@@ -2121,7 +2143,7 @@ class TestDistributedTokenIdPrompt:
         assert req.generation_prompt == [5, 6, 7]
 
     def test_worker_prefers_text_when_present(self):
-        from olmlx.engine.distributed import InferenceRequest
+        from applerum.engine.distributed import InferenceRequest
 
         req = InferenceRequest(
             prompt_tokens=[1],

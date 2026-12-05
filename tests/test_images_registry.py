@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from olmlx.engine.registry import ModelConfig, ModelRegistry
+from applerum.engine.registry import ModelConfig, ModelRegistry
 
 
 class TestModelConfigImageType:
@@ -65,7 +65,7 @@ class TestRegistryImageEntries:
         }
         path = tmp_path / "models.json"
         path.write_text(json.dumps(cfg))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+        monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
         r = ModelRegistry()
         r.load()
         return r
@@ -100,7 +100,7 @@ class TestResolveImageByRepoId:
         }
         path = tmp_path / "models.json"
         path.write_text(json.dumps(cfg))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+        monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
         r = ModelRegistry()
         r.load()
         return r
@@ -124,7 +124,7 @@ def test_repo_id_matches_tagged_image_entry(tmp_path, monkeypatch):
     cfg = {"qwen-image:8": {"type": "image", "hf_path": "Qwen/Qwen-Image-2.1:8bit"}}
     path = tmp_path / "models.json"
     path.write_text(json.dumps(cfg))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
     r = ModelRegistry()
     r.load()
     mc = r.resolve("Qwen/Qwen-Image-2.1")

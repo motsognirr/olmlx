@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import numpy as np
 import pytest
 
-from olmlx.chat.voice.io import VoiceIO, split_into_sentences
+from applerum.chat.voice.io import VoiceIO, split_into_sentences
 
 
 def test_split_into_sentences():
@@ -30,10 +30,12 @@ async def test_listen_records_and_transcribes(mock_manager):
         voice="af_heart",
     )
     with (
-        patch("olmlx.chat.voice.io.capture.record_to_wav", return_value="/tmp/x.wav"),
-        patch("olmlx.chat.voice.io.os.unlink") as unlink,
         patch(
-            "olmlx.chat.voice.io.generate_transcription",
+            "applerum.chat.voice.io.capture.record_to_wav", return_value="/tmp/x.wav"
+        ),
+        patch("applerum.chat.voice.io.os.unlink") as unlink,
+        patch(
+            "applerum.chat.voice.io.generate_transcription",
             new=AsyncMock(return_value={"text": "  hello there  "}),
         ),
     ):
@@ -54,13 +56,15 @@ async def test_listen_unlink_oserror_is_logged_not_raised(mock_manager, caplog):
         voice="af_heart",
     )
     with (
-        patch("olmlx.chat.voice.io.capture.record_to_wav", return_value="/tmp/x.wav"),
-        patch("olmlx.chat.voice.io.os.unlink", side_effect=OSError("gone")),
         patch(
-            "olmlx.chat.voice.io.generate_transcription",
+            "applerum.chat.voice.io.capture.record_to_wav", return_value="/tmp/x.wav"
+        ),
+        patch("applerum.chat.voice.io.os.unlink", side_effect=OSError("gone")),
+        patch(
+            "applerum.chat.voice.io.generate_transcription",
             new=AsyncMock(return_value={"text": "hello"}),
         ),
-        caplog.at_level(logging.DEBUG, logger="olmlx.chat.voice.io"),
+        caplog.at_level(logging.DEBUG, logger="applerum.chat.voice.io"),
     ):
         text = await vio.listen()
     assert text == "hello"
@@ -96,11 +100,12 @@ async def test_speak_synthesizes_each_sentence(mock_manager):
     seg = np.array([0.1], dtype=np.float32)
     with (
         patch(
-            "olmlx.chat.voice.io.generate_speech",
+            "applerum.chat.voice.io.generate_speech",
             side_effect=_fake_speech_stream([seg]),
         ) as gs,
         patch(
-            "olmlx.chat.voice.io.playback.play", side_effect=lambda *a: calls.append(a)
+            "applerum.chat.voice.io.playback.play",
+            side_effect=lambda *a: calls.append(a),
         ),
     ):
         await vio.speak("One. Two.")
@@ -121,11 +126,12 @@ async def test_speak_plays_every_streamed_segment(mock_manager):
     segs = [np.array([0.1], dtype=np.float32), np.array([0.2], dtype=np.float32)]
     with (
         patch(
-            "olmlx.chat.voice.io.generate_speech",
+            "applerum.chat.voice.io.generate_speech",
             side_effect=_fake_speech_stream(segs),
         ),
         patch(
-            "olmlx.chat.voice.io.playback.play", side_effect=lambda *a: calls.append(a)
+            "applerum.chat.voice.io.playback.play",
+            side_effect=lambda *a: calls.append(a),
         ),
     ):
         await vio.speak("One sentence only")
@@ -136,8 +142,8 @@ async def test_speak_plays_every_streamed_segment(mock_manager):
 async def test_speak_empty_does_nothing(mock_manager):
     vio = VoiceIO(manager=mock_manager, stt_model="w", tts_model="k", voice="af_heart")
     with (
-        patch("olmlx.chat.voice.io.generate_speech") as gs,
-        patch("olmlx.chat.voice.io.playback.play") as play,
+        patch("applerum.chat.voice.io.generate_speech") as gs,
+        patch("applerum.chat.voice.io.playback.play") as play,
     ):
         await vio.speak("   ")
     gs.assert_not_called()

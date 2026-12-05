@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.engine import image_gen
-from olmlx.engine.image_gen import ImageGenerationCancelled
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine import image_gen
+from applerum.engine.image_gen import ImageGenerationCancelled
+from applerum.engine.model_manager import LoadedModel
 
 
 class _FakeRegistry:
@@ -139,7 +139,7 @@ def _manager(lm):
 class TestInferenceGenerateImage:
     @pytest.mark.asyncio
     async def test_rejects_non_image_model(self):
-        from olmlx.engine.inference import generate_image
+        from applerum.engine.inference import generate_image
 
         lm = LoadedModel(name="qwen3", hf_path="q", model=MagicMock(), tokenizer=None)
         lm.release_ref = MagicMock()
@@ -149,7 +149,7 @@ class TestInferenceGenerateImage:
 
     @pytest.mark.asyncio
     async def test_generates_with_seed(self):
-        from olmlx.engine.inference import generate_image
+        from applerum.engine.inference import generate_image
 
         lm = _image_lm()
         mgr = _manager(lm)
@@ -166,7 +166,7 @@ class TestInferenceGenerateImage:
 
     @pytest.mark.asyncio
     async def test_random_seed_when_unset(self):
-        from olmlx.engine.inference import generate_image
+        from applerum.engine.inference import generate_image
 
         lm = _image_lm()
         out = await generate_image(_manager(lm), "m", "a cat", width=64, height=64)
@@ -175,7 +175,7 @@ class TestInferenceGenerateImage:
 
     @pytest.mark.asyncio
     async def test_runs_off_the_event_loop(self):
-        from olmlx.engine.inference import generate_image
+        from applerum.engine.inference import generate_image
 
         loop_thread = threading.get_ident()
         seen = []
@@ -187,7 +187,7 @@ class TestInferenceGenerateImage:
 
     @pytest.mark.asyncio
     async def test_external_cancel_event_stops_generation(self):
-        from olmlx.engine.inference import generate_image
+        from applerum.engine.inference import generate_image
 
         ev = threading.Event()
         lm = _image_lm(_FakeMfluxModel(steps=50, on_step=lambda t: ev.set()))
@@ -203,7 +203,7 @@ class TestInferenceGenerateImage:
         # Cancelling the request coroutine must signal the worker AND wait for
         # it to stop before the inference lock is released — otherwise the
         # next request would run on Metal concurrently with the dying loop.
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         started = threading.Event()
         finished = threading.Event()
@@ -239,7 +239,7 @@ class TestInferenceGenerateImage:
 
     @pytest.mark.asyncio
     async def test_backend_failure_is_runtime_error(self):
-        from olmlx.engine.inference import ImageGenerationError, generate_image
+        from applerum.engine.inference import ImageGenerationError, generate_image
 
         model = _FakeMfluxModel(
             on_step=lambda t: (_ for _ in ()).throw(ValueError("shape"))
@@ -273,7 +273,7 @@ class TestEncode:
 
 def test_patch_target_exists():
     # Router tests patch this name.
-    with patch("olmlx.routers.images.generate_image"):
+    with patch("applerum.routers.images.generate_image"):
         pass
 
 
@@ -288,7 +288,7 @@ class TestNonLmModelsRejectedOnTextPaths:
     )
     @pytest.mark.parametrize("entry", ["chat", "completion", "embeddings"])
     async def test_rejected(self, flag, entry):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         lm = LoadedModel(
             name="m", hf_path="m", model=MagicMock(), tokenizer=None, **{flag: True}
@@ -332,7 +332,7 @@ class TestCancelMaterializesStepGraph:
 class TestInferenceTimeout:
     @pytest.mark.asyncio
     async def test_inference_timeout_cancels_generation(self):
-        from olmlx.engine.inference import ImageGenerationError, generate_image
+        from applerum.engine.inference import ImageGenerationError, generate_image
 
         model = _FakeMfluxModel(
             steps=500, on_step=lambda t: threading.Event().wait(0.01)
@@ -348,7 +348,7 @@ class TestInferenceTimeout:
     async def test_drain_is_bounded(self, monkeypatch):
         # A worker that never observes the cancel event must not wedge the
         # inference lock forever.
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference, "_IMAGE_DRAIN_TIMEOUT", 0.2)
         release = threading.Event()
@@ -368,8 +368,8 @@ class TestImageRejectedBeforeLoad:
         # A declared image entry must be rejected from its models.json marker
         # BEFORE ensure_loaded — loading ~20 GB just to reject the request
         # would evict the chat models the client actually wanted.
-        from olmlx.engine import inference
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine import inference
+        from applerum.engine.registry import ModelConfig
 
         mgr = MagicMock()
         mgr.registry.resolve.return_value = ModelConfig(
@@ -399,8 +399,8 @@ class TestNonImageRejectedBeforeLoad:
         # The kind is declared in models.json, so a non-image entry must be
         # refused before ensure_loaded evicts models to load a chat LLM just
         # to return a 400.
-        from olmlx.engine.inference import generate_image
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.inference import generate_image
+        from applerum.engine.registry import ModelConfig
 
         mgr = MagicMock()
         mgr.registry.resolve.return_value = ModelConfig(hf_path="Qwen/Qwen3-8B")
@@ -411,7 +411,7 @@ class TestNonImageRejectedBeforeLoad:
 
     @pytest.mark.asyncio
     async def test_unknown_name_falls_through_to_loader_error(self):
-        from olmlx.engine.inference import generate_image
+        from applerum.engine.inference import generate_image
 
         mgr = MagicMock()
         mgr.registry.resolve.return_value = None
@@ -424,8 +424,8 @@ class TestImageRejectedBeforeLoadOnOtherModalities:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("entry", ["transcription", "speech", "rerank"])
     async def test_declared_image_rejected_without_loading(self, entry, tmp_path):
-        from olmlx.engine import inference
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine import inference
+        from applerum.engine.registry import ModelConfig
 
         mgr = MagicMock()
         mgr.registry.resolve.return_value = ModelConfig(

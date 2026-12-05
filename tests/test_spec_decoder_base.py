@@ -15,7 +15,7 @@ import threading
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.spec_decoder_base import SpecDecoderBase
+from applerum.engine.spec_decoder_base import SpecDecoderBase
 
 from tests.test_flash_speculative import MockModel
 
@@ -118,7 +118,7 @@ class TestResetTeardownOrdering:
             self.log.append("unbind")
 
     def test_teardown_order_and_flags(self):
-        from olmlx.engine.spec_decoder_base import _LayerHook
+        from applerum.engine.spec_decoder_base import _LayerHook
 
         log: list[str] = []
         dec = _DummyDecoder()
@@ -145,7 +145,7 @@ class TestResetTeardownOrdering:
         """A raising teardown step must not abort the rest of reset() —
         reset() never raises (close()/__del__ and the step()/prefill()
         exception paths rely on it)."""
-        from olmlx.engine.spec_decoder_base import _LayerHook
+        from applerum.engine.spec_decoder_base import _LayerHook
 
         class _RaisingCapture:
             def close(self):
@@ -211,7 +211,7 @@ class TestInstallHelpers:
         """If _patch_model raises mid-loop with some layers already
         wrapped, _patched must already be True so reset() unpatches the
         partial wrap instead of leaking hooks onto the shared target."""
-        import olmlx.engine.spec_decoder_base as base_mod
+        import applerum.engine.spec_decoder_base as base_mod
 
         dec = _DummyDecoder()
         target = MockModel(8, 4)
@@ -294,7 +294,7 @@ class TestCloseReleasesState:
     decoder-lifetime capture + snapshot store."""
 
     def test_classic_close_releases_per_request_state(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         dec = SpeculativeDecoder(
             draft_model=MockModel(32, 16),
@@ -308,7 +308,7 @@ class TestCloseReleasesState:
         assert dec._draft_cache is None
 
     def test_pld_close_releases_per_request_state(self):
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         dec = PromptLookupDecoder(
             target_model=MockModel(32, 16), num_speculative_tokens=2
@@ -344,12 +344,12 @@ class TestTracingSeams:
 
 class TestAllDecodersSubclassBase:
     def test_every_decoder_inherits_base(self):
-        from olmlx.engine.dflash.decoder import DFlashDecoder
-        from olmlx.engine.eagle.decoder import EagleDecoder
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
-        from olmlx.engine.mtp.decoder import MTPDecoder
-        from olmlx.engine.self_speculative.decoder import SelfSpeculativeDecoder
-        from olmlx.engine.speculative import (
+        from applerum.engine.dflash.decoder import DFlashDecoder
+        from applerum.engine.eagle.decoder import EagleDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.mtp.decoder import MTPDecoder
+        from applerum.engine.self_speculative.decoder import SelfSpeculativeDecoder
+        from applerum.engine.speculative import (
             PromptLookupDecoder,
             SpeculativeDecoder,
         )
@@ -371,7 +371,7 @@ class TestConcreteDecoderExceptionSafety:
     lacked it: classic, PLD, and self-speculative (#460 drift)."""
 
     def test_classic_step_resets_on_exception(self, monkeypatch):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         dec = SpeculativeDecoder(
             draft_model=MockModel(32, 16),
@@ -388,7 +388,7 @@ class TestConcreteDecoderExceptionSafety:
         assert dec._draft_cache is None
 
     def test_pld_step_resets_on_exception(self, monkeypatch):
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         dec = PromptLookupDecoder(
             target_model=MockModel(32, 16), num_speculative_tokens=2
@@ -403,7 +403,7 @@ class TestConcreteDecoderExceptionSafety:
         assert dec._pending_token is None
 
     def test_self_speculative_step_resets_on_exception(self, monkeypatch):
-        from olmlx.engine.self_speculative.decoder import SelfSpeculativeDecoder
+        from applerum.engine.self_speculative.decoder import SelfSpeculativeDecoder
 
         from tests.test_self_speculative_coverage import _SelfSpecModel
 
@@ -414,7 +414,7 @@ class TestConcreteDecoderExceptionSafety:
         )
         dec.prefill(mx.array([[1, 2, 3]]))
         monkeypatch.setattr(
-            "olmlx.engine.spec_decoder_base.verify_draft_greedy",
+            "applerum.engine.spec_decoder_base.verify_draft_greedy",
             lambda *_: (_ for _ in ()).throw(_Boom()),
         )
         with pytest.raises(_Boom):
@@ -428,7 +428,7 @@ class TestBridgeCanonicalSignature:
     per-decoder signature special-casing."""
 
     def test_bridge_passes_segmented_and_cancel_event(self):
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         class _Stub:
             def __init__(self):
@@ -458,7 +458,7 @@ class TestBridgeCanonicalSignature:
     def test_protocol_declares_segmented(self):
         import inspect
 
-        from olmlx.engine.speculative_stream import SpeculativeDecoderProtocol
+        from applerum.engine.speculative_stream import SpeculativeDecoderProtocol
 
         params = inspect.signature(SpeculativeDecoderProtocol.prefill).parameters
         assert "segmented" in params

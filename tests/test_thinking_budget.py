@@ -16,12 +16,12 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.logits_processors import (
+from applerum.engine.logits_processors import (
     _install_thinking_budget_processor,
     _make_thinking_budget_processor,
     _resolve_think_markers,
 )
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 OPEN = 5
 CLOSE = 9
@@ -310,7 +310,7 @@ class TestInstallThinkingBudget:
         operator can't act on."""
         import logging
 
-        with caplog.at_level(logging.DEBUG, logger="olmlx"):
+        with caplog.at_level(logging.DEBUG, logger="applerum"):
             self._install(_lm(**{attr: True}), {})
         assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
         assert any("not enforced" in r.getMessage() for r in caplog.records)
@@ -374,7 +374,7 @@ class TestInstallThinkingBudget:
 class TestGenerateChatWiring:
     @pytest.mark.asyncio
     async def test_budget_installs_processor_downstream(self, mock_manager):
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         mock_manager._loaded["qwen3:latest"].tokenizer.think_start_tokens = (OPEN,)
         mock_manager._loaded["qwen3:latest"].tokenizer.think_end_tokens = (CLOSE,)
@@ -384,7 +384,7 @@ class TestGenerateChatWiring:
             captured["procs"] = list(gen_kwargs.get("logits_processors", []))
             return {"text": "ok", "done": True, "stats": None}
 
-        with patch("olmlx.engine.inference._full_completion", side_effect=fake_full):
+        with patch("applerum.engine.inference._full_completion", side_effect=fake_full):
             await generate_chat(
                 mock_manager,
                 "qwen3:latest",
@@ -401,7 +401,7 @@ class TestGenerateChatWiring:
 
     @pytest.mark.asyncio
     async def test_no_budget_no_processor(self, mock_manager):
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         mock_manager._loaded["qwen3:latest"].tokenizer.think_start_tokens = (OPEN,)
         mock_manager._loaded["qwen3:latest"].tokenizer.think_end_tokens = (CLOSE,)
@@ -411,7 +411,7 @@ class TestGenerateChatWiring:
             captured["procs"] = list(gen_kwargs.get("logits_processors", []))
             return {"text": "ok", "done": True, "stats": None}
 
-        with patch("olmlx.engine.inference._full_completion", side_effect=fake_full):
+        with patch("applerum.engine.inference._full_completion", side_effect=fake_full):
             await generate_chat(
                 mock_manager,
                 "qwen3:latest",
@@ -429,7 +429,7 @@ class TestAnthropicRouterForwardsBudget:
     @pytest.mark.asyncio
     async def test_non_streaming(self, app_client):
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = {
                 "text": "Hi",
@@ -458,7 +458,7 @@ class TestAnthropicRouterForwardsBudget:
             return gen()
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", side_effect=mock_stream
+            "applerum.routers.anthropic.generate_chat", side_effect=mock_stream
         ) as mock_gen:
             resp = await app_client.post(
                 "/v1/messages",
@@ -476,7 +476,7 @@ class TestAnthropicRouterForwardsBudget:
     @pytest.mark.asyncio
     async def test_no_thinking_no_budget(self, app_client):
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = {
                 "text": "Hi",
@@ -497,11 +497,11 @@ class TestAnthropicRouterForwardsBudget:
 class TestBudgetMustBeBelowMaxTokens:
     """#743: like Anthropic's API, ``budget_tokens >= max_tokens`` is a 400
     ``invalid_request_error`` — rejected at the schema layer, before any model
-    load or generation (streaming and non-streaming alike). olmlx does not add
+    load or generation (streaming and non-streaming alike). applerum does not add
     Anthropic's 1024 minimum: small budgets are legitimate for local models."""
 
     def _req(self, **kw):
-        from olmlx.schemas.anthropic import AnthropicMessagesRequest
+        from applerum.schemas.anthropic import AnthropicMessagesRequest
 
         return AnthropicMessagesRequest(
             model="qwen3",
@@ -544,7 +544,7 @@ class TestBudgetMustBeBelowMaxTokens:
     def test_count_tokens_negative_budget_not_checked(self):
         """count_tokens opts out of budget validation entirely, negatives
         included."""
-        from olmlx.schemas.anthropic import AnthropicCountTokensRequest
+        from applerum.schemas.anthropic import AnthropicCountTokensRequest
 
         req = AnthropicCountTokensRequest(
             model="qwen3",
@@ -594,7 +594,7 @@ class TestBudgetMustBeBelowMaxTokens:
     def test_count_tokens_not_checked(self):
         """count_tokens takes no max_tokens (it defaults to a placeholder 1),
         so a thinking budget there must not be compared against it."""
-        from olmlx.schemas.anthropic import AnthropicCountTokensRequest
+        from applerum.schemas.anthropic import AnthropicCountTokensRequest
 
         req = AnthropicCountTokensRequest(
             model="qwen3",
@@ -613,7 +613,7 @@ class TestBudgetMustBeBelowMaxTokens:
 
     def test_count_tokens_enabled_without_budget_not_checked(self):
         """count_tokens opts out of thinking-budget validation entirely."""
-        from olmlx.schemas.anthropic import AnthropicCountTokensRequest
+        from applerum.schemas.anthropic import AnthropicCountTokensRequest
 
         req = AnthropicCountTokensRequest(
             model="qwen3",
@@ -626,7 +626,7 @@ class TestBudgetMustBeBelowMaxTokens:
     @pytest.mark.parametrize("stream", [False, True])
     async def test_router_400_enabled_without_budget(self, app_client, stream):
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             resp = await app_client.post(
                 "/v1/messages",
@@ -648,7 +648,7 @@ class TestBudgetMustBeBelowMaxTokens:
     @pytest.mark.parametrize("stream", [False, True])
     async def test_router_returns_400_before_generation(self, app_client, stream):
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             resp = await app_client.post(
                 "/v1/messages",

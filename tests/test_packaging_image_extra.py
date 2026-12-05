@@ -19,6 +19,6 @@ def test_mflux_not_core():
 def test_image_extra_declares_bounded_mflux():
     image = _project()["optional-dependencies"]["image"]
     (req,) = [r for r in image if r.lower().startswith("mflux")]
-    # olmlx reaches into mflux internals (variant module paths, callbacks), so
+    # applerum reaches into mflux internals (variant module paths, callbacks), so
     # the extra must carry an upper bound.
     assert "<" in req, f"mflux requirement must be upper-bounded, got {req!r}"

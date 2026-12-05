@@ -2,9 +2,9 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from olmlx.context import surface_var
-from olmlx.routers import metrics as metrics_router
-from olmlx.utils import metrics
+from applerum.context import surface_var
+from applerum.routers import metrics as metrics_router
+from applerum.utils import metrics
 
 
 def _app():
@@ -18,11 +18,11 @@ def test_metrics_endpoint_returns_prometheus_text():
     resp = client.get("/metrics")
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/plain")
-    assert "olmlx_inference_requests_total" in resp.text
+    assert "applerum_inference_requests_total" in resp.text
 
 
 def test_metrics_middleware_counts_requests_and_sets_surface():
-    from olmlx.app import MetricsMiddleware
+    from applerum.app import MetricsMiddleware
 
     app = FastAPI()
     app.add_middleware(MetricsMiddleware)
@@ -60,7 +60,7 @@ def test_in_flight_and_duration_span_the_whole_streaming_body():
     the duration histogram as soon as headers were sent, so in-flight read 0
     and the duration measured ~TTFT during the entire generation (#635).
     """
-    from olmlx.app import MetricsMiddleware
+    from applerum.app import MetricsMiddleware
 
     app = FastAPI()
     app.add_middleware(MetricsMiddleware)
@@ -103,7 +103,7 @@ def test_surface_var_survives_into_streaming_body():
     RequestIDMiddleware relies on). Without this property, every streaming
     generation would be mislabelled "unknown".
     """
-    from olmlx.app import MetricsMiddleware
+    from applerum.app import MetricsMiddleware
 
     app = FastAPI()
     app.add_middleware(MetricsMiddleware)
@@ -133,7 +133,7 @@ async def test_in_flight_released_when_body_never_iterated():
 
     from starlette.requests import Request
 
-    from olmlx.app import MetricsMiddleware
+    from applerum.app import MetricsMiddleware
 
     async def inner_app(scope, receive, send):  # pragma: no cover - unused
         pass

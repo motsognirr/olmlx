@@ -8,7 +8,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.proxy_tuning import (
+from applerum.engine.proxy_tuning import (
     ProxyTuningDecoder,
     check_vocab_identity,
     combine_proxy_logits,
@@ -216,7 +216,7 @@ def test_stats_summary_exposes_alpha():
 
 
 def test_strategy_label_is_proxy_tuning():
-    from olmlx.engine.spec_decoder_base import _strategy_label_for
+    from applerum.engine.spec_decoder_base import _strategy_label_for
 
     assert _strategy_label_for(ProxyTuningDecoder) == "proxy_tuning"
 

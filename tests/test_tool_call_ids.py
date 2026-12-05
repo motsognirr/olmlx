@@ -4,20 +4,20 @@ GigaChat 4's template pairs tool results with calls by id and
 ``raise_exception``s on anything inconsistent: a call without an id beside
 one with, duplicate ids, a result whose id matches no call, calls with ids
 and no results. Clients are rarely that tidy (the Ollama API has no ids at
-all, and olmlx's own normalisation fills a missing id with ``""``), so olmlx
+all, and applerum's own normalisation fills a missing id with ``""``), so applerum
 probes the template for the check and, where a tool round's ids don't line
 up, drops them from that round: the template then pairs by position.
 """
 
 import pytest
 
-from olmlx.engine.chat_templating import (
+from applerum.engine.chat_templating import (
     ChatTemplateRejectedError,
     _apply_chat_template,
     _normalize_tool_calls_in_messages,
     _reconcile_tool_call_ids,
 )
-from olmlx.engine.template_caps import detect_caps
+from applerum.engine.template_caps import detect_caps
 
 # The id checks of the real GigaChat 4 chat_template.jinja, trimmed.
 STRICT_ID_TEMPLATE = """
@@ -212,7 +212,7 @@ class TestCountTokens:
         """``/v1/messages/count_tokens`` renders through the same template.
         Clients count before they send, so a 400 here blocks a request the
         server would have served."""
-        from olmlx.engine.inference import count_chat_tokens
+        from applerum.engine.inference import count_chat_tokens
 
         class Tok(_JinjaTokenizer):
             def apply_chat_template(self, messages, tokenize=False, **kwargs):

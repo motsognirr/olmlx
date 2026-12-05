@@ -1,10 +1,10 @@
-"""Tests for panel-type entries in olmlx.engine.registry."""
+"""Tests for panel-type entries in applerum.engine.registry."""
 
 import json
 
 import pytest
 
-from olmlx.engine.registry import ModelRegistry, PanelConfig
+from applerum.engine.registry import ModelRegistry, PanelConfig
 
 
 class TestPanelStopCondition:
@@ -99,7 +99,7 @@ class TestPanelConfig:
 def _load_registry(tmp_path, monkeypatch, config: dict) -> ModelRegistry:
     path = tmp_path / "models.json"
     path.write_text(json.dumps(config))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
     reg = ModelRegistry()
     reg.load()
     return reg

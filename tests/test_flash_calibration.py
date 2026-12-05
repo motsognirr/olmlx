@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from olmlx.engine.flash.prepare import (
+from applerum.engine.flash.prepare import (
     _get_c4_calibration_data,
     _get_calibration_data,
 )

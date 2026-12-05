@@ -1,9 +1,9 @@
-"""Tests for olmlx.engine.agent.memory and the store's FTS5 memory table."""
+"""Tests for applerum.engine.agent.memory and the store's FTS5 memory table."""
 
 import pytest
 
-from olmlx.engine.agent.memory import MemoryManager
-from olmlx.engine.agent.store import AgentStore
+from applerum.engine.agent.memory import MemoryManager
+from applerum.engine.agent.store import AgentStore
 
 
 @pytest.fixture

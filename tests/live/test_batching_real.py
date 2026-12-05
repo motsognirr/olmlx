@@ -16,13 +16,13 @@ Run: uv run pytest tests/live/test_batching_real.py -m real_model -v
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 MODEL = "mlx-community/Qwen3-4B-4bit"
 
 
 def _model_dir():
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return settings.models_dir / _safe_dir_name(MODEL)
 
@@ -81,15 +81,15 @@ def test_batched_rows_match_single_stream_reference(model_and_tokenizer):
 async def test_stream_completion_batched_concurrent_parity(
     model_and_tokenizer, monkeypatch
 ):
-    """Engine-level Phase 1 gate: with OLMLX_BATCHING on, three concurrent
+    """Engine-level Phase 1 gate: with APPLERUM_BATCHING on, three concurrent
     `_stream_completion` calls ride one batch and each produces exactly the
     exclusive path's greedy output."""
     import asyncio
 
-    from olmlx.config import settings as cfg
-    from olmlx.engine.inference import _stream_completion
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.utils.timing import TimingStats
+    from applerum.config import settings as cfg
+    from applerum.engine.inference import _stream_completion
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.utils.timing import TimingStats
 
     model, tokenizer = model_and_tokenizer
     lm = LoadedModel(
@@ -141,10 +141,10 @@ async def test_concurrent_batched_beats_serial_wall_clock(
     import asyncio
     import time
 
-    from olmlx.config import settings as cfg
-    from olmlx.engine.inference import _stream_completion
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.utils.timing import TimingStats
+    from applerum.config import settings as cfg
+    from applerum.engine.inference import _stream_completion
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.utils.timing import TimingStats
 
     model, tokenizer = model_and_tokenizer
     lm = LoadedModel(
@@ -197,10 +197,10 @@ async def test_prompt_cache_round_trip_batched(model_and_tokenizer, monkeypatch)
     ``BatchKVCache.extract`` strips padding to a clean B=1 prefix."""
     import asyncio
 
-    from olmlx.config import settings as cfg
-    from olmlx.engine.inference import _stream_completion
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.utils.timing import TimingStats
+    from applerum.config import settings as cfg
+    from applerum.engine.inference import _stream_completion
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.utils.timing import TimingStats
 
     model, tokenizer = model_and_tokenizer
     lm = LoadedModel(
@@ -277,14 +277,14 @@ async def test_batched_grammar_json_mode(model_and_tokenizer, monkeypatch):
     import asyncio
     import json
 
-    from olmlx.config import settings as cfg
-    from olmlx.engine import grammar as grammar_mod
-    from olmlx.engine.inference import (
+    from applerum.config import settings as cfg
+    from applerum.engine import grammar as grammar_mod
+    from applerum.engine.inference import (
         _resolve_model_vocab_size,
         _stream_completion,
     )
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.utils.timing import TimingStats
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.utils.timing import TimingStats
 
     model, tokenizer = model_and_tokenizer
     lm = LoadedModel(
@@ -344,10 +344,10 @@ async def test_full_completion_batched_matches_streaming(
 ):
     """Phase 2 non-streaming path: _full_completion routed through the
     batch produces the exclusive path's exact greedy text."""
-    from olmlx.config import settings as cfg
-    from olmlx.engine.inference import _full_completion
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.utils.timing import TimingStats
+    from applerum.config import settings as cfg
+    from applerum.engine.inference import _full_completion
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.utils.timing import TimingStats
 
     model, tokenizer = model_and_tokenizer
     lm = LoadedModel(

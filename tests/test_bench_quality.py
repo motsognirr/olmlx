@@ -1,4 +1,4 @@
-"""Tests for olmlx.bench.quality graders."""
+"""Tests for applerum.bench.quality graders."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from olmlx.bench.quality import (
+from applerum.bench.quality import (
     GRADERS,
     QualityResult,
     grade,
@@ -321,7 +321,7 @@ class TestGradeCodeExec:
         assert r.passed is None
 
     def test_non_posix_returns_disabled(self, monkeypatch):
-        monkeypatch.setattr("olmlx.bench.quality.os.name", "nt")
+        monkeypatch.setattr("applerum.bench.quality.os.name", "nt")
         r = grade_code_exec(
             "",
             {

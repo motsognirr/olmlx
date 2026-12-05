@@ -10,15 +10,15 @@ mlx_vlm = pytest.importorskip("mlx_vlm")
 
 import mlx_vlm.models.qwen4_exp.language as language  # noqa: E402
 
-from olmlx.config import settings  # noqa: E402
-from olmlx.engine import qwen4_decode_fusion  # noqa: E402
+from applerum.config import settings  # noqa: E402
+from applerum.engine import qwen4_decode_fusion  # noqa: E402
 
 FORWARD_CLASS = language.Qwen4ExpBatchInvariantForward
 FORWARD = language._QWEN4_BATCH_INVARIANT_FORWARD
 # mlx-vlm defines the method on the Qwen4 class itself. Taken at import, so
 # it is the shipped version even if another test loaded a Qwen4 model first.
 ORIGINAL_HYPER_CONNECTION = getattr(
-    FORWARD_CLASS, "_olmlx_hyper_fusion_original", FORWARD_CLASS._hyper_connection
+    FORWARD_CLASS, "_applerum_hyper_fusion_original", FORWARD_CLASS._hyper_connection
 )
 
 
@@ -88,7 +88,7 @@ def matmul_counter(monkeypatch):
 
 
 def _install_once():
-    if not getattr(FORWARD_CLASS, "_olmlx_hyper_fusion_installed", False):
+    if not getattr(FORWARD_CLASS, "_applerum_hyper_fusion_installed", False):
         assert qwen4_decode_fusion.install_qwen4_decode_fusion(nn.Module()) == 0
 
 
@@ -279,7 +279,7 @@ def test_install_builds_evaluated_packs_once_and_is_idempotent():
     wrapped = FORWARD_CLASS._hyper_connection
 
     assert qwen4_decode_fusion.install_qwen4_decode_fusion(holder) == 1
-    pack = module._olmlx_hyper_fusion
+    pack = module._applerum_hyper_fusion
     assert isinstance(pack, tuple) and len(pack) == qwen4_decode_fusion._PACK_LENGTH
 
     # A pack is a tuple, so mlx does not register it as a module parameter.
@@ -290,7 +290,7 @@ def test_install_builds_evaluated_packs_once_and_is_idempotent():
         mx.eval(array)
 
     assert qwen4_decode_fusion.install_qwen4_decode_fusion(holder) == 1
-    assert module._olmlx_hyper_fusion is pack
+    assert module._applerum_hyper_fusion is pack
     assert FORWARD_CLASS._hyper_connection is wrapped
 
 
@@ -298,7 +298,7 @@ def test_unquantized_model_is_left_alone():
     _install_once()
     module = _residual(quantized=False)
     assert qwen4_decode_fusion.install_qwen4_decode_fusion(_holder(module)) == 0
-    assert not hasattr(module, "_olmlx_hyper_fusion")
+    assert not hasattr(module, "_applerum_hyper_fusion")
     hidden = _hidden(module)
     actual = FORWARD._hyper_connection(module, hidden)
     expected = _base(module, hidden)
@@ -311,27 +311,27 @@ def test_install_skips_models_mlx_vlm_cannot_fuse(monkeypatch):
 
 
 def test_load_vlm_installs_the_fusion(monkeypatch):
-    import olmlx.engine.vlm_load as vlm_load
+    import applerum.engine.vlm_load as vlm_load
 
     module = _residual()
     monkeypatch.setattr(mlx_vlm, "load", lambda path, **kw: (_holder(module), object()))
     monkeypatch.setattr(settings, "qwen4_decode_fusion", True)
     model, _ = vlm_load.load_vlm("/nonexistent/model")
-    assert getattr(model.blocks[0], "_olmlx_hyper_fusion", None) is not None
+    assert getattr(model.blocks[0], "_applerum_hyper_fusion", None) is not None
 
 
 def test_load_vlm_respects_the_setting(monkeypatch):
-    import olmlx.engine.vlm_load as vlm_load
+    import applerum.engine.vlm_load as vlm_load
 
     module = _residual()
     monkeypatch.setattr(mlx_vlm, "load", lambda path, **kw: (_holder(module), object()))
     monkeypatch.setattr(settings, "qwen4_decode_fusion", False)
     model, _ = vlm_load.load_vlm("/nonexistent/model")
-    assert not hasattr(model.blocks[0], "_olmlx_hyper_fusion")
+    assert not hasattr(model.blocks[0], "_applerum_hyper_fusion")
 
 
 def test_load_vlm_serves_the_model_when_the_install_fails(monkeypatch):
-    import olmlx.engine.vlm_load as vlm_load
+    import applerum.engine.vlm_load as vlm_load
 
     module = _residual()
     monkeypatch.setattr(mlx_vlm, "load", lambda path, **kw: (_holder(module), object()))
@@ -342,7 +342,7 @@ def test_load_vlm_serves_the_model_when_the_install_fails(monkeypatch):
 
     monkeypatch.setattr(qwen4_decode_fusion, "install_qwen4_decode_fusion", broken)
     model, _ = vlm_load.load_vlm("/nonexistent/model")
-    assert not hasattr(model.blocks[0], "_olmlx_hyper_fusion")
+    assert not hasattr(model.blocks[0], "_applerum_hyper_fusion")
 
 
 def test_a_merge_that_raises_skips_that_module_and_the_rest_are_fused(
@@ -360,6 +360,6 @@ def test_a_merge_that_raises_skips_that_module_and_the_rest_are_fused(
 
     monkeypatch.setattr(qwen4_decode_fusion, "merge_quantized_rows", flaky)
     assert qwen4_decode_fusion.install_qwen4_decode_fusion(holder) == 1
-    assert not hasattr(bad, "_olmlx_hyper_fusion")
-    assert getattr(good, "_olmlx_hyper_fusion", None) is not None
+    assert not hasattr(bad, "_applerum_hyper_fusion")
+    assert getattr(good, "_applerum_hyper_fusion", None) is not None
     assert "1 hyper-connections could not be merged" in caplog.text

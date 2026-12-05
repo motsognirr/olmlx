@@ -10,8 +10,8 @@ try:
 except ImportError:
     datasets = None
 
-from olmlx.engine.reap import corpus as corpus_mod
-from olmlx.engine.reap.corpus import (
+from applerum.engine.reap import corpus as corpus_mod
+from applerum.engine.reap.corpus import (
     BUILTIN_SOURCES,
     build_calibration_corpus,
     cjk_fraction,

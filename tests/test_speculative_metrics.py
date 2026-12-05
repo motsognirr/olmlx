@@ -1,4 +1,4 @@
-from olmlx.utils import metrics
+from applerum.utils import metrics
 
 
 class _FakeDecoder:
@@ -14,7 +14,7 @@ def test_log_stats_records_speculative_counts(monkeypatch):
         "record_speculative",
         lambda decoder, proposed, accepted: recorded.append((proposed, accepted)),
     )
-    from olmlx.engine import speculative_stream
+    from applerum.engine import speculative_stream
 
     decoder = _FakeDecoder()
     speculative_stream._emit_speculative_metrics(decoder)

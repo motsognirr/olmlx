@@ -10,7 +10,7 @@ cross-thread proxy synchronization semantics empirically.
 mlx 0.31.2 made default streams thread-local ("MLX can be used by multiple
 threads for independent computations") and broke the previous model where a
 module-level stream created on the main thread could be adopted by worker
-threads. olmlx pinned `mlx<0.31.2` and tracked the migration in #499, gated
+threads. applerum pinned `mlx<0.31.2` and tracked the migration in #499, gated
 on mlx-lm shipping a thread-local `generation_stream`.
 
 That gate is satisfied: mlx-lm 0.31.3 defines
@@ -49,7 +49,7 @@ use of new 0.32.0 features (nvfp4, `qmv_wide`, `new_thread_unsafe_stream`).
 mlx-vlm 0.4.4 → 0.5.0 is included because 0.4.4's
 `generation_stream = mx.new_stream(...)` is created at import on the main
 thread and would crash VLM inference from worker threads under mlx ≥ 0.31.2.
-0.5.0 predates the 0.6.0 generation-engine refactor, so the internals olmlx
+0.5.0 predates the 0.6.0 generation-engine refactor, so the internals applerum
 touches (`mlx_vlm.generate.PromptCacheState`, `mlx_vlm.utils.MODEL_REMAPPING`,
 the gemma4 module quirks, `mlx_vlm.load`/`stream_generate`/
 `apply_chat_template`) are expected to survive — but 0.5.0 added APC prompt

@@ -17,8 +17,8 @@ import numpy as np
 import pytest
 from mlx_lm.models.cache import KVCache
 
-import olmlx.engine.spectralquant_calibrate as sc
-from olmlx.engine.spectralquant import (
+import applerum.engine.spectralquant_calibrate as sc
+from applerum.engine.spectralquant import (
     SpectralRotation,
     spectral_dequantize,
     spectral_quantize,
@@ -257,7 +257,7 @@ class _SdpaModel:
 def _collect(model, num_layers, texts, query_stats):
     with (
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
         patch(
@@ -308,23 +308,23 @@ def test_collect_kv_vectors_without_query_stats_does_not_patch():
 def _patch_calibrate(model, head_dim, num_layers, texts):
     return [
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             return_value=(model, MagicMock()),
         ),
         patch(
-            "olmlx.engine.flash.prepare._get_backbone",
+            "applerum.engine.flash.prepare._get_backbone",
             return_value=model._backbone,
         ),
         patch(
-            "olmlx.engine.flash.prepare._get_c4_calibration_data",
+            "applerum.engine.flash.prepare._get_c4_calibration_data",
             return_value=texts,
         ),
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
         patch(
-            "olmlx.engine.turboquant_cache._detect_head_dim",
+            "applerum.engine.turboquant_cache._detect_head_dim",
             return_value=head_dim,
         ),
         patch(
@@ -405,34 +405,34 @@ def test_calibrate_model_rejects_unknown_objective(tmp_path):
 
 @pytest.mark.parametrize("spec", ["spectral-qa:2", "spectral-qa:4"])
 def test_config_accepts_spectral_qa(spec):
-    from olmlx.config import validate_kv_cache_quant_format
+    from applerum.config import validate_kv_cache_quant_format
 
     assert validate_kv_cache_quant_format(spec) == spec
 
 
 @pytest.mark.parametrize("spec", ["spectral-qa:8", "spectral-qa", "spectral-qa:"])
 def test_config_rejects_bad_spectral_qa(spec):
-    from olmlx.config import validate_kv_cache_quant_format
+    from applerum.config import validate_kv_cache_quant_format
 
     with pytest.raises(ValueError):
         validate_kv_cache_quant_format(spec)
 
 
 def test_auto_calibrate_allows_spectral_qa(monkeypatch):
-    from olmlx.config import Settings
+    from applerum.config import Settings
 
     s = Settings(kv_cache_quant="spectral-qa:2", kv_cache_auto_calibrate=True)
     assert s.kv_cache_quant == "spectral-qa:2"
 
 
 def test_parse_kv_cache_quant_maps_spectral_qa_to_spectral_codec():
-    from olmlx.engine.kv_budget import _parse_kv_cache_quant_kv
+    from applerum.engine.kv_budget import _parse_kv_cache_quant_kv
 
     assert _parse_kv_cache_quant_kv("spectral-qa:2") == ("spectral", 2, 2)
 
 
 def _manager_with_store(tmp_path):
-    from olmlx.engine.model_manager import ModelManager
+    from applerum.engine.model_manager import ModelManager
 
     manager = ModelManager(MagicMock(), MagicMock())
     store = MagicMock()
@@ -459,10 +459,10 @@ def test_find_spectral_dir_spectral_qa_uses_its_own_dir(tmp_path):
 def test_find_spectral_dir_spectral_qa_missing_suggests_attention_objective(
     tmp_path, monkeypatch
 ):
-    from olmlx.engine.model_manager import SpectralCalibrationMissingError
+    from applerum.engine.model_manager import SpectralCalibrationMissingError
 
     monkeypatch.setattr(
-        "olmlx.engine.model_manager.settings.kv_cache_auto_calibrate", False
+        "applerum.engine.model_manager.settings.kv_cache_auto_calibrate", False
     )
     # A plain spectral calibration must not satisfy spectral-qa.
     d = tmp_path / "spectral"
@@ -478,7 +478,7 @@ def test_find_spectral_dir_spectral_qa_missing_suggests_attention_objective(
 
 
 def test_find_spectral_dir_spectral_qa_rejects_wrong_objective(tmp_path):
-    from olmlx.engine.model_manager import SpectralCalibrationMissingError
+    from applerum.engine.model_manager import SpectralCalibrationMissingError
 
     d = tmp_path / "spectral_qa"
     d.mkdir()
@@ -491,7 +491,7 @@ def test_find_spectral_dir_spectral_qa_rejects_wrong_objective(tmp_path):
 
 
 def test_auto_calibrate_spectral_qa_passes_attention_objective(tmp_path, monkeypatch):
-    from olmlx.config import settings as _settings
+    from applerum.config import settings as _settings
 
     monkeypatch.setattr(_settings, "kv_cache_quant", "spectral-qa:2")
     monkeypatch.setattr(_settings, "kv_cache_auto_calibrate", True)
@@ -506,14 +506,14 @@ def test_auto_calibrate_spectral_qa_passes_attention_objective(tmp_path, monkeyp
         return out
 
     with patch(
-        "olmlx.engine.spectralquant_calibrate.calibrate_model",
+        "applerum.engine.spectralquant_calibrate.calibrate_model",
         side_effect=fake_calibrate,
     ):
         assert manager._find_spectral_dir("m", "spectral-qa:2") == out
 
 
 def test_cli_spectral_prepare_objective_flag():
-    from olmlx.cli.parser import build_parser
+    from applerum.cli.parser import build_parser
 
     parser = build_parser()
     args = parser.parse_args(["spectral", "prepare", "m", "--objective", "attention"])
@@ -604,7 +604,7 @@ def _reference_lloyd(data_np, bits, max_iter=100, tol=1e-6):
 @pytest.mark.parametrize("bits", [1, 2, 4, 8])
 @pytest.mark.parametrize("dist", ["normal", "t", "skewed"])
 def test_fit_codebook_matches_reference_lloyd(bits, dist):
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.spectralquant import fit_codebook
 
     rng = np.random.default_rng(bits)
     if dist == "normal":
@@ -620,7 +620,7 @@ def test_fit_codebook_matches_reference_lloyd(bits, dist):
 
 
 def test_fit_codebook_constant_data():
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.spectralquant import fit_codebook
 
     cb = np.array(fit_codebook(mx.full((100,), 0.25), bits=2))
     np.testing.assert_allclose(cb, np.full(4, 0.25))
@@ -629,7 +629,7 @@ def test_fit_codebook_constant_data():
 def test_fit_codebook_is_fast_at_8_bits():
     import time
 
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.spectralquant import fit_codebook
 
     data = mx.array(np.random.default_rng(0).standard_t(3, size=500_000) * 0.2)
     t = time.perf_counter()
@@ -651,7 +651,7 @@ def test_fit_codebook_midpoint_ties_go_to_lower_centroid(data):
     first-index tie-break does. (With bounds from ``searchsorted(data, mids,
     side="right")`` the lower cell holds every point ``<= mid``; ``"left"``
     would move ties up and diverge from the reference.)"""
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.spectralquant import fit_codebook
 
     data = np.array(data, dtype=np.float32)
     for bits in (1, 2):
@@ -678,8 +678,8 @@ def test_wrapper_grabbed_during_capture_still_works_after_it_ends():
 
 
 def test_spectral_calibration_table_is_single_source():
-    from olmlx.config import SPECTRAL_CALIBRATIONS
-    from olmlx.engine import model_manager
+    from applerum.config import SPECTRAL_CALIBRATIONS
+    from applerum.engine import model_manager
 
     assert SPECTRAL_CALIBRATIONS == {
         "spectral": ("reconstruction", "spectral"),
@@ -700,7 +700,7 @@ def test_spectral_calibration_table_is_single_source():
     ],
 )
 def test_avg_bits_mismatch_hint_names_the_right_variant(objective, method, flag):
-    from olmlx.engine.spectralquant_cache import _avg_bits_mismatch_message
+    from applerum.engine.spectralquant_cache import _avg_bits_mismatch_message
 
     meta = {"avg_bits": 4}
     if objective is not None:
@@ -708,7 +708,7 @@ def test_avg_bits_mismatch_hint_names_the_right_variant(objective, method, flag)
     msg = _avg_bits_mismatch_message(meta, 2)
     assert f"{method}:2" in msg
     # ``spectral prepare`` requires the model positional.
-    assert "olmlx spectral prepare <model> --avg-bits 2" in msg
+    assert "applerum spectral prepare <model> --avg-bits 2" in msg
     if flag:
         assert flag in msg
     else:
@@ -720,7 +720,7 @@ def test_find_spectral_dir_spectral_qa_requires_attention_objective(tmp_path, co
     """A ``spectral_qa`` dir without ``meta.objective`` is of unknown origin
     (e.g. a copied reconstruction calibration) and must not be served as
     attention-aware; only plain ``spectral`` gets the pre-#749 fallback."""
-    from olmlx.engine.model_manager import SpectralCalibrationMissingError
+    from applerum.engine.model_manager import SpectralCalibrationMissingError
 
     d = tmp_path / "spectral_qa"
     d.mkdir()

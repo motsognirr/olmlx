@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add OpenAI's `/v1/responses` API to olmlx as a drop-in surface (text, streaming with full semantic events, function tool-calls, `previous_response_id` continuation, reasoning items, image input, structured outputs), implemented as a pure translation layer over the existing `generate_chat` engine.
+**Goal:** Add OpenAI's `/v1/responses` API to applerum as a drop-in surface (text, streaming with full semantic events, function tool-calls, `previous_response_id` continuation, reasoning items, image input, structured outputs), implemented as a pure translation layer over the existing `generate_chat` engine.
 
 **Architecture:** A new `routers/responses.py` translates a Responses request into the engine's message-dict format, calls `generate_chat` unchanged, then translates the output back into Responses output-items / SSE events. A bounded-LRU `engine/responses_state.py` holds responses for `previous_response_id` continuation. Mirrors the proven `routers/anthropic.py` buffer-and-split structure. Design doc: `docs/superpowers/specs/2026-06-07-openai-responses-endpoint-design.md`.
 
@@ -14,7 +14,7 @@
 
 - All test commands assume the repo root and `uv`. Run a single test with:
   `uv run pytest tests/test_routers_responses.py::TestClass::test_name -v`
-- Router-level tests patch the engine: `patch("olmlx.routers.responses.generate_chat", ...)`.
+- Router-level tests patch the engine: `patch("applerum.routers.responses.generate_chat", ...)`.
 - The `app_client` fixture (in `tests/conftest.py`) provides an httpx `AsyncClient`
   bound to a real `create_app()` with a mock manager. Reuse it.
 - `TimingStats(prompt_eval_count=N, eval_count=M)` builds usage in tests.
@@ -24,13 +24,13 @@
 ## Task 1: Config setting + Pydantic schemas
 
 **Files:**
-- Modify: `olmlx/config.py` (add one setting near the other feature flags, ~line 114)
-- Create: `olmlx/schemas/responses.py`
+- Modify: `applerum/config.py` (add one setting near the other feature flags, ~line 114)
+- Create: `applerum/schemas/responses.py`
 - Test: `tests/test_routers_responses.py` (new file — schema validation tests)
 
 - [ ] **Step 1: Add the store-size setting to `config.py`**
 
-In `olmlx/config.py`, inside `class Settings`, near the `prompt_cache_*` block (~line 114), add:
+In `applerum/config.py`, inside `class Settings`, near the `prompt_cache_*` block (~line 114), add:
 
 ```python
     # Max number of stored Responses-API responses for previous_response_id
@@ -45,15 +45,15 @@ In `olmlx/config.py`, inside `class Settings`, near the `prompt_cache_*` block (
 Create `tests/test_routers_responses.py`:
 
 ```python
-"""Tests for olmlx.routers.responses and its schemas."""
+"""Tests for applerum.routers.responses and its schemas."""
 
 import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.schemas.responses import ResponsesRequest
-from olmlx.utils.timing import TimingStats
+from applerum.schemas.responses import ResponsesRequest
+from applerum.utils.timing import TimingStats
 
 
 class TestResponsesRequestSchema:
@@ -80,11 +80,11 @@ class TestResponsesRequestSchema:
 - [ ] **Step 3: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_routers_responses.py::TestResponsesRequestSchema -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.schemas.responses'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.schemas.responses'`
 
 - [ ] **Step 4: Implement the schemas**
 
-Create `olmlx/schemas/responses.py`:
+Create `applerum/schemas/responses.py`:
 
 ```python
 from __future__ import annotations
@@ -93,7 +93,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from olmlx.schemas.common import ModelName
+from applerum.schemas.common import ModelName
 
 
 class ResponsesRequest(BaseModel):
@@ -122,7 +122,7 @@ class ResponsesRequest(BaseModel):
     def _validate_max_tokens(cls, v: int | None) -> int | None:
         if v is None:
             return v
-        from olmlx.schemas.common import validate_token_limit
+        from applerum.schemas.common import validate_token_limit
 
         return validate_token_limit(v, "max_output_tokens")
 
@@ -160,7 +160,7 @@ Expected: PASS (3 tests)
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/config.py olmlx/schemas/responses.py tests/test_routers_responses.py
+git add applerum/config.py applerum/schemas/responses.py tests/test_routers_responses.py
 git commit -m "feat(responses): request/response schemas + store-size setting (#368)"
 ```
 
@@ -169,7 +169,7 @@ git commit -m "feat(responses): request/response schemas + store-size setting (#
 ## Task 2: Bounded-LRU state store
 
 **Files:**
-- Create: `olmlx/engine/responses_state.py`
+- Create: `applerum/engine/responses_state.py`
 - Test: `tests/test_responses_state.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -179,7 +179,7 @@ Create `tests/test_responses_state.py`:
 ```python
 """Tests for the Responses-API state store."""
 
-from olmlx.engine.responses_state import ResponsesStore
+from applerum.engine.responses_state import ResponsesStore
 
 
 def test_put_get_roundtrip():
@@ -224,17 +224,17 @@ def test_get_refreshes_lru():
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_responses_state.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.responses_state'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.responses_state'`
 
 - [ ] **Step 3: Implement the store**
 
-Create `olmlx/engine/responses_state.py`:
+Create `applerum/engine/responses_state.py`:
 
 ```python
 """In-memory LRU store for Responses-API state (previous_response_id).
 
 Single-user, localhost-only: a bounded OrderedDict keyed by response_id.
-Not persisted; lost on restart. Bounded by OLMLX_RESPONSES_STORE_MAX so it is
+Not persisted; lost on restart. Bounded by APPLERUM_RESPONSES_STORE_MAX so it is
 not counted against the memory limit (text-only entries).
 """
 
@@ -244,7 +244,7 @@ from collections import OrderedDict
 from threading import Lock
 from typing import Any
 
-from olmlx.config import settings
+from applerum.config import settings
 
 
 class ResponsesStore:
@@ -294,7 +294,7 @@ Expected: PASS (5 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/responses_state.py tests/test_responses_state.py
+git add applerum/engine/responses_state.py tests/test_responses_state.py
 git commit -m "feat(responses): bounded-LRU state store for previous_response_id (#368)"
 ```
 
@@ -303,7 +303,7 @@ git commit -m "feat(responses): bounded-LRU state store for previous_response_id
 ## Task 3: Translation helpers (tools, input items, options, grammar, reasoning)
 
 **Files:**
-- Create: `olmlx/routers/responses.py` (helpers only this task; endpoint added in Task 4)
+- Create: `applerum/routers/responses.py` (helpers only this task; endpoint added in Task 4)
 - Test: `tests/test_routers_responses.py` (append `TestTranslation`)
 
 - [ ] **Step 1: Write the failing tests**
@@ -311,7 +311,7 @@ git commit -m "feat(responses): bounded-LRU state store for previous_response_id
 Append to `tests/test_routers_responses.py`:
 
 ```python
-from olmlx.routers.responses import (
+from applerum.routers.responses import (
     _build_input_messages,
     _convert_tools,
     _grammar_from_text_format,
@@ -412,11 +412,11 @@ class TestTranslation:
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `uv run pytest tests/test_routers_responses.py::TestTranslation -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.routers.responses'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.routers.responses'`
 
 - [ ] **Step 3: Implement the helpers**
 
-Create `olmlx/routers/responses.py`:
+Create `applerum/routers/responses.py`:
 
 ```python
 import json
@@ -427,17 +427,17 @@ import uuid
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from olmlx.engine.grammar import parse_response_format
-from olmlx.engine.inference import generate_chat
-from olmlx.engine.responses_state import get_store
-from olmlx.engine.tool_parser import (
+from applerum.engine.grammar import parse_response_format
+from applerum.engine.inference import generate_chat
+from applerum.engine.responses_state import get_store
+from applerum.engine.tool_parser import (
     fill_missing_required_args,
     parse_model_output,
     resolve_tool_names,
 )
-from olmlx.routers.common import build_inference_options, resolve_openai_think
-from olmlx.schemas.responses import ResponsesRequest, ResponsesResponse
-from olmlx.utils.images import normalize_image_block
+from applerum.routers.common import build_inference_options, resolve_openai_think
+from applerum.schemas.responses import ResponsesRequest, ResponsesResponse
+from applerum.utils.images import normalize_image_block
 
 logger = logging.getLogger(__name__)
 
@@ -600,7 +600,7 @@ Expected: PASS (12 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/responses.py tests/test_routers_responses.py
+git add applerum/routers/responses.py tests/test_routers_responses.py
 git commit -m "feat(responses): request translation helpers (#368)"
 ```
 
@@ -609,8 +609,8 @@ git commit -m "feat(responses): request translation helpers (#368)"
 ## Task 4: Non-streaming POST endpoint (text) + router registration
 
 **Files:**
-- Modify: `olmlx/routers/responses.py` (add output builder + POST handler)
-- Modify: `olmlx/app.py` (register router)
+- Modify: `applerum/routers/responses.py` (add output builder + POST handler)
+- Modify: `applerum/app.py` (register router)
 - Test: `tests/test_routers_responses.py` (append `TestNonStreamingText`)
 
 - [ ] **Step 1: Write the failing test**
@@ -624,7 +624,7 @@ class TestNonStreamingText:
         stats = TimingStats(prompt_eval_count=5, eval_count=3)
         mock_result = {"text": "Hello there.", "done": True, "stats": stats}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -654,7 +654,7 @@ class TestNonStreamingText:
             "stats": TimingStats(),
         }
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -673,7 +673,7 @@ Expected: FAIL with 404 (route not registered) — assertion error on status_cod
 
 - [ ] **Step 3: Build the output builder + POST handler**
 
-Append to `olmlx/routers/responses.py`:
+Append to `applerum/routers/responses.py`:
 
 ```python
 def _build_output_items(
@@ -827,7 +827,7 @@ async def create_response(req: ResponsesRequest, request: Request):
 
 - [ ] **Step 4: Register the router in `app.py`**
 
-In `olmlx/app.py`, add the import alongside the other router imports and register it
+In `applerum/app.py`, add the import alongside the other router imports and register it
 after the openai router (~line 400):
 
 ```python
@@ -846,7 +846,7 @@ Expected: PASS (2 tests)
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/routers/responses.py olmlx/app.py tests/test_routers_responses.py
+git add applerum/routers/responses.py applerum/app.py tests/test_routers_responses.py
 git commit -m "feat(responses): non-streaming text endpoint + router registration (#368)"
 ```
 
@@ -870,7 +870,7 @@ class TestNonStreamingFeatures:
         raw = '<tool_call>{"name": "get_weather", "arguments": {"city": "SF"}}</tool_call>'
         mock_result = {"text": raw, "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -905,7 +905,7 @@ class TestNonStreamingFeatures:
             "thinking_expected": True,
         }
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -923,7 +923,7 @@ class TestNonStreamingFeatures:
     async def test_structured_output_threads_grammar(self, app_client):
         mock_result = {"text": "{}", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -947,7 +947,7 @@ class TestNonStreamingFeatures:
     async def test_image_input_threads_images(self, app_client):
         mock_result = {"text": "a cat", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1006,7 +1006,7 @@ git commit -m "test(responses): non-streaming tool/reasoning/grammar/image cover
 ## Task 6: `previous_response_id` continuation + store write + `store: false`
 
 **Files:**
-- Modify: `olmlx/routers/responses.py` (read prior history, store result, honor `store`)
+- Modify: `applerum/routers/responses.py` (read prior history, store result, honor `store`)
 - Test: `tests/test_routers_responses.py` (append `TestStateContinuation`)
 
 - [ ] **Step 1: Write the failing tests**
@@ -1014,7 +1014,7 @@ git commit -m "test(responses): non-streaming tool/reasoning/grammar/image cover
 Append to `tests/test_routers_responses.py`:
 
 ```python
-from olmlx.engine.responses_state import get_store
+from applerum.engine.responses_state import get_store
 
 
 class TestStateContinuation:
@@ -1028,7 +1028,7 @@ class TestStateContinuation:
     async def test_response_is_stored(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1041,7 +1041,7 @@ class TestStateContinuation:
     async def test_store_false_skips(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1056,7 +1056,7 @@ class TestStateContinuation:
         # First turn.
         first = {"text": "Blue.", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = first
             r1 = await app_client.post(
@@ -1068,7 +1068,7 @@ class TestStateContinuation:
         # Second turn references the first.
         second = {"text": "Because.", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = second
             await app_client.post(
@@ -1104,7 +1104,7 @@ Expected: FAIL — continuation/store not implemented (history not prepended; un
 
 - [ ] **Step 3: Implement continuation + storage**
 
-In `olmlx/routers/responses.py`, add a history-reconstruction helper near the other
+In `applerum/routers/responses.py`, add a history-reconstruction helper near the other
 helpers:
 
 ```python
@@ -1198,7 +1198,7 @@ Expected: PASS (4 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/responses.py tests/test_routers_responses.py
+git add applerum/routers/responses.py tests/test_routers_responses.py
 git commit -m "feat(responses): previous_response_id continuation + state storage (#368)"
 ```
 
@@ -1207,7 +1207,7 @@ git commit -m "feat(responses): previous_response_id continuation + state storag
 ## Task 7: Streaming with full semantic events
 
 **Files:**
-- Modify: `olmlx/routers/responses.py` (streaming generator + branch in handler)
+- Modify: `applerum/routers/responses.py` (streaming generator + branch in handler)
 - Test: `tests/test_routers_responses.py` (append `TestStreaming`)
 
 The streaming path buffers `generate_chat` (tool parsing needs the full output, same
@@ -1248,7 +1248,7 @@ class TestStreaming:
             return gen()
 
         with patch(
-            "olmlx.routers.responses.generate_chat", side_effect=mock_stream
+            "applerum.routers.responses.generate_chat", side_effect=mock_stream
         ):
             resp = await app_client.post(
                 "/v1/responses",
@@ -1286,7 +1286,7 @@ class TestStreaming:
             return gen()
 
         with patch(
-            "olmlx.routers.responses.generate_chat", side_effect=mock_stream
+            "applerum.routers.responses.generate_chat", side_effect=mock_stream
         ):
             resp = await app_client.post(
                 "/v1/responses",
@@ -1315,7 +1315,7 @@ Expected: FAIL — streaming branch not implemented (handler ignores `stream`).
 
 - [ ] **Step 3: Implement streaming**
 
-Add to `olmlx/routers/responses.py`. First a small SSE helper near `_make_response_id`:
+Add to `applerum/routers/responses.py`. First a small SSE helper near `_make_response_id`:
 
 ```python
 def _sse(event: str, data: dict) -> str:
@@ -1535,7 +1535,7 @@ Expected: PASS (all classes)
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/routers/responses.py tests/test_routers_responses.py
+git add applerum/routers/responses.py tests/test_routers_responses.py
 git commit -m "feat(responses): streaming with full semantic SSE events (#368)"
 ```
 
@@ -1544,7 +1544,7 @@ git commit -m "feat(responses): streaming with full semantic SSE events (#368)"
 ## Task 8: `GET` / `DELETE /v1/responses/{id}`
 
 **Files:**
-- Modify: `olmlx/routers/responses.py` (two endpoints)
+- Modify: `applerum/routers/responses.py` (two endpoints)
 - Test: `tests/test_routers_responses.py` (append `TestRetrieveDelete`)
 
 - [ ] **Step 1: Write the failing tests**
@@ -1563,7 +1563,7 @@ class TestRetrieveDelete:
     async def test_get_then_delete_lifecycle(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             created = await app_client.post(
@@ -1600,7 +1600,7 @@ Expected: FAIL with 405/404 (routes not defined).
 
 - [ ] **Step 3: Implement the endpoints**
 
-Append to `olmlx/routers/responses.py`:
+Append to `applerum/routers/responses.py`:
 
 ```python
 @router.get("/v1/responses/{response_id}")
@@ -1630,7 +1630,7 @@ Expected: PASS (3 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/responses.py tests/test_routers_responses.py
+git add applerum/routers/responses.py tests/test_routers_responses.py
 git commit -m "feat(responses): GET/DELETE /v1/responses/{id} (#368)"
 ```
 
@@ -1643,7 +1643,7 @@ git commit -m "feat(responses): GET/DELETE /v1/responses/{id} (#368)"
 - Possibly modify: `pyproject.toml` (add `openai` to the test/dev deps if absent)
 
 This is a `real_model` test that drives the actual OpenAI Python SDK against a running
-olmlx, satisfying issue #368's acceptance criteria. It lives in `tests/live/`
+applerum, satisfying issue #368's acceptance criteria. It lives in `tests/live/`
 (outside `tests/integration/`) to dodge that directory's autouse MLX mock — the same
 placement convention as `tests/live/test_vlm_tools_images.py`.
 
@@ -1659,7 +1659,7 @@ depend on it.)
 Create `tests/live/test_responses_sdk.py`:
 
 ```python
-"""Live acceptance test: OpenAI SDK against olmlx /v1/responses (#368).
+"""Live acceptance test: OpenAI SDK against applerum /v1/responses (#368).
 
 Marked real_model — requires a real model and a running server fixture. Skipped
 in the default unit run. Mirrors tests/live/test_vlm_tools_images.py placement so
@@ -1759,7 +1759,7 @@ Expected: PASS (no regressions from the `app.py` router registration).
 
 - [ ] **Step 3: Lint + format (project requirement before push)**
 
-Run: `uv run ruff check olmlx tests && uv run ruff format olmlx tests`
+Run: `uv run ruff check applerum tests && uv run ruff format applerum tests`
 Expected: no errors; formatting clean.
 
 - [ ] **Step 4: Update docs**

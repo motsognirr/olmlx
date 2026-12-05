@@ -13,8 +13,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.model_manager import LoadedModel, ModelManager, structural_copy
-from olmlx.engine.registry import ModelRegistry
+from applerum.engine.model_manager import LoadedModel, ModelManager, structural_copy
+from applerum.engine.registry import ModelRegistry
 
 
 # --------------------------------------------------------------------------- #
@@ -112,9 +112,9 @@ def adapter_manager(tmp_path, monkeypatch):
     }
     config_path = tmp_path / "models.json"
     config_path.write_text(json.dumps(config))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", config_path)
     # Adapters pin their base, so a base + N adapters needs N+1 slots.
-    monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 4)
+    monkeypatch.setattr("applerum.engine.model_manager.settings.max_loaded_models", 4)
     reg = ModelRegistry()
     reg._aliases_path = tmp_path / "aliases.json"
     reg.load()
@@ -193,7 +193,9 @@ class TestAdapterEvictionAndUnload:
         manager, base = adapter_manager
         await manager.ensure_loaded("qwen3-8b:my-lora")
         # Force eviction pressure: only the adapter may be evicted, not the base.
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 2)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 2
+        )
         evictees = manager._pop_lru_evictees()
         evicted_names = {e.name for e in evictees}
         assert "qwen3-8b:latest" not in evicted_names
@@ -202,7 +204,7 @@ class TestAdapterEvictionAndUnload:
         assert base._adapter_child_refs == 0
 
     async def test_unload_base_with_adapter_refused(self, adapter_manager):
-        from olmlx.engine.model_manager import ActiveRequestsError
+        from applerum.engine.model_manager import ActiveRequestsError
 
         manager, base = adapter_manager
         await manager.ensure_loaded("qwen3-8b:my-lora")
@@ -221,7 +223,7 @@ class TestAdapterEvictionAndUnload:
 class TestAdapterClose:
     def test_close_skips_grammar_drop_for_adapter(self, monkeypatch):
         called = []
-        import olmlx.engine.grammar as grammar
+        import applerum.engine.grammar as grammar
 
         monkeypatch.setattr(
             grammar, "drop_for_tokenizer", lambda tok: called.append(tok)
@@ -238,7 +240,7 @@ class TestAdapterClose:
 
     def test_close_drops_grammar_for_base(self, monkeypatch):
         called = []
-        import olmlx.engine.grammar as grammar
+        import applerum.engine.grammar as grammar
 
         monkeypatch.setattr(
             grammar, "drop_for_tokenizer", lambda tok: called.append(tok)

@@ -12,8 +12,8 @@ import threading
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.mtp.decoder import MTPDecoder
-from olmlx.engine.mtp.draft_model import MTPConfig, MTPDraftModel
+from applerum.engine.mtp.decoder import MTPDecoder
+from applerum.engine.mtp.draft_model import MTPConfig, MTPDraftModel
 from tests.test_eagle import _SyntheticTarget
 
 
@@ -147,7 +147,7 @@ def test_mtp_prefill_subchunks_long_prefix(monkeypatch):
     (a ``[1, seq-1, vocab]`` tensor) which OOMs Metal's single-buffer limit on
     long agentic prompts (#360). Sub-chunking bounds peak activation memory.
     """
-    from olmlx.engine import speculative
+    from applerum.engine import speculative
 
     monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 4)
 
@@ -183,8 +183,8 @@ def test_mtp_prefill_suppresses_gdn_capture_during_chunked_prefix(monkeypatch):
     The buffer is re-enabled before the pass-2 single-token forward because
     ``step()`` relies on an active buffer (it only clears between verifies).
     """
-    from olmlx.engine import spec_decoder_base as base_mod, speculative
-    from olmlx.engine.mtp import decoder as decoder_mod
+    from applerum.engine import spec_decoder_base as base_mod, speculative
+    from applerum.engine.mtp import decoder as decoder_mod
 
     monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 4)
     monkeypatch.setattr(decoder_mod, "can_trim_prompt_cache", lambda _: False)
@@ -240,7 +240,7 @@ def test_mtp_prefill_suppresses_gdn_capture_during_chunked_prefix(monkeypatch):
 def test_mtp_prefill_honors_cancel_event():
     """A cancel_event set before prefill aborts with PrefillCancelled and
     leaves the decoder reset (caches dropped, target un-patched)."""
-    from olmlx.engine.speculative import PrefillCancelled
+    from applerum.engine.speculative import PrefillCancelled
 
     decoder, _, _ = _make_mtp_decoder()
     cancel = threading.Event()

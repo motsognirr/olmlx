@@ -1,15 +1,15 @@
-"""Tests for olmlx.routers.chat."""
+"""Tests for applerum.routers.chat."""
 
 import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.routers.thinking_split import (
+from applerum.routers.thinking_split import (
     flush_split_thinking,
     split_thinking_streaming,
 )
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 
 class TestSplitThinkingStreaming:
@@ -102,7 +102,7 @@ class TestChatRouter:
         """No `think` field -> enable_thinking=None (engine default)."""
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -120,7 +120,7 @@ class TestChatRouter:
     async def test_chat_think_false_disables(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -148,7 +148,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -172,7 +172,7 @@ class TestChatRouter:
         }
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -206,7 +206,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -239,7 +239,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -268,7 +268,7 @@ class TestChatRouter:
         }
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -323,7 +323,7 @@ class TestChatRouter:
         }
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -369,7 +369,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -420,7 +420,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -488,7 +488,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -539,9 +539,9 @@ class TestChatRouter:
             return gen()
 
         with (
-            patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream),
+            patch("applerum.routers.chat.generate_chat", side_effect=mock_stream),
             patch(
-                "olmlx.routers.chat._build_tool_calls",
+                "applerum.routers.chat._build_tool_calls",
                 side_effect=RuntimeError("boom"),
             ),
         ):
@@ -590,7 +590,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -647,7 +647,7 @@ class TestChatRouter:
         }
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -692,7 +692,7 @@ class TestChatRouter:
         mock_result = {"text": "Hello!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -720,7 +720,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -738,7 +738,7 @@ class TestChatRouter:
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -780,7 +780,7 @@ class TestChatRouter:
         }
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -829,7 +829,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -879,7 +879,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -913,7 +913,7 @@ class TestChatRouter:
         verbatim in ``message.content``.  Mitigations are documented on
         the constant; this test pins the current behaviour so future
         tuning of the limit is a deliberate choice."""
-        from olmlx.engine.inference import INIT_ORPHAN_DETECT_LIMIT
+        from applerum.engine.inference import INIT_ORPHAN_DETECT_LIMIT
 
         # 1100 chars of orphan thinking — pushes past the 1024 limit before
         # `</think>` arrives.
@@ -929,7 +929,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -978,7 +978,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -1022,7 +1022,7 @@ class TestChatRouter:
         }
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1059,7 +1059,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -1095,7 +1095,7 @@ class TestChatRouter:
 
             return gen()
 
-        with patch("olmlx.routers.chat.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.chat.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -1121,11 +1121,11 @@ class TestFormatField:
 
     @pytest.mark.asyncio
     async def test_format_json_string(self, app_client):
-        from olmlx.engine.grammar import GrammarSpec
+        from applerum.engine.grammar import GrammarSpec
 
         mock_result = {"text": '{"a": 1}', "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1144,12 +1144,12 @@ class TestFormatField:
 
     @pytest.mark.asyncio
     async def test_format_schema_dict(self, app_client):
-        from olmlx.engine.grammar import GrammarSpec
+        from applerum.engine.grammar import GrammarSpec
 
         mock_result = {"text": '{"x": 1}', "done": True, "stats": TimingStats()}
         schema = {"type": "object", "properties": {"x": {"type": "integer"}}}
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1189,7 +1189,7 @@ class TestFormatField:
     async def test_format_omitted_means_no_grammar(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1214,7 +1214,7 @@ class TestLoadUnloadRequests:
         manager = app_client._transport.app.state.model_manager
         with (
             patch.object(manager, "ensure_loaded", new_callable=AsyncMock) as load,
-            patch("olmlx.routers.chat.generate_chat", new_callable=AsyncMock) as gen,
+            patch("applerum.routers.chat.generate_chat", new_callable=AsyncMock) as gen,
         ):
             resp = await app_client.post("/api/chat", json={"model": "qwen3", **body})
         assert resp.status_code == 200
@@ -1260,7 +1260,7 @@ class TestNumPredictZeroRejected:
     @pytest.mark.parametrize("stream", [True, False])
     async def test_api_chat_rejects_num_predict_zero(self, app_client, stream):
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             resp = await app_client.post(
                 "/api/chat",
@@ -1283,7 +1283,7 @@ class TestXCacheIDHeader:
         mock_result = {"text": "response", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1306,7 +1306,7 @@ class TestXCacheIDHeader:
         mock_result = {"text": "response", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1324,7 +1324,7 @@ class TestXCacheIDHeader:
 
 
 def test_chat_message_accepts_audio_field_and_dumps_it():
-    from olmlx.schemas.chat import Message
+    from applerum.schemas.chat import Message
 
     m = Message(role="user", content="hi", audio=["a.wav"])
     dumped = m.model_dump(exclude_none=True)

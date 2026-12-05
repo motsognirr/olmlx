@@ -6,8 +6,12 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.reap.calibrate import SaliencyAccumulator
-from olmlx.engine.reap.report import build_report, source_overlap, streaming_perplexity
+from applerum.engine.reap.calibrate import SaliencyAccumulator
+from applerum.engine.reap.report import (
+    build_report,
+    source_overlap,
+    streaming_perplexity,
+)
 from tests.reap_factories import make_tiny_qwen3_moe
 from tests.test_reap_calibrate import FakeTokenizer
 
@@ -38,7 +42,7 @@ class TestSourceOverlap:
 
 class TestStreamingPerplexity:
     def test_matches_direct_forward(self, monkeypatch):
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
 
         mx.random.seed(21)
         model, _ = make_tiny_qwen3_moe()
@@ -71,7 +75,7 @@ class TestStreamingPerplexity:
 
 class TestBuildReport:
     def test_overlap_only_when_no_models(self, tmp_path):
-        from olmlx.engine.reap.calibrate import save_saliency
+        from applerum.engine.reap.calibrate import save_saliency
 
         acc = SaliencyAccumulator(1, 8, ["a", "b"])
         acc.add(0, 0, np.arange(8), np.linspace(1, 8, 8))

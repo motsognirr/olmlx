@@ -8,8 +8,8 @@ suite; here we assert the wiring is present and references the live module.
 
 import inspect
 
-from olmlx.engine import inference
-from olmlx.utils import metrics
+from applerum.engine import inference
+from applerum.utils import metrics
 
 
 def test_inference_uses_live_metrics_module():

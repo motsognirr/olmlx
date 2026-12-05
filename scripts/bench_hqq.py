@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import mlx.core as mx
 from mlx.core import random
 
-from olmlx.engine.hqq.quantize import HQQConfig, hqq_quantize_weight
+from applerum.engine.hqq.quantize import HQQConfig, hqq_quantize_weight
 
 
 @dataclass

@@ -72,7 +72,7 @@ Each subclass inherits `_FlashMoEBase` and implements only its unique logic:
 ### Scope
 
 **Changed:**
-- `olmlx/engine/flash/flash_moe_model.py`: Add `_FlashMoEBase`, refactor four subclasses
+- `applerum/engine/flash/flash_moe_model.py`: Add `_FlashMoEBase`, refactor four subclasses
 - `tests/test_flash_moe_model.py`: Add base class tests, verify isinstance relationships
 
 **Unchanged:**

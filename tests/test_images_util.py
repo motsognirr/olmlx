@@ -1,6 +1,6 @@
 import pytest
 
-from olmlx.utils.images import normalize_image_block
+from applerum.utils.images import normalize_image_block
 
 
 def test_openai_image_url_passthrough():
@@ -54,7 +54,7 @@ def test_not_an_image_block_raises():
 
 
 def test_raw_base64_wrapped_as_data_uri():
-    from olmlx.utils.images import ensure_image_data_uri
+    from applerum.utils.images import ensure_image_data_uri
 
     assert ensure_image_data_uri("iVBORw0KGgo=") == "data:image/png;base64,iVBORw0KGgo="
 
@@ -68,6 +68,6 @@ def test_raw_base64_wrapped_as_data_uri():
     ],
 )
 def test_already_loadable_refs_pass_through(ref):
-    from olmlx.utils.images import ensure_image_data_uri
+    from applerum.utils.images import ensure_image_data_uri
 
     assert ensure_image_data_uri(ref) == ref

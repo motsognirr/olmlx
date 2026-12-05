@@ -23,7 +23,7 @@
 ### Task 1: `load_flash_moe_model` shared helper
 
 **Files:**
-- Modify: `olmlx/engine/flash/flash_moe_model.py` (add free function after `FlashMoeModelWrapper`, near line 257)
+- Modify: `applerum/engine/flash/flash_moe_model.py` (add free function after `FlashMoeModelWrapper`, near line 257)
 - Test: `tests/test_flash_moe_model.py`
 
 **Interfaces:**
@@ -37,8 +37,8 @@ Add to `tests/test_flash_moe_model.py` (the `_make_synthetic_moe_weights` import
 def test_load_flash_moe_model_builds_wrapper_and_returns_store(tmp_path):
     from unittest.mock import MagicMock, patch
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
-    from olmlx.engine.flash.flash_moe_model import (
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.flash_moe_model import (
         FlashMoeModelWrapper,
         _FlashMoEBase,
         load_flash_moe_model,
@@ -56,7 +56,7 @@ def test_load_flash_moe_model_builds_wrapper_and_returns_store(tmp_path):
     tok = MagicMock()
 
     with patch(
-        "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+        "applerum.engine.flash.prepare.load_model_with_strict_fallback",
         return_value=(synth, tok),
     ) as load_mock:
         model, tokenizer, store = load_flash_moe_model(
@@ -81,7 +81,7 @@ Expected: FAIL with `ImportError: cannot import name 'load_flash_moe_model'`.
 
 - [ ] **Step 3: Write minimal implementation**
 
-In `olmlx/engine/flash/flash_moe_model.py`, add after the `FlashMoeModelWrapper` class (after line 256, before `_find_moe_module`):
+In `applerum/engine/flash/flash_moe_model.py`, add after the `FlashMoeModelWrapper` class (after line 256, before `_find_moe_module`):
 
 ```python
 def load_flash_moe_model(
@@ -102,8 +102,8 @@ def load_flash_moe_model(
     import json
     from pathlib import Path
 
-    from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
-    from olmlx.engine.flash.prepare import load_model_with_strict_fallback
+    from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
+    from applerum.engine.flash.prepare import load_model_with_strict_fallback
 
     flash_moe_dir = Path(flash_moe_dir)
     model, tokenizer = load_model_with_strict_fallback(load_path, lazy=True)
@@ -141,9 +141,9 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-uv run ruff check olmlx/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
-uv run ruff format olmlx/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
-git add olmlx/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
+uv run ruff check applerum/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
+uv run ruff format applerum/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
+git add applerum/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
 git commit -m "feat(flash-moe): add load_flash_moe_model offline helper"
 ```
 
@@ -152,7 +152,7 @@ git commit -m "feat(flash-moe): add load_flash_moe_model offline helper"
 ### Task 2: `_load_calibration_model` Flash-MoE branch + store in return tuple
 
 **Files:**
-- Modify: `olmlx/engine/spectralquant_calibrate.py` (constants near the other `_SPECTRAL_DEFAULT_*`; `_load_calibration_model` at line 323)
+- Modify: `applerum/engine/spectralquant_calibrate.py` (constants near the other `_SPECTRAL_DEFAULT_*`; `_load_calibration_model` at line 323)
 - Test: `tests/test_spectralquant_calibrate_coverage.py`
 
 **Interfaces:**
@@ -177,13 +177,13 @@ def test_load_calibration_model_uses_flash_when_bundle_present(tmp_path):
     sentinel_store = MagicMock()
 
     with patch(
-        "olmlx.engine.flash.flash_moe_model.load_flash_moe_model",
+        "applerum.engine.flash.flash_moe_model.load_flash_moe_model",
         return_value=(sentinel_model, sentinel_tok, sentinel_store),
     ) as load_flash, patch(
-        "olmlx.engine.flash.prepare._get_backbone",
+        "applerum.engine.flash.prepare._get_backbone",
         return_value=sentinel_model._backbone,
     ), patch(
-        "olmlx.engine.turboquant_cache._detect_head_dim", return_value=8
+        "applerum.engine.turboquant_cache._detect_head_dim", return_value=8
     ):
         result = sc._load_calibration_model(str(tmp_path))
 
@@ -200,12 +200,12 @@ def test_load_calibration_model_full_load_when_no_bundle(tmp_path):
     tok = MagicMock()
 
     with patch(
-        "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+        "applerum.engine.flash.prepare.load_model_with_strict_fallback",
         return_value=(model, tok),
     ) as full_load, patch(
-        "olmlx.engine.flash.prepare._get_backbone", return_value=backbone
+        "applerum.engine.flash.prepare._get_backbone", return_value=backbone
     ), patch(
-        "olmlx.engine.turboquant_cache._detect_head_dim", return_value=8
+        "applerum.engine.turboquant_cache._detect_head_dim", return_value=8
     ):
         result = sc._load_calibration_model(str(tmp_path))
 
@@ -220,7 +220,7 @@ Expected: FAIL — `test_..._uses_flash...` errors (no flash branch / 6-tuple ha
 
 - [ ] **Step 3: Write minimal implementation**
 
-In `olmlx/engine/spectralquant_calibrate.py`, near the existing `_SPECTRAL_DEFAULT_*` constants (top of file), add:
+In `applerum/engine/spectralquant_calibrate.py`, near the existing `_SPECTRAL_DEFAULT_*` constants (top of file), add:
 
 ```python
 #: Conservative expert LRU budget during calibration. Calibration is
@@ -234,11 +234,11 @@ _CALIBRATION_IO_THREADS = 32
 Replace the body of `_load_calibration_model` (the `try/except ValueError` load block at line 336-344) so the load chooses Flash-MoE when a bundle exists, and extend the return. The function currently starts:
 
 ```python
-    from olmlx.engine.flash.prepare import (
+    from applerum.engine.flash.prepare import (
         _get_backbone,
         load_model_with_strict_fallback,
     )
-    from olmlx.engine.turboquant_cache import _detect_head_dim
+    from applerum.engine.turboquant_cache import _detect_head_dim
 
     try:
         model, tokenizer = load_model_with_strict_fallback(model_path, lazy=False)
@@ -256,16 +256,16 @@ Change it to:
 ```python
     from pathlib import Path
 
-    from olmlx.engine.flash.prepare import (
+    from applerum.engine.flash.prepare import (
         _get_backbone,
         load_model_with_strict_fallback,
     )
-    from olmlx.engine.turboquant_cache import _detect_head_dim
+    from applerum.engine.turboquant_cache import _detect_head_dim
 
     flash_moe_dir = Path(model_path) / "flash_moe"
     store = None
     if (flash_moe_dir / "flash_moe_layout.json").exists():
-        from olmlx.engine.flash.flash_moe_model import load_flash_moe_model
+        from applerum.engine.flash.flash_moe_model import load_flash_moe_model
 
         # Bundle present: commit to the Flash-MoE path. Do NOT fall back to a
         # full load on failure — that would OOM on the large models this path
@@ -312,9 +312,9 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-uv run ruff check olmlx/engine/spectralquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
-uv run ruff format olmlx/engine/spectralquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
-git add olmlx/engine/spectralquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
+uv run ruff check applerum/engine/spectralquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
+uv run ruff format applerum/engine/spectralquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
+git add applerum/engine/spectralquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
 git commit -m "feat(calibration): load via Flash-MoE when a bundle exists"
 ```
 
@@ -323,8 +323,8 @@ git commit -m "feat(calibration): load via Flash-MoE when a bundle exists"
 ### Task 3: Unpack + close the store in `calibrate_model` and `calibrate_model_shard`
 
 **Files:**
-- Modify: `olmlx/engine/spectralquant_calibrate.py` (`calibrate_model`, the `_load_calibration_model` unpack at line 513 + collection block)
-- Modify: `olmlx/engine/shardquant_calibrate.py` (`calibrate_model_shard`, unpack at line 195 + collection block)
+- Modify: `applerum/engine/spectralquant_calibrate.py` (`calibrate_model`, the `_load_calibration_model` unpack at line 513 + collection block)
+- Modify: `applerum/engine/shardquant_calibrate.py` (`calibrate_model_shard`, unpack at line 195 + collection block)
 - Test: `tests/test_spectralquant_calibrate_coverage.py`
 
 **Interfaces:**
@@ -379,7 +379,7 @@ Expected: FAIL — either a ValueError unpacking the 7-tuple into 6 names, or `s
 
 - [ ] **Step 3: Write minimal implementation**
 
-In `olmlx/engine/spectralquant_calibrate.py`, change the unpack in `calibrate_model` (line ~513) from:
+In `applerum/engine/spectralquant_calibrate.py`, change the unpack in `calibrate_model` (line ~513) from:
 
 ```python
     model, tokenizer, inner, head_dim, n_kv_heads, num_layers = _load_calibration_model(
@@ -437,7 +437,7 @@ to:
             store.close()
 ```
 
-Apply the identical two edits to `olmlx/engine/shardquant_calibrate.py` in `calibrate_model_shard`: unpack the 7-tuple at line ~195 (add `store` as the 7th name) and wrap its `collect_kv_vectors(...)` call in the same `try/finally: if store is not None: store.close()`.
+Apply the identical two edits to `applerum/engine/shardquant_calibrate.py` in `calibrate_model_shard`: unpack the 7-tuple at line ~195 (add `store` as the 7th name) and wrap its `collect_kv_vectors(...)` call in the same `try/finally: if store is not None: store.close()`.
 
 - [ ] **Step 4: Run test to verify it passes (and no regressions)**
 
@@ -447,9 +447,9 @@ Expected: PASS (new `test_calibrate_model_closes_store` passes; all pre-existing
 - [ ] **Step 5: Commit**
 
 ```bash
-uv run ruff check olmlx/engine/spectralquant_calibrate.py olmlx/engine/shardquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
-uv run ruff format olmlx/engine/spectralquant_calibrate.py olmlx/engine/shardquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
-git add olmlx/engine/spectralquant_calibrate.py olmlx/engine/shardquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
+uv run ruff check applerum/engine/spectralquant_calibrate.py applerum/engine/shardquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
+uv run ruff format applerum/engine/spectralquant_calibrate.py applerum/engine/shardquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
+git add applerum/engine/spectralquant_calibrate.py applerum/engine/shardquant_calibrate.py tests/test_spectralquant_calibrate_coverage.py
 git commit -m "feat(calibration): close Flash-MoE store after KV collection"
 ```
 
@@ -475,8 +475,8 @@ def test_flash_moe_wrapper_forwards_cache_to_inner_model(tmp_path):
 
     import mlx.core as mx
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
-    from olmlx.engine.flash.flash_moe_model import load_flash_moe_model
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.flash_moe_model import load_flash_moe_model
 
     hidden, inter, experts = 64, 32, 8
     num_dense, num_moe, ntok = 1, 2, 2
@@ -488,7 +488,7 @@ def test_flash_moe_wrapper_forwards_cache_to_inner_model(tmp_path):
 
     synth = _MockModel(hidden, inter, experts, ntok, num_dense, num_moe)
     with patch(
-        "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+        "applerum.engine.flash.prepare.load_model_with_strict_fallback",
         return_value=(synth, MagicMock()),
     ):
         wrapped, _, store = load_flash_moe_model(
@@ -533,15 +533,15 @@ git commit -m "test(flash-moe): guard wrapper cache forwarding for calibration"
 ### Task 5: Live acceptance run + switch model to `spectral:2`
 
 **Files:**
-- Modify: `~/.olmlx/models.json` (the `mlx-community/Qwen3-235B-A22B-4bit:latest` entry)
+- Modify: `~/.applerum/models.json` (the `mlx-community/Qwen3-235B-A22B-4bit:latest` entry)
 
 This task is **manual / operational** — it exercises the real model, which CI cannot. Run it on the 64 GB machine with the prepared `flash_moe/` bundle present.
 
 - [ ] **Step 1: Run spectral calibration through the new Flash-MoE path**
 
 ```bash
-cd /Users/daniel/devel/olmlx
-uv run olmlx spectral prepare mlx-community/Qwen3-235B-A22B-4bit --avg-bits 2
+cd /Users/daniel/devel/applerum
+uv run applerum spectral prepare mlx-community/Qwen3-235B-A22B-4bit --avg-bits 2
 ```
 
 Watch in another shell while it runs:
@@ -553,7 +553,7 @@ Expected: completes without a Metal OOM abort; prints `Spectral calibration comp
 
 - [ ] **Step 2: Switch the model to spectral:2**
 
-Edit `~/.olmlx/models.json`, in the `mlx-community/Qwen3-235B-A22B-4bit:latest` entry change:
+Edit `~/.applerum/models.json`, in the `mlx-community/Qwen3-235B-A22B-4bit:latest` entry change:
 ```json
 "kv_cache_quant": "turboquant:4",
 ```
@@ -563,12 +563,12 @@ to:
 ```
 Keep `"flash_moe_cache_budget_experts": 24`. Validate:
 ```bash
-python3 -c "import json; json.load(open('$HOME/.olmlx/models.json')); print('valid')"
+python3 -c "import json; json.load(open('$HOME/.applerum/models.json')); print('valid')"
 ```
 
 - [ ] **Step 3: Verify end-to-end**
 
-Restart the server (`uv run olmlx` from the serving checkout) and send a long-context request; confirm it loads `spectral:2` (server log: `Created Spectral KV cache` or equivalent) and answers without OOM. No commit — `~/.olmlx/models.json` is machine-local, not in the repo.
+Restart the server (`uv run applerum` from the serving checkout) and send a long-context request; confirm it loads `spectral:2` (server log: `Created Spectral KV cache` or equivalent) and answers without OOM. No commit — `~/.applerum/models.json` is machine-local, not in the repo.
 
 ---
 

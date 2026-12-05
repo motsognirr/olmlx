@@ -1,7 +1,7 @@
 # VLM native tool calling with images (#428)
 
 **Date:** 2026-06-05
-**Issue:** [#428](https://github.com/motsognirr/olmlx/issues/428)
+**Issue:** [#428](https://github.com/motsognirr/applerum/issues/428)
 **Status:** Approved — ready for implementation plan
 
 ## Problem
@@ -16,7 +16,7 @@ VLM native-tools path does not support images; %d image(s) will be ignored
 ```
 
 Gemma 4 and other modern VLMs support vision + function calling in one request
-("look at this chart and call `record_metric(...)`"), but olmlx cannot serve it.
+("look at this chart and call `record_metric(...)`"), but applerum cannot serve it.
 
 ### Two root causes
 
@@ -61,7 +61,7 @@ emits `<|image|>` while `tools=` still renders natively.
 - **A — route through `mlx_vlm.apply_chat_template` with `num_images` + `tools`.**
   Reuses per-model placeholder logic, but mlx_vlm flattens each message to
   `{role, content:str}`, dropping `tool_calls`/`tool_responses` from history and
-  re-flattening olmlx's tool-role rewriting. Fine for single-turn but fragile.
+  re-flattening applerum's tool-role rewriting. Fine for single-turn but fragile.
 - **C — post-render string splice of the image token.** Brittle string surgery
   that replicates what the template already does.
 
@@ -156,12 +156,12 @@ Update CLAUDE.md's VLM-gating design note:
 
 ## Files
 
-- `olmlx/engine/inference.py` — `_apply_chat_template_vlm` injection + remove drop.
-- `olmlx/schemas/openai.py` — widen `content` type.
-- `olmlx/routers/openai.py` — multimodal content normalization.
-- `olmlx/schemas/anthropic.py` — image block fields (if absent).
-- `olmlx/routers/anthropic.py` — `_convert_messages` image handling.
-- `olmlx/utils/images.py` — new shared normalization helper.
+- `applerum/engine/inference.py` — `_apply_chat_template_vlm` injection + remove drop.
+- `applerum/schemas/openai.py` — widen `content` type.
+- `applerum/routers/openai.py` — multimodal content normalization.
+- `applerum/schemas/anthropic.py` — image block fields (if absent).
+- `applerum/routers/anthropic.py` — `_convert_messages` image handling.
+- `applerum/utils/images.py` — new shared normalization helper.
 - `tests/` — unit tests + gated `real_model` integration test.
 - `CLAUDE.md` — VLM-gating note.
 

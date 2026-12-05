@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.models."""
+"""Tests for applerum.routers.models."""
 
 import pytest
 
@@ -23,7 +23,7 @@ class TestModelsRouter:
 
     @pytest.mark.asyncio
     async def test_show_found(self, app_client, tmp_path):
-        from olmlx.models.manifest import ModelManifest
+        from applerum.models.manifest import ModelManifest
 
         store = app_client._transport.app.state.model_store
         model_dir = store.models_dir / "qwen3_latest"

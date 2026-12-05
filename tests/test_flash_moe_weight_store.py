@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.flash.moe_weight_store — runtime expert loading."""
+"""Tests for applerum.engine.flash.moe_weight_store — runtime expert loading."""
 
 import mlx.core as mx
 import numpy as np
@@ -27,11 +27,11 @@ class TestFlashMoeWeightStore:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -93,7 +93,7 @@ class TestFlashMoeWeightStore:
         """
         import os
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store, _, _, _, _ = store_with_model
         layout = store._layouts[1]  # first MoE layer
@@ -129,7 +129,7 @@ class TestFlashMoeWeightStore:
 
     def test_parallel_io_consistency(self, store_with_model):
         """Loading many experts in parallel should give same results as sequential."""
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store, _, hidden, inter, experts = store_with_model
 
@@ -209,7 +209,7 @@ class TestFlashMoeWeightStore:
         mx.eval(baseline.up_weight, baseline.down_weight)
 
         # Build a fresh cold store so the next call actually issues I/O.
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         cold = FlashMoeWeightStore(
             store._flash_dir, num_io_threads=4, cache_budget_experts=0
@@ -247,11 +247,11 @@ class TestFlashMoeWeightStoreQuantized:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -305,11 +305,11 @@ class TestFlashMoeWeightStoreNemotron:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=16
@@ -354,11 +354,11 @@ class TestFlashMoeWeightStoreHeterogeneous:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(
             output_dir, num_io_threads=2, cache_budget_experts=8

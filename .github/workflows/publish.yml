@@ -1,4 +1,4 @@
-# Publish olmlx to (Test)PyPI via trusted publishing (OIDC — no API token).
+# Publish applerum to (Test)PyPI via trusted publishing (OIDC — no API token).
 #
 # One-time setup before this works (see the checklist in the PR/README):
 #   1. Create GitHub environments named `testpypi` and `pypi`
@@ -6,9 +6,9 @@
 #   2. Register a "pending publisher" on each index so OIDC is trusted:
 #        PyPI:     https://pypi.org/manage/account/publishing/
 #        TestPyPI: https://test.pypi.org/manage/account/publishing/
-#      Values:  PyPI project name = olmlx
+#      Values:  PyPI project name = applerum
 #               Owner              = motsognirr
-#               Repository         = olmlx
+#               Repository         = applerum
 #               Workflow name      = publish.yml
 #               Environment        = pypi   (and testpypi for the TestPyPI form)
 #

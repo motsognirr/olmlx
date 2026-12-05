@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.edge0.loader: a converted pack through the real loader."""
+"""Tests for applerum.engine.edge0.loader: a converted pack through the real loader."""
 
 import threading
 
@@ -6,10 +6,10 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import convert
-from olmlx.engine.edge0.latent_moe import LatentExpertStore, LatentMoE
-from olmlx.engine.edge0.pack import Edge0PackError
-from olmlx.engine.edge0.ple import Fp8NGramEmbedding
+from applerum.engine.edge0 import convert
+from applerum.engine.edge0.latent_moe import LatentExpertStore, LatentMoE
+from applerum.engine.edge0.pack import Edge0PackError
+from applerum.engine.edge0.ple import Fp8NGramEmbedding
 from tests.edge0_factories import TINY_HIDDEN, make_full_pack, tiny_tokens
 from tests.test_edge0_latent_moe import _reference_forward, _silu
 
@@ -24,8 +24,8 @@ def _load(root, **kwargs):
     """
     from mlx_vlm.utils import load as mlx_vlm_load
 
-    from olmlx.engine.edge0.loader import prepare_mlx_vlm_load
-    from olmlx.engine.flash.flash_moe_model import wrap_flash_moe
+    from applerum.engine.edge0.loader import prepare_mlx_vlm_load
+    from applerum.engine.flash.flash_moe_model import wrap_flash_moe
 
     model, processor = mlx_vlm_load(str(root), lazy=True, **prepare_mlx_vlm_load(root))
     wrapped, store = wrap_flash_moe(
@@ -205,7 +205,7 @@ class TestLoadVlmWiring:
         import mlx_vlm
         from mlx_vlm.models.qwen4_exp import ple_storage
 
-        from olmlx.engine import vlm_load
+        from applerum.engine import vlm_load
 
         full = make_full_pack(tmp_path, with_vision=False)
         convert.convert_pack(full.root)
@@ -213,11 +213,11 @@ class TestLoadVlmWiring:
 
         def fake_load(path, **kwargs):
             calls["path"], calls["kwargs"] = path, kwargs
-            from olmlx.engine import qwen4_exp_ple
-            from olmlx.engine.edge0 import ple as edge0_ple
+            from applerum.engine import qwen4_exp_ple
+            from applerum.engine.edge0 import ple as edge0_ple
 
             calls["hooked"] = getattr(
-                ple_storage.QuantizedMMapNGramEmbedding, "_olmlx_ple_dispatch", False
+                ple_storage.QuantizedMMapNGramEmbedding, "_applerum_ple_dispatch", False
             ) and (
                 qwen4_exp_ple._PLE_TABLES.get(edge0_ple.MANIFEST_FORMAT)
                 is edge0_ple.Fp8NGramEmbedding
@@ -226,7 +226,7 @@ class TestLoadVlmWiring:
 
         monkeypatch.setattr(mlx_vlm, "load", fake_load)
         monkeypatch.setattr(
-            "olmlx.engine.model_manager._materialize_module_buffers", lambda m: None
+            "applerum.engine.model_manager._materialize_module_buffers", lambda m: None
         )
         vlm_load.load_vlm(str(full.root), lazy=True)
         assert calls["path"] == str(full.root)
@@ -238,7 +238,7 @@ class TestLoadVlmWiring:
 
         import mlx_vlm
 
-        from olmlx.engine import vlm_load
+        from applerum.engine import vlm_load
 
         (tmp_path / "config.json").write_text(json.dumps({"model_type": "qwen3_vl"}))
         calls = {}
@@ -246,7 +246,7 @@ class TestLoadVlmWiring:
             mlx_vlm, "load", lambda path, **kw: calls.update(kw) or (object(), object())
         )
         monkeypatch.setattr(
-            "olmlx.engine.model_manager._materialize_module_buffers", lambda m: None
+            "applerum.engine.model_manager._materialize_module_buffers", lambda m: None
         )
         vlm_load.load_vlm(str(tmp_path))
         assert "strict" not in calls

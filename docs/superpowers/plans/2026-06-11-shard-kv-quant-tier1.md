@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add `OLMLX_KV_CACHE_QUANT=shard:{2,4,8}` — an asymmetric K/V KV-cache quantizer (RoPE-undo + per-head PCA + rank truncation for K; rotation + product-VQ for V; FP16 sink/window) with a `olmlx shard prepare <model>` calibration command, per issue #377 Tier 1 and the maintainer's review comment on that issue.
+**Goal:** Add `APPLERUM_KV_CACHE_QUANT=shard:{2,4,8}` — an asymmetric K/V KV-cache quantizer (RoPE-undo + per-head PCA + rank truncation for K; rotation + product-VQ for V; FP16 sink/window) with a `applerum shard prepare <model>` calibration command, per issue #377 Tier 1 and the maintainer's review comment on that issue.
 
 **Architecture:** Three new engine modules mirroring the spectralquant trio: `shardquant.py` (primitives: RoPE invert/reapply, rotations, product-VQ, K compress/decompress), `shardquant_cache.py` (`ShardKVCache`, a drop-in `_BaseCache` with FP16 sink + FP16 sliding window + compressed middle, **transient** dequantize-on-read — no persistent dequant side buffer, per the review comment's memory analysis), and `shardquant_calibrate.py` (per-head eigendecomposition of *de-roped* keys, k-means PQ codebooks for values; reuses a KV-collection helper extracted from `spectralquant_calibrate.py`). Dispatch/config/CLI wiring mirrors spectral exactly.
 
@@ -26,14 +26,14 @@
 
 | File | Responsibility |
 |---|---|
-| Create `olmlx/engine/shardquant.py` | Primitives: `RopeSpec` + `detect_rope_spec` + `rope_transform`, `make_v_rotation` (Hadamard/QR), `fit_vq_codebooks` (numpy k-means), `vq_assign`/`vq_gather`, `scalar_assign`, `shard_compress_keys`/`shard_decompress_keys`, `shard_compress_values`/`shard_decompress_values` |
-| Create `olmlx/engine/shardquant_cache.py` | `ShardKVCache` (`_BaseCache` subclass) + `make_shard_cache` factory |
-| Create `olmlx/engine/shardquant_calibrate.py` | `calibrate_model_shard`, `save_shard_calibration`/`load_shard_calibration` |
-| Modify `olmlx/engine/spectralquant_calibrate.py` | Extract `_load_calibration_model` + `collect_kv_vectors` from `calibrate_model` (shared with shard; spectral behavior unchanged) |
-| Modify `olmlx/config.py:53-72` | `validate_kv_cache_quant_format`: add `shard` with bits `{2,4,8}` |
-| Modify `olmlx/engine/inference.py:1306-1343` | `_make_shard_prompt_cache` + dispatch branch |
-| Modify `olmlx/engine/model_manager.py` | `ShardCalibrationMissingError`, `_find_shard_dir`, `_auto_calibrate_shard`, `LoadedModel.shard_calibration_dir`, `_is_serializable_cache` |
-| Modify `olmlx/cli.py` | `olmlx shard prepare` subcommand |
+| Create `applerum/engine/shardquant.py` | Primitives: `RopeSpec` + `detect_rope_spec` + `rope_transform`, `make_v_rotation` (Hadamard/QR), `fit_vq_codebooks` (numpy k-means), `vq_assign`/`vq_gather`, `scalar_assign`, `shard_compress_keys`/`shard_decompress_keys`, `shard_compress_values`/`shard_decompress_values` |
+| Create `applerum/engine/shardquant_cache.py` | `ShardKVCache` (`_BaseCache` subclass) + `make_shard_cache` factory |
+| Create `applerum/engine/shardquant_calibrate.py` | `calibrate_model_shard`, `save_shard_calibration`/`load_shard_calibration` |
+| Modify `applerum/engine/spectralquant_calibrate.py` | Extract `_load_calibration_model` + `collect_kv_vectors` from `calibrate_model` (shared with shard; spectral behavior unchanged) |
+| Modify `applerum/config.py:53-72` | `validate_kv_cache_quant_format`: add `shard` with bits `{2,4,8}` |
+| Modify `applerum/engine/inference.py:1306-1343` | `_make_shard_prompt_cache` + dispatch branch |
+| Modify `applerum/engine/model_manager.py` | `ShardCalibrationMissingError`, `_find_shard_dir`, `_auto_calibrate_shard`, `LoadedModel.shard_calibration_dir`, `_is_serializable_cache` |
+| Modify `applerum/cli.py` | `applerum shard prepare` subcommand |
 | Modify `CLAUDE.md`, `README.md` | Document the new mode |
 | Test `tests/test_shardquant.py` | Primitives + config validation |
 | Test `tests/test_shardquant_cache.py` | Cache behavior |
@@ -41,7 +41,7 @@
 | Test `tests/test_shardquant_integration.py` | Dispatch, `_find_shard_dir`, serializable guard |
 | Test `tests/live/test_shard_quant_real.py` | real_model end-to-end (calibrate tiny model, generate) |
 
-Conventions to follow: `pack_indices`/`unpack_indices` are **reused from `olmlx.engine.spectralquant`** (1–8 bit support already exists). `compute_covariance`, `eigendecompose`, `compute_d_eff`, `fit_codebook` are **reused from `olmlx.engine.spectralquant_calibrate`/`spectralquant`**.
+Conventions to follow: `pack_indices`/`unpack_indices` are **reused from `applerum.engine.spectralquant`** (1–8 bit support already exists). `compute_covariance`, `eigendecompose`, `compute_d_eff`, `fit_codebook` are **reused from `applerum.engine.spectralquant_calibrate`/`spectralquant`**.
 
 ---
 
@@ -54,7 +54,7 @@ Conventions to follow: `pack_indices`/`unpack_indices` are **reused from `olmlx.
 ### Task 1: RoPE spec — detect, apply, invert
 
 **Files:**
-- Create: `olmlx/engine/shardquant.py`
+- Create: `applerum/engine/shardquant.py`
 - Test: `tests/test_shardquant.py`
 
 The load-bearing property: `rope_transform(rope_transform(x, spec, off), spec, off, inverse=True) ≈ x`, and `rope_transform(x, spec, off)` matches `mlx.nn.RoPE` output for the standard case (so de-roping cached keys with this function actually lands in the no-RoPE basis).
@@ -72,7 +72,7 @@ import pytest
 
 class TestRopeSpec:
     def _spec(self, dims=64, base=10000.0, traditional=False, scale=1.0):
-        from olmlx.engine.shardquant import RopeSpec
+        from applerum.engine.shardquant import RopeSpec
 
         freqs = scale * mx.power(
             mx.array(base, dtype=mx.float32),
@@ -82,7 +82,7 @@ class TestRopeSpec:
 
     def test_roundtrip_inverse(self):
         """inverse(apply(x)) reconstructs x for any offset."""
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         spec = self._spec()
         mx.random.seed(0)
@@ -98,7 +98,7 @@ class TestRopeSpec:
 
     def test_matches_nn_rope(self):
         """Forward application matches mlx.nn.RoPE (non-traditional)."""
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         dims = 32
         rope = nn.RoPE(dims, traditional=False, base=10000.0)
@@ -113,7 +113,7 @@ class TestRopeSpec:
             )
 
     def test_matches_nn_rope_traditional(self):
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         dims = 32
         rope = nn.RoPE(dims, traditional=True, base=10000.0)
@@ -126,7 +126,7 @@ class TestRopeSpec:
 
     def test_partial_dims_passthrough(self):
         """Dims beyond spec.dims are untouched (partial rotary models)."""
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         spec = self._spec(dims=16)
         mx.random.seed(3)
@@ -137,7 +137,7 @@ class TestRopeSpec:
         )
 
     def test_rotation_preserves_norms(self):
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         spec = self._spec()
         mx.random.seed(4)
@@ -152,7 +152,7 @@ class TestRopeSpec:
 
 class TestDetectRopeSpec:
     def test_detects_nn_rope(self):
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class Attn:
             rope = nn.RoPE(64, traditional=False, base=500000.0, scale=1.0)
@@ -170,7 +170,7 @@ class TestDetectRopeSpec:
         """mlx-lm custom ropes (Llama3RoPE etc.) carry wavelength-like _freqs
         and call mx.fast.rope(..., base=None, freqs=self._freqs); the spec's
         angular freqs are their reciprocal."""
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class FakeLlama3RoPE:
             dims = 32
@@ -192,7 +192,7 @@ class TestDetectRopeSpec:
         )
 
     def test_no_rope_returns_none(self):
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class Attn:
             pass
@@ -200,7 +200,7 @@ class TestDetectRopeSpec:
         assert detect_rope_spec(Attn()) is None
 
     def test_unknown_rope_returns_none(self):
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class WeirdRope:
             pass  # no dims, no _freqs
@@ -214,11 +214,11 @@ class TestDetectRopeSpec:
 - [ ] **Step 1.2: Run to verify failure**
 
 Run: `uv run pytest tests/test_shardquant.py -x -q`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.shardquant'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.shardquant'`
 
 - [ ] **Step 1.3: Implement**
 
-Create `olmlx/engine/shardquant.py`:
+Create `applerum/engine/shardquant.py`:
 
 ```python
 """ShardQuant primitives: asymmetric K/V KV-cache compression (#377 Tier 1).
@@ -238,7 +238,7 @@ from typing import Any
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.spectralquant import pack_indices, unpack_indices
+from applerum.engine.spectralquant import pack_indices, unpack_indices
 
 __all__ = [
     "RopeSpec",
@@ -366,7 +366,7 @@ Expected: PASS. If `test_matches_nn_rope` fails on the freqs convention, fix `ro
 - [ ] **Step 1.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant.py tests/test_shardquant.py
+git add applerum/engine/shardquant.py tests/test_shardquant.py
 git commit -m "feat(shardquant): RoPE spec detection + invertible rope transform (#377)"
 ```
 
@@ -375,7 +375,7 @@ git commit -m "feat(shardquant): RoPE spec detection + invertible rope transform
 ### Task 2: V rotation + product VQ + scalar assign
 
 **Files:**
-- Modify: `olmlx/engine/shardquant.py`
+- Modify: `applerum/engine/shardquant.py`
 - Test: `tests/test_shardquant.py`
 
 - [ ] **Step 2.1: Write the failing tests** (append to `tests/test_shardquant.py`)
@@ -383,7 +383,7 @@ git commit -m "feat(shardquant): RoPE spec detection + invertible rope transform
 ```python
 class TestVRotation:
     def test_hadamard_for_power_of_two(self):
-        from olmlx.engine.shardquant import make_v_rotation
+        from applerum.engine.shardquant import make_v_rotation
 
         R = make_v_rotation(64)
         Rn = np.array(R)
@@ -393,7 +393,7 @@ class TestVRotation:
         np.testing.assert_allclose(np.abs(Rn), 1.0 / 8.0, atol=1e-6)
 
     def test_qr_fallback_for_non_power_of_two(self):
-        from olmlx.engine.shardquant import make_v_rotation
+        from applerum.engine.shardquant import make_v_rotation
 
         R = make_v_rotation(80, seed=3)
         Rn = np.array(R)
@@ -405,7 +405,7 @@ class TestVRotation:
 class TestProductVQ:
     def test_fit_assign_gather_roundtrip_exact_on_clustered_data(self):
         """Data drawn exactly from K distinct subvectors reconstructs exactly."""
-        from olmlx.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
+        from applerum.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
 
         rng = np.random.RandomState(0)
         P, g, K = 4, 2, 16
@@ -427,7 +427,7 @@ class TestProductVQ:
 
     def test_quality_on_gaussian_data(self):
         """256 centroids on unit-sphere-ish 2-dim subvectors: high cosine sim."""
-        from olmlx.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
+        from applerum.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
 
         rng = np.random.RandomState(1)
         N, D, g = 4000, 16, 2
@@ -442,7 +442,7 @@ class TestProductVQ:
         assert cos.mean() > 0.95
 
     def test_fewer_points_than_centroids(self):
-        from olmlx.engine.shardquant import fit_vq_codebooks
+        from applerum.engine.shardquant import fit_vq_codebooks
 
         rng = np.random.RandomState(2)
         cbs = fit_vq_codebooks(rng.randn(50, 8).astype(np.float32), group_size=2)
@@ -452,7 +452,7 @@ class TestProductVQ:
 
 class TestScalarAssign:
     def test_matches_naive_argmin(self):
-        from olmlx.engine.shardquant import scalar_assign
+        from applerum.engine.shardquant import scalar_assign
 
         rng = np.random.RandomState(3)
         codebook = mx.array(np.sort(rng.randn(16)).astype(np.float32))
@@ -470,7 +470,7 @@ class TestScalarAssign:
 Run: `uv run pytest tests/test_shardquant.py -x -q -k "VRotation or ProductVQ or ScalarAssign"`
 Expected: FAIL with `ImportError: cannot import name 'make_v_rotation'`
 
-- [ ] **Step 2.3: Implement** (append to `olmlx/engine/shardquant.py`)
+- [ ] **Step 2.3: Implement** (append to `applerum/engine/shardquant.py`)
 
 ```python
 def make_v_rotation(dim: int, seed: int = 0) -> mx.array:
@@ -601,7 +601,7 @@ Expected: PASS
 - [ ] **Step 2.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant.py tests/test_shardquant.py
+git add applerum/engine/shardquant.py tests/test_shardquant.py
 git commit -m "feat(shardquant): V rotation (Hadamard/QR) + product VQ + scalar assign (#377)"
 ```
 
@@ -610,7 +610,7 @@ git commit -m "feat(shardquant): V rotation (Hadamard/QR) + product VQ + scalar 
 ### Task 3: K and V compress/decompress
 
 **Files:**
-- Modify: `olmlx/engine/shardquant.py`
+- Modify: `applerum/engine/shardquant.py`
 - Test: `tests/test_shardquant.py`
 
 Conventions: per-head K basis `(H, D, D)` with **rows = eigenvectors** (project `y = x @ basis^T` via broadcasting matmul; reconstruct `x̂ = y @ basis`). Both paths normalize to the unit sphere first and return float32 norms `(B, H, S, 1)`.
@@ -627,11 +627,11 @@ def _random_orthogonal(dim, seed):
 class TestKeyCompress:
     def test_roundtrip_high_quality_full_rank_8bit(self):
         """Full rank + 8-bit: reconstruction within scalar-quant error."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D = 1, 2, 50, 32
         basis = mx.array(
@@ -659,11 +659,11 @@ class TestKeyCompress:
 
     def test_rank_truncation_on_low_rank_data(self):
         """Data living in an r-dim subspace survives rank-r truncation."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D, R = 1, 1, 200, 16, 4
         rng = np.random.RandomState(7)
@@ -690,11 +690,11 @@ class TestKeyCompress:
 
     def test_per_head_bases_are_independent(self):
         """Head h must be projected with basis[h], not basis[0]."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         D = 8
         basis = mx.array(
@@ -717,7 +717,7 @@ class TestKeyCompress:
 
 class TestValueCompress:
     def test_roundtrip_quality(self):
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             fit_vq_codebooks,
             make_v_rotation,
             shard_compress_values,
@@ -753,7 +753,7 @@ class TestValueCompress:
 Run: `uv run pytest tests/test_shardquant.py -x -q -k "KeyCompress or ValueCompress"`
 Expected: FAIL with ImportError
 
-- [ ] **Step 3.3: Implement** (append to `olmlx/engine/shardquant.py`)
+- [ ] **Step 3.3: Implement** (append to `applerum/engine/shardquant.py`)
 
 ```python
 _NORM_EPS = 1e-8
@@ -858,7 +858,7 @@ Expected: PASS
 - [ ] **Step 3.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant.py tests/test_shardquant.py
+git add applerum/engine/shardquant.py tests/test_shardquant.py
 git commit -m "feat(shardquant): asymmetric K/V compress-decompress primitives (#377)"
 ```
 
@@ -867,7 +867,7 @@ git commit -m "feat(shardquant): asymmetric K/V compress-decompress primitives (
 ### Task 4: ShardKVCache
 
 **Files:**
-- Create: `olmlx/engine/shardquant_cache.py`
+- Create: `applerum/engine/shardquant_cache.py`
 - Test: `tests/test_shardquant_cache.py`
 
 Layout invariant: a token stream of `offset` tokens is partitioned as `[sink | middle | window]` with `sink_len + mid_len + win_len == offset`. Sink and window hold exact post-RoPE K and exact V in the input dtype. The middle holds compressed K (de-roped) and compressed V. Middle token `j` has absolute position `sink_len + j` (needed for re-rope). New tokens append to the window; overflow beyond `window_size` is compressed from the window's *front* into the middle. Sink fills from the very first tokens seen.
@@ -900,9 +900,9 @@ def _random_orthogonal(dim, seed):
 
 def _make_cache(D=16, H=2, bits=4, rank=None, sink=4, window=8, rope=True):
     """Build a ShardKVCache with synthetic (but valid) calibration tensors."""
-    from olmlx.engine.shardquant import RopeSpec, fit_vq_codebooks, make_v_rotation
-    from olmlx.engine.shardquant_cache import ShardKVCache
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.shardquant import RopeSpec, fit_vq_codebooks, make_v_rotation
+    from applerum.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.spectralquant import fit_codebook
 
     rank = rank if rank is not None else D
     basis = mx.array(np.stack([_random_orthogonal(D, 10 + h) for h in range(H)]))
@@ -1121,8 +1121,8 @@ class TestShardKVCacheStateAndCopy:
 
 class TestMakeShardCache:
     def _calib_entry(self, D=16, H=2, bits=4):
-        from olmlx.engine.shardquant import fit_vq_codebooks, make_v_rotation
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.shardquant import fit_vq_codebooks, make_v_rotation
+        from applerum.engine.spectralquant import fit_codebook
 
         rng = np.random.RandomState(0)
         sample = rng.randn(1024, D).astype(np.float32)
@@ -1148,12 +1148,12 @@ class TestMakeShardCache:
     def test_make_shard_cache_quantizes_attention_layers(self, tmp_path, monkeypatch):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine import shardquant_cache as scm
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine import shardquant_cache as scm
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         calibration = {0: self._calib_entry(), 1: self._calib_entry()}
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: (calibration, {"bits": 4, "head_dim": 16, "n_kv_heads": 2}),
         )
 
@@ -1170,11 +1170,11 @@ class TestMakeShardCache:
     def test_make_shard_cache_preserves_non_attention(self, tmp_path, monkeypatch):
         from mlx_lm.models.cache import ArraysCache, KVCache
 
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         calibration = {0: self._calib_entry(), 1: self._calib_entry()}
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: (calibration, {"bits": 4, "head_dim": 16, "n_kv_heads": 2}),
         )
 
@@ -1193,11 +1193,11 @@ class TestMakeShardCache:
     def test_missing_layer_calibration_falls_back(self, tmp_path, monkeypatch):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         calibration = {0: self._calib_entry()}  # layer 1 missing
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: (calibration, {"bits": 4, "head_dim": 16, "n_kv_heads": 2}),
         )
 
@@ -1215,11 +1215,11 @@ class TestMakeShardCache:
 - [ ] **Step 4.2: Run to verify failure**
 
 Run: `uv run pytest tests/test_shardquant_cache.py -x -q`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.shardquant_cache'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.shardquant_cache'`
 
 - [ ] **Step 4.3: Implement**
 
-Create `olmlx/engine/shardquant_cache.py`:
+Create `applerum/engine/shardquant_cache.py`:
 
 ```python
 """Shard KV cache: drop-in replacement for mlx-lm's KVCache (#377 Tier 1).
@@ -1251,7 +1251,7 @@ import mlx.core as mx
 
 from mlx_lm.models.cache import KVCache, _BaseCache, create_attention_mask
 
-from olmlx.engine.shardquant import (
+from applerum.engine.shardquant import (
     RopeSpec,
     rope_transform,
     shard_compress_keys,
@@ -1521,7 +1521,7 @@ def make_shard_cache(model: Any, calibration_dir: Path, bits: int) -> list:
     SSM layers) are preserved; layers without calibration data fall back to
     the default cache with a warning.
     """
-    from olmlx.engine.shardquant_calibrate import load_shard_calibration
+    from applerum.engine.shardquant_calibrate import load_shard_calibration
 
     calibration, meta = load_shard_calibration(Path(calibration_dir))
 
@@ -1580,7 +1580,7 @@ Note: `_grow` writes the old contents into a fresh zeros buffer instead of the c
 - [ ] **Step 4.4: Run to verify pass**
 
 Run: `uv run pytest tests/test_shardquant_cache.py -x -q`
-Expected: PASS (the `make_shard_cache` tests will still fail on the missing `shardquant_calibrate` import — that's expected; implement a minimal `load_shard_calibration` stub raising `NotImplementedError` is NOT acceptable; instead reorder: if these two tests block, mark them with `pytest.importorskip("olmlx.engine.shardquant_calibrate")` temporarily and remove the skip in Task 6. Simpler: the monkeypatch target requires the module to exist — create `olmlx/engine/shardquant_calibrate.py` now with just the module docstring and an empty `load_shard_calibration` raising on call (the tests monkeypatch it, so it's never called).)
+Expected: PASS (the `make_shard_cache` tests will still fail on the missing `shardquant_calibrate` import — that's expected; implement a minimal `load_shard_calibration` stub raising `NotImplementedError` is NOT acceptable; instead reorder: if these two tests block, mark them with `pytest.importorskip("applerum.engine.shardquant_calibrate")` temporarily and remove the skip in Task 6. Simpler: the monkeypatch target requires the module to exist — create `applerum/engine/shardquant_calibrate.py` now with just the module docstring and an empty `load_shard_calibration` raising on call (the tests monkeypatch it, so it's never called).)
 
 ```python
 """Shard calibration: per-head no-RoPE PCA for K, product-VQ for V (#377)."""
@@ -1599,7 +1599,7 @@ def load_shard_calibration(calibration_dir: Path) -> tuple[dict[int, dict[str, A
 - [ ] **Step 4.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_cache.py olmlx/engine/shardquant_calibrate.py tests/test_shardquant_cache.py
+git add applerum/engine/shardquant_cache.py applerum/engine/shardquant_calibrate.py tests/test_shardquant_cache.py
 git commit -m "feat(shardquant): ShardKVCache with sink/window + compressed middle (#377)"
 ```
 
@@ -1608,18 +1608,18 @@ git commit -m "feat(shardquant): ShardKVCache with sink/window + compressed midd
 ### Task 5: Extract shared KV-collection helper from spectral calibration
 
 **Files:**
-- Modify: `olmlx/engine/spectralquant_calibrate.py:323-494`
+- Modify: `applerum/engine/spectralquant_calibrate.py:323-494`
 - Test: existing `tests/test_spectralquant_calibrate_coverage.py` + `tests/test_spectralquant.py` must stay green (this is a pure refactor)
 
 Split `calibrate_model` into:
 1. `_load_calibration_model(model_path) -> tuple` — the model-loading block (lines 369-391): returns `(model, tokenizer, inner, head_dim, n_kv_heads, num_layers)`.
 2. `collect_kv_vectors(model, tokenizer, inner, *, num_layers, n_kv_heads, head_dim, texts, max_tokens_per_head, progress_callback=None, progress_lo=0.1, progress_hi=0.5) -> dict` — the collection loop (lines 405-494 including the empty-collection guard): returns `kv_collectors` (the per-layer/per-head dict of chunk lists).
 
-**Critical:** keep all currently-lazy imports (`olmlx.engine.flash.prepare.*`, `mlx_lm.models.cache.make_prompt_cache`, `olmlx.engine.turboquant_cache._detect_head_dim`) *inside* the new functions, at call time — the existing coverage tests patch those module attributes and rely on the late import.
+**Critical:** keep all currently-lazy imports (`applerum.engine.flash.prepare.*`, `mlx_lm.models.cache.make_prompt_cache`, `applerum.engine.turboquant_cache._detect_head_dim`) *inside* the new functions, at call time — the existing coverage tests patch those module attributes and rely on the late import.
 
 - [ ] **Step 5.1: Refactor**
 
-In `olmlx/engine/spectralquant_calibrate.py`, add above `calibrate_model`:
+In `applerum/engine/spectralquant_calibrate.py`, add above `calibrate_model`:
 
 ```python
 def _load_calibration_model(model_path: str):
@@ -1627,11 +1627,11 @@ def _load_calibration_model(model_path: str):
 
     Shared by the spectral and shard calibration pipelines.
     """
-    from olmlx.engine.flash.prepare import (
+    from applerum.engine.flash.prepare import (
         _get_backbone,
         load_model_with_strict_fallback,
     )
-    from olmlx.engine.turboquant_cache import _detect_head_dim
+    from applerum.engine.turboquant_cache import _detect_head_dim
 
     try:
         model, tokenizer = load_model_with_strict_fallback(model_path, lazy=False)
@@ -1677,7 +1677,7 @@ def collect_kv_vectors(
     chunks. Each chunk starts at position 0 of its sample (relevant for
     de-roping in the shard pipeline). Raises if nothing was collected.
     """
-    from olmlx.engine.flash.prepare import _encode_tokens
+    from applerum.engine.flash.prepare import _encode_tokens
     from mlx_lm.models.cache import make_prompt_cache
 
     kv_collectors: dict[int, dict[int, dict[str, list[mx.array]]]] = {}
@@ -1771,7 +1771,7 @@ Then rewrite the corresponding body of `calibrate_model` to call them (everythin
     if progress_callback:
         progress_callback("Generating calibration data", 0.05)
 
-    from olmlx.engine.flash.prepare import (
+    from applerum.engine.flash.prepare import (
         _get_c4_calibration_data,
         _get_calibration_data,
     )
@@ -1807,7 +1807,7 @@ Expected: ALL PASS, zero test edits.
 - [ ] **Step 5.3: Commit**
 
 ```bash
-git add olmlx/engine/spectralquant_calibrate.py
+git add applerum/engine/spectralquant_calibrate.py
 git commit -m "refactor(spectralquant): extract shared KV-collection helpers for shard calibration (#377)"
 ```
 
@@ -1816,7 +1816,7 @@ git commit -m "refactor(spectralquant): extract shared KV-collection helpers for
 ### Task 6: Shard calibration pipeline + save/load
 
 **Files:**
-- Modify: `olmlx/engine/shardquant_calibrate.py` (replace the Task-4 stub)
+- Modify: `applerum/engine/shardquant_calibrate.py` (replace the Task-4 stub)
 - Test: `tests/test_shardquant_calibrate.py`
 
 Per layer: detect `rope_spec` from `inner.layers[i].self_attn` (fall back to `model.layers[i]` attribute walk; `None` → identity). De-rope each collected K chunk at offset 0 (each chunk starts at sample position 0 — guaranteed by the collector). Per-head: normalize → covariance → eigendecompose (reuse spectral helpers). Layer rank = `max(compute_d_eff(eigenvalues_h))` over heads. K codebook: pool all heads' truncated rotated coefficients → `fit_codebook(bits)`. V: pool heads, normalize, rotate by `make_v_rotation(head_dim, seed=layer)`, fit PQ codebooks with `g = 8 // bits`. Skip a layer (no artifacts) when `head_dim % g != 0` or no data was collected.
@@ -1840,7 +1840,7 @@ import numpy as np
 import pytest
 from mlx_lm.models.cache import KVCache
 
-import olmlx.engine.shardquant_calibrate as shc
+import applerum.engine.shardquant_calibrate as shc
 
 
 # ---------------------------------------------------------------------------
@@ -1945,17 +1945,17 @@ def _run_calibration(tmp_path, head_dim=8, num_layers=2, n_kv_heads=2, bits=4):
 
     patches = [
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             return_value=(model, MagicMock()),
         ),
-        patch("olmlx.engine.flash.prepare._get_backbone", return_value=backbone),
-        patch("olmlx.engine.flash.prepare._get_c4_calibration_data", return_value=texts),
-        patch("olmlx.engine.flash.prepare._get_calibration_data", return_value=texts),
+        patch("applerum.engine.flash.prepare._get_backbone", return_value=backbone),
+        patch("applerum.engine.flash.prepare._get_c4_calibration_data", return_value=texts),
+        patch("applerum.engine.flash.prepare._get_calibration_data", return_value=texts),
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
-        patch("olmlx.engine.turboquant_cache._detect_head_dim", return_value=head_dim),
+        patch("applerum.engine.turboquant_cache._detect_head_dim", return_value=head_dim),
         patch(
             "mlx_lm.models.cache.make_prompt_cache",
             side_effect=lambda owner: [KVCache() for _ in range(num_layers)],
@@ -2013,7 +2013,7 @@ class TestCalibrateModelShard:
 
     def test_compress_decompress_with_real_artifacts(self, tmp_path):
         """The calibration output drives an actual cache round trip."""
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         out = _run_calibration(tmp_path)
 
@@ -2042,7 +2042,7 @@ class TestCalibrateModelShard:
 Run: `uv run pytest tests/test_shardquant_calibrate.py -x -q`
 Expected: FAIL (`save_shard_calibration` does not exist)
 
-- [ ] **Step 6.3: Implement** — replace `olmlx/engine/shardquant_calibrate.py`:
+- [ ] **Step 6.3: Implement** — replace `applerum/engine/shardquant_calibrate.py`:
 
 ```python
 """Shard calibration: per-head no-RoPE PCA for K, product-VQ for V (#377).
@@ -2073,14 +2073,14 @@ from typing import Any
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.shardquant import (
+from applerum.engine.shardquant import (
     detect_rope_spec,
     fit_vq_codebooks,
     make_v_rotation,
     rope_transform,
 )
-from olmlx.engine.spectralquant import fit_codebook
-from olmlx.engine.spectralquant_calibrate import (
+from applerum.engine.spectralquant import fit_codebook
+from applerum.engine.spectralquant_calibrate import (
     _load_calibration_model,
     collect_kv_vectors,
     compute_covariance,
@@ -2213,7 +2213,7 @@ def calibrate_model_shard(
     if progress_callback:
         progress_callback("Generating calibration data", 0.05)
 
-    from olmlx.engine.flash.prepare import (
+    from applerum.engine.flash.prepare import (
         _get_c4_calibration_data,
         _get_calibration_data,
     )
@@ -2354,7 +2354,7 @@ Expected: PASS (including the Task-4 `make_shard_cache` tests now that `load_sha
 - [ ] **Step 6.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_calibrate.py tests/test_shardquant_calibrate.py
+git add applerum/engine/shardquant_calibrate.py tests/test_shardquant_calibrate.py
 git commit -m "feat(shardquant): calibration pipeline with per-head no-RoPE PCA + PQ fitting (#377)"
 ```
 
@@ -2363,7 +2363,7 @@ git commit -m "feat(shardquant): calibration pipeline with per-head no-RoPE PCA 
 ### Task 7: Config validation — `shard:{2,4,8}`
 
 **Files:**
-- Modify: `olmlx/config.py:53-72` (`validate_kv_cache_quant_format`) and the comment at `olmlx/config.py:171-175`
+- Modify: `applerum/config.py:53-72` (`validate_kv_cache_quant_format`) and the comment at `applerum/config.py:171-175`
 - Test: `tests/test_shardquant.py`
 
 - [ ] **Step 7.1: Write the failing tests** (append to `tests/test_shardquant.py`)
@@ -2371,29 +2371,29 @@ git commit -m "feat(shardquant): calibration pipeline with per-head no-RoPE PCA 
 ```python
 class TestConfigValidation:
     def test_shard_4_accepted(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format("shard:4") == "shard:4"
 
     def test_shard_2_accepted(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format("shard:2") == "shard:2"
 
     def test_shard_8_accepted(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format("shard:8") == "shard:8"
 
     def test_shard_3_rejected(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         with pytest.raises(ValueError):
             validate_kv_cache_quant_format("shard:3")
 
     def test_spectral_8_still_rejected(self):
         """8-bit is shard-only; spectral/turboquant stay {2,4}."""
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         with pytest.raises(ValueError):
             validate_kv_cache_quant_format("spectral:8")
@@ -2406,7 +2406,7 @@ class TestConfigValidation:
 Run: `uv run pytest tests/test_shardquant.py -q -k ConfigValidation`
 Expected: FAIL on shard values
 
-- [ ] **Step 7.3: Implement** — in `olmlx/config.py` replace the body of `validate_kv_cache_quant_format`:
+- [ ] **Step 7.3: Implement** — in `applerum/config.py` replace the body of `validate_kv_cache_quant_format`:
 
 ```python
     if v is None:
@@ -2440,8 +2440,8 @@ Expected: PASS (the spectral config tests assert accept/reject behavior that is 
 - [ ] **Step 7.5: Commit**
 
 ```bash
-git add olmlx/config.py tests/test_shardquant.py
-git commit -m "feat(config): accept OLMLX_KV_CACHE_QUANT=shard:{2,4,8} (#377)"
+git add applerum/config.py tests/test_shardquant.py
+git commit -m "feat(config): accept APPLERUM_KV_CACHE_QUANT=shard:{2,4,8} (#377)"
 ```
 
 ---
@@ -2449,8 +2449,8 @@ git commit -m "feat(config): accept OLMLX_KV_CACHE_QUANT=shard:{2,4,8} (#377)"
 ### Task 8: Engine + model-manager wiring
 
 **Files:**
-- Modify: `olmlx/engine/inference.py:1306-1343` (factory + dispatch)
-- Modify: `olmlx/engine/model_manager.py` (exception, `_find_shard_dir`, `_auto_calibrate_shard`, `LoadedModel` field at ~line 529, `ensure_loaded` at ~line 1453-1477, `_is_serializable_cache` at 241-248)
+- Modify: `applerum/engine/inference.py:1306-1343` (factory + dispatch)
+- Modify: `applerum/engine/model_manager.py` (exception, `_find_shard_dir`, `_auto_calibrate_shard`, `LoadedModel` field at ~line 529, `ensure_loaded` at ~line 1453-1477, `_is_serializable_cache` at 241-248)
 - Test: `tests/test_shardquant_integration.py`
 
 - [ ] **Step 8.1: Write the failing tests**
@@ -2470,14 +2470,14 @@ import pytest
 
 class TestPromptCacheDispatch:
     def test_shard_method_dispatches_to_make_shard_cache(self):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         lm = MagicMock()
         lm.kv_cache_quant = "shard:4"
         lm.is_vlm = False
         lm.shard_calibration_dir = Path("/tmp/fake-shard")
         with patch(
-            "olmlx.engine.shardquant_cache.make_shard_cache",
+            "applerum.engine.shardquant_cache.make_shard_cache",
             return_value=["sentinel"],
         ) as mk:
             result = inference._make_prompt_cache_for_lm(lm)
@@ -2485,13 +2485,13 @@ class TestPromptCacheDispatch:
         mk.assert_called_once_with(lm.model, Path("/tmp/fake-shard"), bits=4)
 
     def test_spectral_dispatch_unchanged(self):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         lm = MagicMock()
         lm.kv_cache_quant = "spectral:4"
         lm.is_vlm = False
         with patch(
-            "olmlx.engine.spectralquant_cache.make_spectral_cache",
+            "applerum.engine.spectralquant_cache.make_spectral_cache",
             return_value=["spectral-sentinel"],
         ):
             assert inference._make_prompt_cache_for_lm(lm) == ["spectral-sentinel"]
@@ -2499,8 +2499,8 @@ class TestPromptCacheDispatch:
 
 class TestSerializableGuard:
     def test_shard_cache_blocks_disk_save(self):
-        from olmlx.engine.model_manager import _is_serializable_cache
-        from olmlx.engine.shardquant_cache import ShardKVCache
+        from applerum.engine.model_manager import _is_serializable_cache
+        from applerum.engine.shardquant_cache import ShardKVCache
 
         cache = ShardKVCache.__new__(ShardKVCache)  # no init needed for isinstance
         assert _is_serializable_cache([cache]) is False
@@ -2508,13 +2508,13 @@ class TestSerializableGuard:
     def test_plain_cache_still_serializable(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.model_manager import _is_serializable_cache
+        from applerum.engine.model_manager import _is_serializable_cache
 
         assert _is_serializable_cache([KVCache()]) is True
 
 
 def _manager_with_store(tmp_path):
-    from olmlx.engine.model_manager import ModelManager
+    from applerum.engine.model_manager import ModelManager
 
     mgr = ModelManager.__new__(ModelManager)
     store = MagicMock()
@@ -2530,12 +2530,12 @@ class TestFindShardDir:
         assert mgr._find_shard_dir("m", "spectral:4") is None
 
     def test_missing_calibration_raises_with_command(self, tmp_path):
-        from olmlx.engine.model_manager import ShardCalibrationMissingError
+        from applerum.engine.model_manager import ShardCalibrationMissingError
 
         mgr = _manager_with_store(tmp_path)
         with pytest.raises(ShardCalibrationMissingError) as exc:
             mgr._find_shard_dir("org/model", "shard:4")
-        assert "olmlx shard prepare org/model" in str(exc.value)
+        assert "applerum shard prepare org/model" in str(exc.value)
 
     def test_found_when_calibration_exists(self, tmp_path):
         shard = tmp_path / "shard"
@@ -2545,7 +2545,7 @@ class TestFindShardDir:
         assert mgr._find_shard_dir("org/model", "shard:4") == shard
 
     def test_bits_mismatch_raises(self, tmp_path):
-        from olmlx.engine.model_manager import ShardCalibrationMissingError
+        from applerum.engine.model_manager import ShardCalibrationMissingError
 
         shard = tmp_path / "shard"
         shard.mkdir()
@@ -2559,7 +2559,7 @@ class TestFindShardDir:
         """Starlette resolves handlers by walking type(exc).__mro__, so the
         existing 400 handler for SpectralCalibrationMissingError catches the
         shard error too — no app.py change needed."""
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             ShardCalibrationMissingError,
             SpectralCalibrationMissingError,
         )
@@ -2581,7 +2581,7 @@ def _make_shard_prompt_cache(
     model: Any, bits: int, calibration_dir: Any, is_vlm: bool = False
 ) -> list:
     """Create a Shard-compressed prompt cache for the model (#377)."""
-    from olmlx.engine.shardquant_cache import make_shard_cache
+    from applerum.engine.shardquant_cache import make_shard_cache
 
     cache_model = _get_model_for_cache(model, is_vlm)
     return make_shard_cache(cache_model, calibration_dir, bits=bits)
@@ -2637,9 +2637,9 @@ and pass `shard_calibration_dir=_shard_dir,` in the `LoadedModel(...)` construct
 ```python
 def _is_serializable_cache(cache: list) -> bool:
     """Check if a cache list can be serialized with mlx-lm's save_prompt_cache."""
-    from olmlx.engine.shardquant_cache import ShardKVCache
-    from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
-    from olmlx.engine.turboquant_cache import TurboQuantKVCache
+    from applerum.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.spectralquant_cache import SpectralQuantKVCache
+    from applerum.engine.turboquant_cache import TurboQuantKVCache
 
     return not any(
         isinstance(c, (TurboQuantKVCache, SpectralQuantKVCache, ShardKVCache))
@@ -2676,7 +2676,7 @@ def _is_serializable_cache(cache: list) -> bool:
             try:
                 config = json.loads((shard_path / "shard_config.json").read_text())
             except (json.JSONDecodeError, OSError) as exc:
-                recalibrate_cmd = f"olmlx shard prepare {hf_path}"
+                recalibrate_cmd = f"applerum shard prepare {hf_path}"
                 if configured_bits != 4:
                     recalibrate_cmd += f" --bits {configured_bits}"
                 raise ShardCalibrationMissingError(
@@ -2687,14 +2687,14 @@ def _is_serializable_cache(cache: list) -> bool:
             cal_bits = config.get("meta", {}).get("bits")
             if cal_bits is not None and cal_bits != configured_bits:
                 calibrate_cmd = (
-                    f"olmlx shard prepare {hf_path} --bits {configured_bits}"
+                    f"applerum shard prepare {hf_path} --bits {configured_bits}"
                 )
                 raise ShardCalibrationMissingError(
                     f"Shard quant configured ({kv_cache_quant}) but calibration "
                     f"data at {shard_path} was generated with --bits {cal_bits}. "
                     f"Run '{calibrate_cmd}' to re-calibrate at "
                     f"{configured_bits}-bit, or set "
-                    f"OLMLX_KV_CACHE_QUANT=shard:{cal_bits} to use the "
+                    f"APPLERUM_KV_CACHE_QUANT=shard:{cal_bits} to use the "
                     f"existing calibration."
                 )
             return shard_path
@@ -2702,7 +2702,7 @@ def _is_serializable_cache(cache: list) -> bool:
         if settings.kv_cache_auto_calibrate:
             return self._auto_calibrate_shard(hf_path, kv_cache_quant)
 
-        calibrate_cmd = f"olmlx shard prepare {hf_path}"
+        calibrate_cmd = f"applerum shard prepare {hf_path}"
         if configured_bits != 4:
             calibrate_cmd += f" --bits {configured_bits}"
         raise ShardCalibrationMissingError(
@@ -2711,14 +2711,14 @@ def _is_serializable_cache(cache: list) -> bool:
             f"Calibration collects KV vectors from text samples (C4 by "
             f"default), fits per-head no-RoPE PCA bases for keys and "
             f"product-VQ codebooks for values. "
-            f"Or set OLMLX_KV_CACHE_AUTO_CALIBRATE=true to auto-calibrate."
+            f"Or set APPLERUM_KV_CACHE_AUTO_CALIBRATE=true to auto-calibrate."
         )
 
     def _auto_calibrate_shard(self, hf_path: str, kv_cache_quant: str) -> Path:
         """Run shard calibration automatically with default settings."""
         import logging
 
-        from olmlx.engine.shardquant_calibrate import calibrate_model_shard
+        from applerum.engine.shardquant_calibrate import calibrate_model_shard
 
         method, bits_str = kv_cache_quant.split(":")
         assert method == "shard", (
@@ -2745,7 +2745,7 @@ def _is_serializable_cache(cache: list) -> bool:
         except Exception as exc:
             raise ShardCalibrationMissingError(
                 f"Auto-calibration failed for {hf_path}: {exc}. "
-                f"Run 'olmlx shard prepare {hf_path}' manually."
+                f"Run 'applerum shard prepare {hf_path}' manually."
             ) from exc
         shard_path = Path(output_dir)
         if shard_path.exists() and (shard_path / "shard_config.json").exists():
@@ -2753,7 +2753,7 @@ def _is_serializable_cache(cache: list) -> bool:
             return shard_path
         raise ShardCalibrationMissingError(
             f"Auto-calibration completed but shard data not found at "
-            f"{shard_path}. Run 'olmlx shard prepare {hf_path}' manually."
+            f"{shard_path}. Run 'applerum shard prepare {hf_path}' manually."
         )
 ```
 
@@ -2776,16 +2776,16 @@ Expected: PASS
 - [ ] **Step 8.6: Commit**
 
 ```bash
-git add olmlx/engine/inference.py olmlx/engine/model_manager.py olmlx/config.py tests/test_shardquant_integration.py
+git add applerum/engine/inference.py applerum/engine/model_manager.py applerum/config.py tests/test_shardquant_integration.py
 git commit -m "feat(engine): wire shard KV quant into cache dispatch + model loading (#377)"
 ```
 
 ---
 
-### Task 9: CLI — `olmlx shard prepare`
+### Task 9: CLI — `applerum shard prepare`
 
 **Files:**
-- Modify: `olmlx/cli.py` — command function near `cmd_spectral_prepare` (line ~2550), parser near the spectral parser (line ~3583), dispatch table entry (line ~3732)
+- Modify: `applerum/cli.py` — command function near `cmd_spectral_prepare` (line ~2550), parser near the spectral parser (line ~3583), dispatch table entry (line ~3732)
 - Test: `tests/test_shardquant_integration.py`
 
 - [ ] **Step 9.1: Write the failing test** (append to `tests/test_shardquant_integration.py`)
@@ -2793,7 +2793,7 @@ git commit -m "feat(engine): wire shard KV quant into cache dispatch + model loa
 ```python
 class TestCliShardPrepare:
     def test_shard_prepare_invokes_calibration(self, tmp_path):
-        from olmlx import cli
+        from applerum import cli
 
         args = SimpleNamespace(
             model="org/model",
@@ -2809,7 +2809,7 @@ class TestCliShardPrepare:
             patch.object(cli, "_create_store", return_value=store),
             patch.object(cli, "_configure_logging"),
             patch(
-                "olmlx.engine.shardquant_calibrate.calibrate_model_shard",
+                "applerum.engine.shardquant_calibrate.calibrate_model_shard",
                 return_value=tmp_path / "shard",
             ) as cal,
         ):
@@ -2824,7 +2824,7 @@ class TestCliShardPrepare:
         )
 
     def test_parser_accepts_shard_prepare(self):
-        from olmlx.cli import build_parser
+        from applerum.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["shard", "prepare", "org/model", "--bits", "8"])
@@ -2832,14 +2832,14 @@ class TestCliShardPrepare:
         assert args.model == "org/model"
 ```
 
-Check the actual parser-builder function name in `olmlx/cli.py` (search `def build_parser` / `def main`); adjust `build_parser` in the test to the real name.
+Check the actual parser-builder function name in `applerum/cli.py` (search `def build_parser` / `def main`); adjust `build_parser` in the test to the real name.
 
 - [ ] **Step 9.2: Run to verify failure**
 
 Run: `uv run pytest tests/test_shardquant_integration.py -q -k CliShard`
 Expected: FAIL
 
-- [ ] **Step 9.3: Implement** — in `olmlx/cli.py`:
+- [ ] **Step 9.3: Implement** — in `applerum/cli.py`:
 
 After `cmd_spectral_prepare` (line ~2584):
 
@@ -2863,7 +2863,7 @@ def cmd_shard_prepare(args):
     print(f"  Max tokens per head: {args.max_tokens}")
     print()
 
-    from olmlx.engine.shardquant_calibrate import calibrate_model_shard
+    from applerum.engine.shardquant_calibrate import calibrate_model_shard
 
     output_dir = calibrate_model_shard(
         model_path=model_path,
@@ -2877,7 +2877,7 @@ def cmd_shard_prepare(args):
     print("\nShard calibration complete!")
     print(f"  Output: {output_dir}")
     print("\nTo use shard quant:")
-    print(f"  OLMLX_KV_CACHE_QUANT=shard:{args.bits} olmlx serve")
+    print(f"  APPLERUM_KV_CACHE_QUANT=shard:{args.bits} applerum serve")
 ```
 
 After the spectral parser block (line ~3614):
@@ -2918,7 +2918,7 @@ After the spectral parser block (line ~3614):
     )
 ```
 
-Dispatch table (line ~3732): add `("shard", "prepare"): "cmd_shard_prepare",`. Also check how the table handles a bare `olmlx shard` with no subcommand (mirror whatever `spectral` does).
+Dispatch table (line ~3732): add `("shard", "prepare"): "cmd_shard_prepare",`. Also check how the table handles a bare `applerum shard` with no subcommand (mirror whatever `spectral` does).
 
 Also update the `--kv-cache-quant` help string at `cli.py:3077` to mention `shard:4`.
 
@@ -2930,8 +2930,8 @@ Expected: PASS
 - [ ] **Step 9.5: Commit**
 
 ```bash
-git add olmlx/cli.py tests/test_shardquant_integration.py
-git commit -m "feat(cli): olmlx shard prepare subcommand (#377)"
+git add applerum/cli.py tests/test_shardquant_integration.py
+git commit -m "feat(cli): applerum shard prepare subcommand (#377)"
 ```
 
 ---
@@ -2964,7 +2964,7 @@ MODEL = "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
 def calibrated_model_path(tmp_path_factory):
     from mlx_lm.utils import get_model_path
 
-    from olmlx.engine.shardquant_calibrate import calibrate_model_shard
+    from applerum.engine.shardquant_calibrate import calibrate_model_shard
 
     model_path = Path(get_model_path(MODEL)[0])
     out = tmp_path_factory.mktemp("shard-calib")
@@ -2983,7 +2983,7 @@ def test_generation_stays_coherent_with_shard_cache(calibrated_model_path):
     import mlx.core as mx
     from mlx_lm import load, stream_generate
 
-    from olmlx.engine.shardquant_cache import make_shard_cache
+    from applerum.engine.shardquant_cache import make_shard_cache
 
     model_path, calib_dir = calibrated_model_path
     model, tokenizer = load(str(model_path))
@@ -3024,14 +3024,14 @@ git commit -m "test(shardquant): live end-to-end calibrate + generate coverage (
 
 **Files:**
 - Modify: `CLAUDE.md` (KV quantization bullet list + project structure tree), `README.md` (if it documents spectral/turboquant — check first)
-- Modify: `olmlx/engine/model_manager.py:251-263` comment (`_KV_QUANT_PREFIXES_BLOCKING_SNAPSHOT` — document why shard does NOT need an entry: no `mx.Dtype` attrs, all arrays in `state`)
+- Modify: `applerum/engine/model_manager.py:251-263` comment (`_KV_QUANT_PREFIXES_BLOCKING_SNAPSHOT` — document why shard does NOT need an entry: no `mx.Dtype` attrs, all arrays in `state`)
 
 - [ ] **Step 11.1: Update CLAUDE.md**
 
 In the **KV quantization** section add:
 
 ```markdown
-  - `shard:{2,4,8}` — Shard-style asymmetric K/V (#377 Tier 1, ref github.com/krish1905/shard): K = RoPE-undo → per-head PCA basis → rank truncation → Lloyd-Max scalar quant (RoPE re-applied on read; frequencies persisted in the calibration artifacts so undo/redo match exactly; unknown RoPE variants fall back to identity — still exactness-preserving, less rank collapse). V = orthonormal rotation (Hadamard when head_dim is a power of 2, seeded QR otherwise — matrix persisted) → per-position product VQ (256 centroids, group `8//bits` → exactly `bits` bits/dim). First 4 (sink) + last 64 (window) tokens stay FP16-exact in `ShardKVCache`; the middle dequantizes **transiently** on every fetch (no persistent side buffer — resident memory is quantized + sink/window, the Tier-1 memory contract; the cost is full-middle dequant + re-rope per layer per step). Requires `olmlx shard prepare <model>` (per-head eigendecomposition of de-roped keys + k-means PQ for values); missing/mismatched calibration → HTTP 400 with the exact command (`ShardCalibrationMissingError`, a `SpectralCalibrationMissingError` subclass so the existing handler applies); `OLMLX_KV_CACHE_AUTO_CALIBRATE=true` covers shard too. Trim is exact (window → middle → sink; both compressed regions are per-token), so prompt-cache prefix reuse works. No disk spill (`_is_serializable_cache`); deepcopy-safe via the default walk (no `mx.Dtype` attrs, all mutable arrays exposed through `state` for the #284 eager-eval pass).
+  - `shard:{2,4,8}` — Shard-style asymmetric K/V (#377 Tier 1, ref github.com/krish1905/shard): K = RoPE-undo → per-head PCA basis → rank truncation → Lloyd-Max scalar quant (RoPE re-applied on read; frequencies persisted in the calibration artifacts so undo/redo match exactly; unknown RoPE variants fall back to identity — still exactness-preserving, less rank collapse). V = orthonormal rotation (Hadamard when head_dim is a power of 2, seeded QR otherwise — matrix persisted) → per-position product VQ (256 centroids, group `8//bits` → exactly `bits` bits/dim). First 4 (sink) + last 64 (window) tokens stay FP16-exact in `ShardKVCache`; the middle dequantizes **transiently** on every fetch (no persistent side buffer — resident memory is quantized + sink/window, the Tier-1 memory contract; the cost is full-middle dequant + re-rope per layer per step). Requires `applerum shard prepare <model>` (per-head eigendecomposition of de-roped keys + k-means PQ for values); missing/mismatched calibration → HTTP 400 with the exact command (`ShardCalibrationMissingError`, a `SpectralCalibrationMissingError` subclass so the existing handler applies); `APPLERUM_KV_CACHE_AUTO_CALIBRATE=true` covers shard too. Trim is exact (window → middle → sink; both compressed regions are per-token), so prompt-cache prefix reuse works. No disk spill (`_is_serializable_cache`); deepcopy-safe via the default walk (no `mx.Dtype` attrs, all mutable arrays exposed through `state` for the #284 eager-eval pass).
 ```
 
 Add `shardquant*.py` to the project-structure tree next to the other quant entries, and `shard` to the cli.py subcommand list in the tree.
@@ -3043,7 +3043,7 @@ Run: `grep -n "spectral\|turboquant\|KV_CACHE_QUANT" README.md` — if spectral/
 - [ ] **Step 11.3: Lint + full test suite**
 
 ```bash
-uv run ruff check olmlx tests && uv run ruff format --check olmlx tests
+uv run ruff check applerum tests && uv run ruff format --check applerum tests
 uv run pytest -q
 ```
 
@@ -3052,7 +3052,7 @@ Expected: ruff clean; test suite passes (note the known ~35% local full-suite SI
 - [ ] **Step 11.4: Commit docs, push, open PR**
 
 ```bash
-git add CLAUDE.md README.md olmlx/engine/model_manager.py
+git add CLAUDE.md README.md applerum/engine/model_manager.py
 git commit -m "docs: document shard KV quant mode (#377)"
 git push -u origin feat/shard-kv-quant
 gh pr create --title "feat(engine): shard KV cache quantizer — Tier 1 (#377)" --body "..."

@@ -11,7 +11,7 @@ from tests.test_shardquant_cache import _feed, _make_cache
 
 # metal_default_device skips when Metal is unavailable and forces the GPU
 # default device, so kernels_supported() takes the kernel path even when the
-# suite runs under OLMLX_TESTS_CPU_DEVICE=1 (tests/__init__.py).
+# suite runs under APPLERUM_TESTS_CPU_DEVICE=1 (tests/__init__.py).
 pytestmark = pytest.mark.usefixtures("metal_default_device")
 
 
@@ -27,8 +27,8 @@ class TestKScoreKernel:
     @pytest.mark.parametrize("rope", [True, False])
     @pytest.mark.parametrize("rank", [None, 48])  # None = full rank
     def test_matches_reference(self, bits, rope, rank):
-        from olmlx.engine.shardquant_fused import shard_middle_scores_ref
-        from olmlx.engine.shardquant_kernels import shard_middle_scores_kernel
+        from applerum.engine.shardquant_fused import shard_middle_scores_ref
+        from applerum.engine.shardquant_kernels import shard_middle_scores_kernel
 
         D, H, G = 64, 2, 3
         cache = _make_cache(D=D, H=H, bits=bits, rank=rank, rope=rope)
@@ -52,8 +52,8 @@ class TestKScoreKernel:
     def test_long_middle_capacity_padding(self):
         # mid_len far past one `step` growth, exercising the capacity-vs-
         # valid-length split and multiple threadgroup tiles.
-        from olmlx.engine.shardquant_fused import shard_middle_scores_ref
-        from olmlx.engine.shardquant_kernels import shard_middle_scores_kernel
+        from applerum.engine.shardquant_fused import shard_middle_scores_ref
+        from applerum.engine.shardquant_kernels import shard_middle_scores_kernel
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H, bits=4)
@@ -72,8 +72,8 @@ class TestKScoreKernel:
 class TestVAccumKernel:
     @pytest.mark.parametrize("bits", [2, 4, 8])
     def test_matches_reference(self, bits):
-        from olmlx.engine.shardquant_fused import shard_middle_weighted_v_ref
-        from olmlx.engine.shardquant_kernels import shard_middle_weighted_v_kernel
+        from applerum.engine.shardquant_fused import shard_middle_weighted_v_ref
+        from applerum.engine.shardquant_kernels import shard_middle_weighted_v_kernel
 
         D, H, G = 64, 2, 3
         cache = _make_cache(D=D, H=H, bits=bits)
@@ -96,8 +96,8 @@ class TestVAccumKernel:
 
     def test_multi_chunk_partials(self, monkeypatch):
         # Force several j-chunks so the partial-sum reduction is exercised.
-        from olmlx.engine import shardquant_kernels as sk
-        from olmlx.engine.shardquant_fused import shard_middle_weighted_v_ref
+        from applerum.engine import shardquant_kernels as sk
+        from applerum.engine.shardquant_fused import shard_middle_weighted_v_ref
 
         monkeypatch.setattr(sk, "_V_JCHUNK", 16)
         D, H = 64, 2
@@ -113,7 +113,7 @@ class TestVAccumKernel:
 
 class TestKernelGate:
     def test_supported_predicate(self):
-        from olmlx.engine.shardquant_kernels import kernels_supported
+        from applerum.engine.shardquant_kernels import kernels_supported
 
         D, H = 64, 2
         ok = _make_cache(D=D, H=H, bits=4)

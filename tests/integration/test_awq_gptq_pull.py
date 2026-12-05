@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from olmlx.models.manifest import ModelManifest
-from olmlx.models.store import _converted_path, _is_valid_mlx_dir
+from applerum.models.manifest import ModelManifest
+from applerum.models.store import _converted_path, _is_valid_mlx_dir
 
 
 # ---------------------------------------------------------------------------
@@ -63,7 +63,9 @@ async def test_pull_awq_triggers_conversion_and_updates_local_dir(
 
     monkeypatch.setattr(mock_store, "ensure_downloaded", fake_ensure_downloaded)
 
-    with patch("olmlx.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx):
+    with patch(
+        "applerum.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx
+    ):
         events = []
         async for event in mock_store.pull(hf_path):
             events.append(event)
@@ -94,7 +96,7 @@ async def test_pull_gptq_triggers_conversion(mock_store, monkeypatch):
         convert_calls.append((src, dst, bits, group_size))
         _fake_convert_to_mlx(src, dst, bits, group_size)
 
-    with patch("olmlx.models.store.convert_to_mlx", side_effect=tracking_convert):
+    with patch("applerum.models.store.convert_to_mlx", side_effect=tracking_convert):
         async for _ in mock_store.pull(hf_path):
             pass
 
@@ -120,7 +122,7 @@ async def test_pull_non_awq_gptq_skips_conversion(mock_store, monkeypatch):
     convert_called = []
 
     with patch(
-        "olmlx.models.store.convert_to_mlx",
+        "applerum.models.store.convert_to_mlx",
         side_effect=lambda *a, **kw: convert_called.append(a),
     ):
         async for _ in mock_store.pull(hf_path):
@@ -147,7 +149,7 @@ async def test_pull_already_converted_skips_download_and_conversion(
     convert_called = []
 
     with patch(
-        "olmlx.models.store.convert_to_mlx",
+        "applerum.models.store.convert_to_mlx",
         side_effect=lambda *a, **kw: convert_called.append(a),
     ):
         events = []
@@ -170,7 +172,9 @@ async def test_pull_progress_events_include_converting_status(mock_store, monkey
 
     monkeypatch.setattr(mock_store, "ensure_downloaded", fake_ensure_downloaded)
 
-    with patch("olmlx.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx):
+    with patch(
+        "applerum.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx
+    ):
         events = []
         async for event in mock_store.pull(hf_path):
             events.append(event)
@@ -191,9 +195,11 @@ async def test_pull_removes_source_when_flag_set(mock_store, monkeypatch):
         return raw_dir
 
     monkeypatch.setattr(mock_store, "ensure_downloaded", fake_ensure_downloaded)
-    monkeypatch.setattr("olmlx.models.store.settings.awq_gptq_remove_source", True)
+    monkeypatch.setattr("applerum.models.store.settings.awq_gptq_remove_source", True)
 
-    with patch("olmlx.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx):
+    with patch(
+        "applerum.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx
+    ):
         async for _ in mock_store.pull(hf_path):
             pass
 
@@ -212,9 +218,11 @@ async def test_pull_keeps_source_when_flag_cleared(mock_store, monkeypatch):
         return raw_dir
 
     monkeypatch.setattr(mock_store, "ensure_downloaded", fake_ensure_downloaded)
-    monkeypatch.setattr("olmlx.models.store.settings.awq_gptq_remove_source", False)
+    monkeypatch.setattr("applerum.models.store.settings.awq_gptq_remove_source", False)
 
-    with patch("olmlx.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx):
+    with patch(
+        "applerum.models.store.convert_to_mlx", side_effect=_fake_convert_to_mlx
+    ):
         async for _ in mock_store.pull(hf_path):
             pass
 
@@ -238,7 +246,7 @@ async def test_pull_mlx_native_dir_not_re_converted(mock_store, monkeypatch):
 
     convert_called = []
     with patch(
-        "olmlx.models.store.convert_to_mlx",
+        "applerum.models.store.convert_to_mlx",
         side_effect=lambda *a, **kw: convert_called.append(a),
     ):
         async for _ in mock_store.pull(hf_path):
@@ -265,7 +273,7 @@ async def test_pull_retries_conversion_when_source_present_but_unconverted(mock_
         convert_calls.append(dst)
         _fake_convert_to_mlx(src, dst, bits, group_size)
 
-    with patch("olmlx.models.store.convert_to_mlx", side_effect=tracking_convert):
+    with patch("applerum.models.store.convert_to_mlx", side_effect=tracking_convert):
         events = [e async for e in mock_store.pull(hf_path)]
 
     assert len(convert_calls) == 1, "conversion must run even though raw source exists"

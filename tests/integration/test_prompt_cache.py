@@ -128,7 +128,7 @@ async def test_cache_stats_in_sse(integration_ctx):
 
 async def test_cache_disabled_via_config(integration_ctx, monkeypatch):
     """With prompt_cache=False, cache_creation_input_tokens == 0."""
-    monkeypatch.setattr("olmlx.config.settings.prompt_cache", False)
+    monkeypatch.setattr("applerum.config.settings.prompt_cache", False)
 
     messages = [{"role": "user", "content": "Hello"}]
     sse_text = await _stream_anthropic(integration_ctx.client, messages)

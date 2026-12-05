@@ -19,14 +19,14 @@ import mlx.core as mx
 import pytest
 from mlx.utils import tree_map
 
-from olmlx.engine import inference
-from olmlx.engine.cache_capabilities import (
+from applerum.engine import inference
+from applerum.engine.cache_capabilities import (
     _cache_supports_checkpoint_persistence,
     _cache_supports_persistence,
     _cache_supports_trim,
 )
-from olmlx.engine.loaded_model import LoadedModel
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.loaded_model import LoadedModel
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 _EOM = 9
 _GEN = [3, 10]  # generation prompt after the final message
@@ -277,7 +277,7 @@ def test_missing_mlx_vlm_rope_priming_leaves_the_prefill_to_mlx_vlm(vlm, monkeyp
 def test_checkpoint_vlms_cache_with_the_vlm_store_disabled(vlm):
     """The path uses the text store, so turning off the VLM store
     (vlm_prompt_cache_slots=0) must not turn it off."""
-    from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+    from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
     lm = _loaded(vlm)
     lm.vlm_prompt_cache_store = VlmPromptCacheStore(capacity=0)
@@ -307,7 +307,7 @@ def test_prompt_without_message_boundaries_is_left_to_mlx_vlm(vlm, monkeypatch):
 def _run_vlm_stream(monkeypatch, deferred, *, cancel_in_prefill=False):
     import threading
 
-    import olmlx.utils.streaming as streaming_mod
+    import applerum.utils.streaming as streaming_mod
 
     events: list[tuple[str, int]] = []
 
@@ -402,7 +402,7 @@ def test_non_streaming_checkpoint_path_runs_the_kv_preflight(vlm, monkeypatch):
     through the KV memory preflight, which can refuse the request."""
     from unittest.mock import AsyncMock, MagicMock
 
-    from olmlx.engine.inference import _CacheSetupResult
+    from applerum.engine.inference import _CacheSetupResult
 
     lm = _loaded(vlm)
     lm.inference_queue_timeout = 30.0
@@ -499,7 +499,7 @@ def test_mlx_vlm_caches_are_not_spilled_to_disk():
     from mlx_vlm.models.cache import ArraysCache
     from mlx_vlm.models.qwen4_exp.language import QSAKVCache
 
-    from olmlx.engine.cache_capabilities import _is_serializable_cache
+    from applerum.engine.cache_capabilities import _is_serializable_cache
 
     assert _is_serializable_cache([KVCache()])
     assert not _is_serializable_cache([ArraysCache(size=4), QSAKVCache()])

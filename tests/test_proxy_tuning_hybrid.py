@@ -43,7 +43,7 @@ def _reference_greedy(model, ids, n):
 
 
 def _proxy_greedy(model, ids, n):
-    from olmlx.engine.proxy_tuning import ProxyTuningDecoder
+    from applerum.engine.proxy_tuning import ProxyTuningDecoder
 
     dec = ProxyTuningDecoder(model, model, model, alpha=1.0)
     first = dec.prefill(mx.array([ids]))

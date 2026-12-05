@@ -12,8 +12,8 @@ from __future__ import annotations
 import mlx.core as mx
 from mlx_lm.models.cache import KVCache
 
-from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
-from olmlx.engine.speculative import (
+from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+from applerum.engine.speculative import (
     PromptLookupDecoder,
     SpeculativeDecoder,
     _common_prefix_len,
@@ -439,7 +439,7 @@ class TestStreamPlumbing:
     def _drain(self, decoder, tokens, segmented):
         import threading
 
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         cancel = threading.Event()
         gen = speculative_stream_generate(

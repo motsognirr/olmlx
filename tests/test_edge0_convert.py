@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.edge0.convert + loader: pack -> served qwen4_exp."""
+"""Tests for applerum.engine.edge0.convert + loader: pack -> served qwen4_exp."""
 
 import json
 
@@ -6,8 +6,8 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import convert, ple
-from olmlx.engine.edge0.pack import Edge0PackError
+from applerum.engine.edge0 import convert, ple
+from applerum.engine.edge0.pack import Edge0PackError
 from tests.edge0_factories import (
     PLE_ROW_WIDTH,
     PLE_ROWS,

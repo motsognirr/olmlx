@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from olmlx.schemas.rerank import RerankRequest, RerankResponse, RerankResult
+from applerum.schemas.rerank import RerankRequest, RerankResponse, RerankResult
 
 
 def test_rerank_request_defaults():

@@ -3,7 +3,7 @@ import threading
 import mlx.core as mx
 from mlx_lm.models.cache import KVCache
 
-from olmlx.engine.prompt_cache.checkpoint import (
+from applerum.engine.prompt_cache.checkpoint import (
     SegmentedPrompt,
     Segment,
     snapshot_cache_for_persistence,
@@ -43,7 +43,7 @@ def test_flatten_cache_state_unpacks_tuple_state():
     """flatten_cache_state must extend tuple state (keys, values) flatly,
     not nest the tuple inside the result. Callers pass the result to
     mx.eval, which would silently skip nested containers it doesn't know."""
-    from olmlx.engine.prompt_cache.checkpoint import flatten_cache_state
+    from applerum.engine.prompt_cache.checkpoint import flatten_cache_state
 
     cache = [KVCache()]
     keys = mx.zeros((1, 4, 8, 16))
@@ -102,7 +102,7 @@ def test_snapshot_cache_eager_eval_materializes_state():
 
 def test_cached_prompt_state_defaults_match_pre_checkpoint_behavior():
     """Existing call sites that pass only tokens+cache get assistant terminal."""
-    from olmlx.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.state import CachedPromptState
 
     state = CachedPromptState(tokens=[1, 2, 3], cache=[])
     assert state.cache_type == "assistant"
@@ -111,7 +111,7 @@ def test_cached_prompt_state_defaults_match_pre_checkpoint_behavior():
 
 def test_cached_prompt_state_can_be_marked_as_checkpoint():
     """New fields allow marking a state as a checkpoint with explicit role."""
-    from olmlx.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.state import CachedPromptState
 
     state = CachedPromptState(
         tokens=[1, 2, 3], cache=[], cache_type="system", is_checkpoint=True
@@ -126,8 +126,8 @@ def test_cached_prompt_state_can_be_marked_as_checkpoint():
 
 
 def _make_turboquant_cache(head_dim: int = 128, bits: int = 4):
-    from olmlx.engine.turboquant import TurboQuantRotation
-    from olmlx.engine.turboquant_cache import TurboQuantKVCache
+    from applerum.engine.turboquant import TurboQuantRotation
+    from applerum.engine.turboquant_cache import TurboQuantKVCache
 
     rot_k = TurboQuantRotation(head_dim=head_dim, seed=0)
     rot_v = TurboQuantRotation(head_dim=head_dim, seed=1)
@@ -239,8 +239,8 @@ def _make_spectralquant_cache(head_dim: int = 32, d_eff: int = 4):
     """Minimal SpectralQuantKVCache with synthetic-but-valid calibration."""
     import numpy as np
 
-    from olmlx.engine.spectralquant import SpectralRotation, fit_codebook
-    from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+    from applerum.engine.spectralquant import SpectralRotation, fit_codebook
+    from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
     bits_high, bits_low = 4, 2
     rng = np.random.RandomState(42)
@@ -273,9 +273,9 @@ def _make_shardquant_cache(D: int = 16, H: int = 2, sink: int = 4, window: int =
     """Minimal ShardKVCache with synthetic-but-valid calibration."""
     import numpy as np
 
-    from olmlx.engine.shardquant import fit_vq_codebooks, make_v_rotation
-    from olmlx.engine.shardquant_cache import ShardKVCache
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.shardquant import fit_vq_codebooks, make_v_rotation
+    from applerum.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.spectralquant import fit_codebook
 
     bits = 4
     rng = np.random.RandomState(0)
@@ -381,8 +381,8 @@ def test_snapshot_spectralquant_cache_deepcopies():
     path defensively by analogy with the (unrelated) disk-save block."""
     import copy
 
-    from olmlx.engine.spectralquant import SpectralRotation
-    from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+    from applerum.engine.spectralquant import SpectralRotation
+    from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
     head_dim = 64
     V = mx.eye(head_dim)

@@ -24,8 +24,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.gdn_rollback import _GDN_PATCH_LOCK, get_active_capture
-from olmlx.engine.speculative import SpeculativeDecoder
+from applerum.engine.gdn_rollback import _GDN_PATCH_LOCK, get_active_capture
+from applerum.engine.speculative import SpeculativeDecoder
 
 
 # ---------------------------------------------------------------------------
@@ -364,7 +364,7 @@ class TestStepRollbackDispatch:
             # Patch rollback methods.
             dec._gdn_capture.rollback_single = MagicMock()
             dec._gdn_capture.rollback_autoregressive = MagicMock()
-            with patch("olmlx.engine.speculative._trim_recent_cache") as trim_fn:
+            with patch("applerum.engine.speculative._trim_recent_cache") as trim_fn:
                 dec.step()
             # Target rollback: single-forward, accepted=num_accepted-1=1, trim=λ+1-na=3
             dec._gdn_capture.rollback_single.assert_called_once_with(
@@ -397,7 +397,7 @@ class TestStepRollbackDispatch:
             dec._verify = MagicMock(return_value=[1])  # num_accepted=1
             dec._gdn_capture.rollback_single = MagicMock()
             dec._gdn_capture.rollback_autoregressive = MagicMock()
-            with patch("olmlx.engine.speculative._trim_recent_cache") as trim_fn:
+            with patch("applerum.engine.speculative._trim_recent_cache") as trim_fn:
                 dec.step()
             # Draft rollback: autoregressive, num_keep_steps=1, trim=λ-na=3
             dec._gdn_capture.rollback_autoregressive.assert_called_once_with(
@@ -437,7 +437,7 @@ class TestStepRollbackDispatch:
             dec._gdn_capture.rollback_autoregressive = MagicMock()
             # Avoid the align step's real forward by stubbing it.
             dec._draft = MagicMock(return_value=mx.zeros((1, 1, 50)))
-            with patch("olmlx.engine.speculative._trim_recent_cache") as trim_fn:
+            with patch("applerum.engine.speculative._trim_recent_cache") as trim_fn:
                 dec.step()
             # Full acceptance: trim_target=0, trim_draft<0 (clamped to 0).
             # Neither rollback nor _trim_recent_cache should fire.
@@ -474,7 +474,7 @@ class TestStepRollbackDispatch:
             dec._target = MagicMock(return_value=target_logits)
             dec._gdn_capture.rollback_single = MagicMock()
             dec._gdn_capture.rollback_autoregressive = MagicMock()
-            with patch("olmlx.engine.speculative._trim_recent_cache") as trim_fn:
+            with patch("applerum.engine.speculative._trim_recent_cache") as trim_fn:
                 dec.step()
             # Partial acceptance: num_accepted=3, λ=4 → trim_target=2,
             # trim_draft=1.

@@ -7,7 +7,7 @@ import wave
 import numpy as np
 import pytest
 
-from olmlx.chat.voice import capture
+from applerum.chat.voice import capture
 
 
 def _fake_sounddevice(monkeypatch, frames):

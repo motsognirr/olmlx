@@ -8,13 +8,13 @@ Run: uv run pytest tests/live/test_shard_quant_real.py -m real_model -v
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 MODEL = "mlx-community/Qwen3-0.6B-4bit"
 
 
 def _model_dir():
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return settings.models_dir / _safe_dir_name(MODEL)
 
@@ -34,7 +34,7 @@ pytestmark = [
 
 @pytest.fixture(scope="module")
 def calibrated_model_path(tmp_path_factory):
-    from olmlx.engine.shardquant_calibrate import calibrate_model_shard
+    from applerum.engine.shardquant_calibrate import calibrate_model_shard
 
     model_path = _model_dir()
     out = tmp_path_factory.mktemp("shard-calib")
@@ -52,7 +52,7 @@ def calibrated_model_path(tmp_path_factory):
 def test_generation_stays_coherent_with_shard_cache(calibrated_model_path):
     from mlx_lm import load, stream_generate
 
-    from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+    from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
     model_path, calib_dir = calibrated_model_path
     model, tokenizer = load(str(model_path))
@@ -80,7 +80,7 @@ def test_fused_decode_matches_tier1_generation(calibrated_model_path):
     the Tier-1 path on a real model (same packed state, same math)."""
     from mlx_lm import load, stream_generate
 
-    from olmlx.engine.shardquant_cache import make_shard_cache
+    from applerum.engine.shardquant_cache import make_shard_cache
 
     model_path, calib_dir = calibrated_model_path
     model, tokenizer = load(str(model_path))

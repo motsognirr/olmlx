@@ -1,16 +1,16 @@
-"""Tests for LoRA-adapter support in olmlx.engine.registry (issue #362)."""
+"""Tests for LoRA-adapter support in applerum.engine.registry (issue #362)."""
 
 import json
 
 import pytest
 
-from olmlx.engine.registry import AdapterConfig, ModelConfig, ModelRegistry
+from applerum.engine.registry import AdapterConfig, ModelConfig, ModelRegistry
 
 
 def _load_registry(tmp_path, monkeypatch, data):
     config_path = tmp_path / "models.json"
     config_path.write_text(json.dumps(data))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", config_path)
     reg = ModelRegistry()
     reg._aliases_path = tmp_path / "aliases.json"
     reg.load()

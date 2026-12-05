@@ -1,8 +1,8 @@
-"""Tests for olmlx.engine.agent.store — SQLite run lifecycle + checkpoints."""
+"""Tests for applerum.engine.agent.store — SQLite run lifecycle + checkpoints."""
 
 import pytest
 
-from olmlx.engine.agent.store import AgentStore
+from applerum.engine.agent.store import AgentStore
 
 
 @pytest.fixture

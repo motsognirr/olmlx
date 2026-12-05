@@ -15,14 +15,14 @@
 ## File Structure
 
 **Modified:**
-- `olmlx/engine/dflash/prepare.py` — add `_select_pivots`, add `train_windows_per_step` parameter, restructure the per-batch body around a per-window list, replace single `_step` closure with multi-window loss closure.
-- `olmlx/cli.py` — add `--train-windows-per-step` to `dflash prepare` subcommand and plumb through.
+- `applerum/engine/dflash/prepare.py` — add `_select_pivots`, add `train_windows_per_step` parameter, restructure the per-batch body around a per-window list, replace single `_step` closure with multi-window loss closure.
+- `applerum/cli.py` — add `--train-windows-per-step` to `dflash prepare` subcommand and plumb through.
 - `tests/test_dflash_prepare.py` — add unit tests for `_select_pivots`, integration tests for K>1 training (online, precomputed, distill), CLI argument plumbing test.
 - `CLAUDE.md` — update the "DFlash draft training" bullet.
 
 **Not modified:**
-- `olmlx/engine/dflash/decoder.py`, `draft_model.py`, `precompute.py`, `training_data.py`
-- `olmlx/engine/eagle/*`
+- `applerum/engine/dflash/decoder.py`, `draft_model.py`, `precompute.py`, `training_data.py`
+- `applerum/engine/eagle/*`
 - `_draft_loss` itself (unchanged — bit-exact K=1 promise)
 - The existing `_select_pivot` function (kept; `_select_pivots` delegates to it for K=1 backwards compat with existing tests that monkey-patch `_select_pivot`)
 
@@ -31,7 +31,7 @@
 ## Task 1: Add `_select_pivots` helper
 
 **Files:**
-- Modify: `olmlx/engine/dflash/prepare.py` (add new function adjacent to existing `_select_pivot`)
+- Modify: `applerum/engine/dflash/prepare.py` (add new function adjacent to existing `_select_pivot`)
 - Test: `tests/test_dflash_prepare.py` (add new test class)
 
 ### - [ ] Step 1: Write the failing unit tests
@@ -47,7 +47,7 @@ class TestSelectPivots:
         — the multi-window code path collapses to the legacy single
         pivot when num_windows=1."""
         import random
-        from olmlx.engine.dflash.prepare import _select_pivot, _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivot, _select_pivots
 
         pad = 0
         block_size = 4
@@ -64,7 +64,7 @@ class TestSelectPivots:
         assert multi == [legacy]
 
     def test_returns_none_when_no_window_fits(self):
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -89,7 +89,7 @@ class TestSelectPivots:
         the valid range, with adjacent pivots at least block_size+1
         apart so their [p, p+block_size] spans cannot overlap."""
         import random
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -118,7 +118,7 @@ class TestSelectPivots:
         """If the operator requests more windows than the valid range
         can accommodate non-overlapping, return the maximum that
         actually fits — K is a target, not a guarantee."""
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -144,7 +144,7 @@ class TestSelectPivots:
     def test_pivots_stay_in_unpadded_prefix(self):
         """With trailing padding, every selected pivot must satisfy
         p + block_size < min_real so targets land on real tokens."""
-        from olmlx.engine.dflash.prepare import _select_pivots
+        from applerum.engine.dflash.prepare import _select_pivots
 
         pad = 0
         block_size = 4
@@ -186,7 +186,7 @@ Expected: ImportError / AttributeError on `_select_pivots` — function not defi
 
 ### - [ ] Step 3: Implement `_select_pivots`
 
-In `olmlx/engine/dflash/prepare.py`, add the following function immediately after `_select_pivot` (which is currently around lines 487–561). Do NOT modify `_select_pivot`.
+In `applerum/engine/dflash/prepare.py`, add the following function immediately after `_select_pivot` (which is currently around lines 487–561). Do NOT modify `_select_pivot`.
 
 ```python
 def _select_pivots(
@@ -286,7 +286,7 @@ Expected: 5/5 PASS.
 ### - [ ] Step 5: Commit
 
 ```bash
-git add olmlx/engine/dflash/prepare.py tests/test_dflash_prepare.py
+git add applerum/engine/dflash/prepare.py tests/test_dflash_prepare.py
 git commit -m "$(cat <<'EOF'
 feat(dflash): add _select_pivots helper for multi-window training
 
@@ -307,7 +307,7 @@ EOF
 ## Task 2: Add `train_windows_per_step` parameter (validation only, no behaviour change)
 
 **Files:**
-- Modify: `olmlx/engine/dflash/prepare.py` (`prepare_dflash_draft` signature + early validation)
+- Modify: `applerum/engine/dflash/prepare.py` (`prepare_dflash_draft` signature + early validation)
 - Test: `tests/test_dflash_prepare.py`
 
 ### - [ ] Step 1: Write the failing validation test
@@ -317,7 +317,7 @@ Append to `tests/test_dflash_prepare.py` (new class or inside an existing valida
 ```python
 class TestTrainWindowsValidation:
     def test_zero_windows_raises(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         cfg_path = _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
         del cfg_path  # config is read from tmp_path/config.json by prepare
@@ -341,7 +341,7 @@ class TestTrainWindowsValidation:
             )
 
     def test_negative_windows_raises(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
         with pytest.raises(ValueError, match="train_windows_per_step"):
@@ -373,7 +373,7 @@ Expected: TypeError on unknown kwarg `train_windows_per_step`.
 
 ### - [ ] Step 3: Add the parameter + validation
 
-In `olmlx/engine/dflash/prepare.py`, modify `prepare_dflash_draft`'s signature to add the new keyword parameter. Find the current parameter list (around lines 579–602) — the new parameter slots in alongside the other training hyperparameters. Update the signature so the relevant region reads:
+In `applerum/engine/dflash/prepare.py`, modify `prepare_dflash_draft`'s signature to add the new keyword parameter. Find the current parameter list (around lines 579–602) — the new parameter slots in alongside the other training hyperparameters. Update the signature so the relevant region reads:
 
 ```python
 def prepare_dflash_draft(
@@ -447,7 +447,7 @@ Expected: both new tests PASS; all existing tests still PASS (the new parameter 
 ### - [ ] Step 5: Commit
 
 ```bash
-git add olmlx/engine/dflash/prepare.py tests/test_dflash_prepare.py
+git add applerum/engine/dflash/prepare.py tests/test_dflash_prepare.py
 git commit -m "$(cat <<'EOF'
 feat(dflash): add train_windows_per_step parameter (validation only)
 
@@ -476,7 +476,7 @@ This is the load-bearing refactor. The training loop in `prepare_dflash_draft` (
 At K=1 the new code path is mathematically identical to the old (single tuple in the list, sum-of-one / 1 = the same scalar).
 
 **Files:**
-- Modify: `olmlx/engine/dflash/prepare.py` (training loop body)
+- Modify: `applerum/engine/dflash/prepare.py` (training loop body)
 - Test: `tests/test_dflash_prepare.py`
 
 ### - [ ] Step 1: Write a K=1 regression test that pins existing behaviour
@@ -492,7 +492,7 @@ class TestK1BitExactness:
         """Train 5 steps with K=1 under a fixed seed, assert loss
         values match a baseline recorded once."""
         import random
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -549,7 +549,7 @@ Expected: PASS (the current code path satisfies the finiteness assertions). Reco
 
 ### - [ ] Step 3: Refactor the training loop
 
-In `olmlx/engine/dflash/prepare.py`, replace the `loss_fn` / `_step` closures and the per-batch body. Read these lines first to anchor where the edits go:
+In `applerum/engine/dflash/prepare.py`, replace the `loss_fn` / `_step` closures and the per-batch body. Read these lines first to anchor where the edits go:
 
 - Closure definitions live around lines 801–840.
 - Per-batch body lives around lines 1006–1112 (pivot selection through `mx.eval` + `real_step` increment).
@@ -758,7 +758,7 @@ Try without this first; only add it if the test fails.
 ### - [ ] Step 6: Commit
 
 ```bash
-git add olmlx/engine/dflash/prepare.py tests/test_dflash_prepare.py
+git add applerum/engine/dflash/prepare.py tests/test_dflash_prepare.py
 git commit -m "$(cat <<'EOF'
 refactor(dflash): restructure training loop around per-window list
 
@@ -798,7 +798,7 @@ class TestMultiWindowTraining:
     and precomputed paths, downgrades gracefully on short ranges."""
 
     def test_k4_long_sequence_trains(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -842,7 +842,7 @@ class TestMultiWindowTraining:
         """When the shared prefix can't fit K windows, the loop uses
         fewer and continues — does NOT advance consecutive_skips."""
         import logging
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -855,7 +855,7 @@ class TestMultiWindowTraining:
                 per_row = mx.arange(2, dtype=mx.int32)[:, None] * 7
                 yield (offsets[None, :] + per_row) % 63 + 1
 
-        with caplog.at_level(logging.DEBUG, logger="olmlx.engine.dflash.prepare"):
+        with caplog.at_level(logging.DEBUG, logger="applerum.engine.dflash.prepare"):
             prepare_dflash_draft(
                 model_path=tmp_path,
                 steps=3,
@@ -887,7 +887,7 @@ class TestMultiWindowTraining:
         returns fewer pivots than requested.
         """
         import logging
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -905,7 +905,7 @@ class TestMultiWindowTraining:
                 pad = mx.zeros((2, 8), dtype=mx.int32)
                 yield mx.concatenate([real, pad], axis=1)
 
-        with caplog.at_level(logging.DEBUG, logger="olmlx.engine.dflash.prepare"):
+        with caplog.at_level(logging.DEBUG, logger="applerum.engine.dflash.prepare"):
             prepare_dflash_draft(
                 model_path=tmp_path,
                 steps=3,
@@ -936,7 +936,7 @@ class TestMultiWindowTraining:
     def test_k4_pad_only_batch_increments_skips(self, tmp_path):
         """All-pad batches with K>1 still skip and increment the
         consecutive_skips counter (same as K=1)."""
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -969,7 +969,7 @@ class TestMultiWindowTraining:
     def test_k4_with_distill(self, tmp_path):
         """Distillation × K=4: target logits captured once, sliced K
         times, loss combines CE + KL per window then averages."""
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1009,7 +1009,7 @@ class TestMultiWindowTraining:
         """Precomputed shards × K=4: hidden state captured once
         per-shard, K windows slice independently."""
         import json
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
 
@@ -1097,11 +1097,11 @@ EOF
 ## Task 5: CLI flag `--train-windows-per-step`
 
 **Files:**
-- Modify: `olmlx/cli.py` (`cmd_dflash_prepare` + argparse spec for `dflash prepare`)
+- Modify: `applerum/cli.py` (`cmd_dflash_prepare` + argparse spec for `dflash prepare`)
 
 ### - [ ] Step 1: Add the argparse argument
 
-In `olmlx/cli.py`, locate the `dflash_prepare_p.add_argument(...)` block for `--use-precomputed` (around line 3205). Add a new argument immediately before it:
+In `applerum/cli.py`, locate the `dflash_prepare_p.add_argument(...)` block for `--use-precomputed` (around line 3205). Add a new argument immediately before it:
 
 ```python
     dflash_prepare_p.add_argument(
@@ -1157,18 +1157,18 @@ Append to `tests/test_dflash_prepare.py`:
 class TestCliArgumentPlumbing:
     def test_train_windows_per_step_default(self):
         """Default value is 1 when the flag is not passed."""
-        from olmlx.cli import _build_parser
+        from applerum.cli import _build_parser
 
         # _build_parser is the internal argparse builder. If it's not
         # named that way in cli.py, fall back to invoking
         # ``argparse`` via the top-level parser path used by
-        # ``olmlx`` itself. Inspect cli.py if the import fails.
+        # ``applerum`` itself. Inspect cli.py if the import fails.
         parser = _build_parser()
         args = parser.parse_args(["dflash", "prepare", "some-model"])
         assert args.train_windows_per_step == 1
 
     def test_train_windows_per_step_explicit(self):
-        from olmlx.cli import _build_parser
+        from applerum.cli import _build_parser
 
         parser = _build_parser()
         args = parser.parse_args(
@@ -1177,7 +1177,7 @@ class TestCliArgumentPlumbing:
         assert args.train_windows_per_step == 4
 ```
 
-If `_build_parser` is not the public name in `olmlx/cli.py`, search for the parser construction (`argparse.ArgumentParser` or similar) and either rename to expose it or adjust the test to drive `subprocess.run([sys.executable, "-m", "olmlx", "dflash", "prepare", ...])` instead. Run `grep -n "ArgumentParser\|_build_parser\|build_parser\|def main" olmlx/cli.py | head -20` to locate.
+If `_build_parser` is not the public name in `applerum/cli.py`, search for the parser construction (`argparse.ArgumentParser` or similar) and either rename to expose it or adjust the test to drive `subprocess.run([sys.executable, "-m", "applerum", "dflash", "prepare", ...])` instead. Run `grep -n "ArgumentParser\|_build_parser\|build_parser\|def main" applerum/cli.py | head -20` to locate.
 
 ### - [ ] Step 4: Run the CLI tests
 
@@ -1190,7 +1190,7 @@ Expected: both PASS. If the parser constructor isn't readily importable, fall ba
 ### - [ ] Step 5: Sanity-check the CLI manually
 
 ```bash
-uv run olmlx dflash prepare --help | grep -A 5 "train-windows-per-step"
+uv run applerum dflash prepare --help | grep -A 5 "train-windows-per-step"
 ```
 
 Expected: the help text for `--train-windows-per-step` is printed.
@@ -1198,9 +1198,9 @@ Expected: the help text for `--train-windows-per-step` is printed.
 ### - [ ] Step 6: Commit
 
 ```bash
-git add olmlx/cli.py tests/test_dflash_prepare.py
+git add applerum/cli.py tests/test_dflash_prepare.py
 git commit -m "$(cat <<'EOF'
-feat(cli): add --train-windows-per-step to olmlx dflash prepare
+feat(cli): add --train-windows-per-step to applerum dflash prepare
 
 Plumbs the new training parameter through the CLI with a default of 1
 (legacy behaviour) and validates >= 1 up front so a bad value fails
@@ -1222,7 +1222,7 @@ EOF
 
 ### - [ ] Step 1: Update the DFlash draft training bullet
 
-Locate the bullet that begins `**DFlash draft training** (\`olmlx dflash prepare\`):` (it sits in the design-decisions list, after `**Speculative decoding**` and before `**EAGLE draft training**`). Append a sentence to the bullet describing multi-window training. Insert after the existing paragraph that ends "...pad targets reach _draft_loss via the trained path; the mask is defensive belt-and-suspenders for genuine pad tokens only." (or wherever the paragraph chain ends — read the section first to find the exact insertion point).
+Locate the bullet that begins `**DFlash draft training** (\`applerum dflash prepare\`):` (it sits in the design-decisions list, after `**Speculative decoding**` and before `**EAGLE draft training**`). Append a sentence to the bullet describing multi-window training. Insert after the existing paragraph that ends "...pad targets reach _draft_loss via the trained path; the mask is defensive belt-and-suspenders for genuine pad tokens only." (or wherever the paragraph chain ends — read the section first to find the exact insertion point).
 
 New text to append at the end of the bullet:
 
@@ -1267,11 +1267,11 @@ Expected: all PASS, no skipped tests except any that were already skipped before
 ### - [ ] Step 2: Run ruff (per repo convention)
 
 ```bash
-uv run ruff check olmlx/engine/dflash/prepare.py olmlx/cli.py tests/test_dflash_prepare.py
-uv run ruff format --check olmlx/engine/dflash/prepare.py olmlx/cli.py tests/test_dflash_prepare.py
+uv run ruff check applerum/engine/dflash/prepare.py applerum/cli.py tests/test_dflash_prepare.py
+uv run ruff format --check applerum/engine/dflash/prepare.py applerum/cli.py tests/test_dflash_prepare.py
 ```
 
-Expected: clean. If `ruff format --check` reports differences, run `uv run ruff format olmlx/engine/dflash/prepare.py olmlx/cli.py tests/test_dflash_prepare.py` and amend the affected commit (or add a separate "style" commit).
+Expected: clean. If `ruff format --check` reports differences, run `uv run ruff format applerum/engine/dflash/prepare.py applerum/cli.py tests/test_dflash_prepare.py` and amend the affected commit (or add a separate "style" commit).
 
 ### - [ ] Step 3: Inspect the commit graph
 
@@ -1286,7 +1286,7 @@ Expected: 5 (or 6 if a style commit was needed) commits since the spec doc, each
 ```bash
 gh pr create --title "DFlash: multi-window training (#382)" --body "$(cat <<'EOF'
 ## Summary
-- Adds `--train-windows-per-step N` to `olmlx dflash prepare`.
+- Adds `--train-windows-per-step N` to `applerum dflash prepare`.
 - Trains on N non-overlapping masked windows per batch in a single optimizer step, reusing one target forward.
 - K=1 (default) is bit-exact with the prior single-window behaviour.
 
@@ -1296,7 +1296,7 @@ Closes #382.
 - [ ] `uv run pytest tests/test_dflash_prepare.py -v` — all PASS, including the new `TestSelectPivots`, `TestTrainWindowsValidation`, `TestK1BitExactness`, `TestMultiWindowTraining`, `TestCliArgumentPlumbing` classes.
 - [ ] `uv run pytest tests/test_dflash.py tests/test_dflash_distill.py tests/test_dflash_precompute.py -v` — no regressions.
 - [ ] `uv run ruff check && uv run ruff format --check` clean.
-- [ ] Manual: `uv run olmlx dflash prepare --help | grep train-windows-per-step` shows the flag.
+- [ ] Manual: `uv run applerum dflash prepare --help | grep train-windows-per-step` shows the flag.
 - [ ] (Optional, not part of this PR's acceptance) Empirical benchmark: K=4 on a real 27B–35B target produces a draft with at least the K=1 acceptance rate at fewer wall-clock seconds per N optimizer steps.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

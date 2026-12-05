@@ -12,8 +12,8 @@ import mlx.core as mx
 from huggingface_hub import snapshot_download
 from mlx_lm import load
 
-from olmlx.engine.mtp.decoder import MTPDecoder
-from olmlx.engine.mtp.draft_model import MTPConfig, load_mtp_draft
+from applerum.engine.mtp.decoder import MTPDecoder
+from applerum.engine.mtp.draft_model import MTPConfig, load_mtp_draft
 
 TARGET = "unsloth/Qwen3.6-27B-MLX-8bit"
 HEAD = "mlx-community/Qwen3.6-27B-MTP-4bit"

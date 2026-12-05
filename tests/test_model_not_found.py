@@ -59,7 +59,7 @@ class TestUnknownModel404:
 
     def test_is_value_error_subclass(self):
         # Legacy ``except ValueError`` callers keep working.
-        from olmlx.engine.model_manager import ModelNotFoundError
+        from applerum.engine.model_manager import ModelNotFoundError
 
         assert issubclass(ModelNotFoundError, ValueError)
 

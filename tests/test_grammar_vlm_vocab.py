@@ -2,7 +2,7 @@
 
 import types
 
-from olmlx.engine.inference import _resolve_model_vocab_size
+from applerum.engine.inference import _resolve_model_vocab_size
 
 
 class _Weight:

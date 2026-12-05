@@ -12,11 +12,11 @@ def test_span_disabled_returns_noop_singleton():
     dev dependency makes ``opentelemetry-api`` importable, which silently
     activates an unrelated third-party library's optional OTel integration at
     pytest-collection time — so the shared interpreter may already hold otel-api
-    modules through no fault of olmlx. The authoritative zero-import guarantee
+    modules through no fault of applerum. The authoritative zero-import guarantee
     (AC #2) is asserted in a clean subprocess by
     ``test_off_path_never_imports_opentelemetry``.
     """
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()  # ensure clean disabled state
 
@@ -37,7 +37,7 @@ def test_span_disabled_returns_noop_singleton():
 
 
 def test_noop_span_is_a_context_manager_returning_self():
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()
     cm = tracing.span("x", foo="bar")
@@ -56,7 +56,7 @@ def otel_memory_exporter():
         InMemorySpanExporter,
     )
 
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
@@ -117,7 +117,7 @@ def test_cross_thread_child_nests_under_parent(otel_memory_exporter):
 
 
 def test_context_helpers_are_noops_when_disabled():
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()
     ctx = tracing.current_context()
@@ -141,7 +141,7 @@ def test_log_record_gets_trace_ids_when_span_active(otel_memory_exporter):
     root.addHandler(handler)
     try:
         with tracing.span("work"):
-            logging.getLogger("olmlx").warning("inside span")
+            logging.getLogger("applerum").warning("inside span")
     finally:
         root.removeHandler(handler)
 
@@ -152,10 +152,10 @@ def test_log_record_gets_trace_ids_when_span_active(otel_memory_exporter):
 def test_log_filter_not_installed_when_disabled():
     import logging
 
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()
-    record = logging.LogRecord("olmlx", logging.INFO, __file__, 1, "msg", None, None)
+    record = logging.LogRecord("applerum", logging.INFO, __file__, 1, "msg", None, None)
     # No filter installed → attribute absent.
     assert not hasattr(record, "trace_id")
 
@@ -166,7 +166,7 @@ def test_off_path_never_imports_opentelemetry():
     import subprocess
 
     code = (
-        "import sys; import olmlx.utils.tracing as t; "
+        "import sys; import applerum.utils.tracing as t; "
         "t.shutdown_tracing(); "
         "[t.span('s', a=1).__enter__() or t.span('s').__exit__(None,None,None) "
         "for _ in range(3)]; "

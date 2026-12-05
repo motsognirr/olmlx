@@ -7,7 +7,7 @@
 
 ## Baseline
 
-Measured on 2026-04-17 via `olmlx.bench.api_bench` against a running server (p50 across 2 runs per cell):
+Measured on 2026-04-17 via `applerum.bench.api_bench` against a running server (p50 across 2 runs per cell):
 
 | api | mode | prompt | decode tok/s | TTFT (ms) | total (ms) |
 |---|---|---|---|---|---|
@@ -21,7 +21,7 @@ Measured on 2026-04-17 via `olmlx.bench.api_bench` against a running server (p50
 
 Steady-state decode is **~9–11 tok/s** (ollama) and **~13–17 tok/s** (openai stream). `factual` tok/s is dominated by TTFT because outputs are 8 tokens.
 
-Full JSON baseline: `~/.olmlx/bench/api_bench_20260417T191157Z.json`.
+Full JSON baseline: `~/.applerum/bench/api_bench_20260417T191157Z.json`.
 
 ## Problem Statement
 
@@ -51,10 +51,10 @@ Profiling (via code audit, not runtime profiler) identified four per-token overh
 Four surgical edits in four files. No new modules, no API changes, no config changes. All changes sit behind the existing `flash_moe` and `kv_cache_quant` feature flags.
 
 ```
-olmlx/engine/flash/flash_moe.py         ← A + E
-olmlx/engine/flash/moe_weight_store.py  ← B + LUT build
-olmlx/engine/turboquant_cache.py        ← D
-olmlx/engine/turboquant.py              ← D (minor: helper for per-row dequant)
+applerum/engine/flash/flash_moe.py         ← A + E
+applerum/engine/flash/moe_weight_store.py  ← B + LUT build
+applerum/engine/turboquant_cache.py        ← D
+applerum/engine/turboquant.py              ← D (minor: helper for per-row dequant)
 ```
 
 Each optimization is independent; can be landed as a stacked PR set or a single PR with one commit per optimization.
@@ -190,7 +190,7 @@ self._value_dequant: mx.array | None = None
 
 **Throughput:**
 - Re-run the identical `api_bench` invocation used for the baseline.
-- Compare p50 tok/s and TTFT per cell against `~/.olmlx/bench/api_bench_20260417T191157Z.json`.
+- Compare p50 tok/s and TTFT per cell against `~/.applerum/bench/api_bench_20260417T191157Z.json`.
 - Acceptance: no cell regresses more than 2%; `coding` and `reasoning` decode p50 improves.
 
 **Quality spot-check:**

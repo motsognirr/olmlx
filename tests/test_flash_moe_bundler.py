@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.flash.moe_bundler — MoE expert weight bundling."""
+"""Tests for applerum.engine.flash.moe_bundler — MoE expert weight bundling."""
 
 import json
 from pathlib import Path
@@ -166,7 +166,7 @@ class TestBundleMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, output_dir)
 
@@ -185,7 +185,7 @@ class TestBundleMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, output_dir)
 
@@ -199,7 +199,7 @@ class TestBundleMoeExperts:
         model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 1, 0, tmp_path)
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MOE_HEADER_SIZE,
             bundle_moe_experts,
             parse_moe_header,
@@ -226,7 +226,7 @@ class TestBundleMoeExperts:
 
         from safetensors.numpy import load_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         original = load_file(str(model_dir / "model.safetensors"))
         gate_w = original["model.layers.0.mlp.switch_mlp.gate_proj.weight"]
@@ -273,7 +273,7 @@ class TestBundleMoeExperts:
 
         from safetensors.numpy import load_file
 
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             bundle_moe_experts,
             parse_moe_header,
             MOE_HEADER_SIZE,
@@ -352,7 +352,7 @@ class TestBundleMoeExperts:
 
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MOE_HEADER_SIZE,
             bundle_moe_experts,
             parse_moe_header,
@@ -376,7 +376,7 @@ class TestBundleMoeExperts:
         model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 1, 0, tmp_path)
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, output_dir)
         layout = layouts[0]
@@ -393,7 +393,7 @@ class TestBundleMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
@@ -468,7 +468,7 @@ class TestBundleMoeExperts:
 
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, output_dir)
 
@@ -486,7 +486,7 @@ class TestBundleMoeExperts:
 
         from unittest.mock import patch
 
-        from olmlx.engine.flash.moe_bundler import _shard_cache, bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import _shard_cache, bundle_moe_experts
 
         with patch("mlx.core.clear_cache") as mock_clear:
             bundle_moe_experts(model_dir, output_dir)
@@ -590,7 +590,7 @@ class TestBundleMiniMaxMoeExperts:
             hidden, inter, experts, 1, tmp_path
         )
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, tmp_path / "flash_moe")
 
@@ -607,7 +607,7 @@ class TestBundleMiniMaxMoeExperts:
 
         from safetensors.numpy import load_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         original = load_file(str(model_dir / "model.safetensors"))
         gate_w = original["model.layers.0.block_sparse_moe.switch_mlp.gate_proj.weight"]
@@ -632,7 +632,7 @@ class TestBundleMiniMaxMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MOE_HEADER_SIZE,
             bundle_moe_experts,
             parse_moe_header,
@@ -696,7 +696,7 @@ class TestBundleMiniMaxMoeExperts:
         }
         (model_dir / "config.json").write_text(json.dumps(config))
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, tmp_path / "flash_moe")
         assert 0 in layouts
@@ -830,7 +830,7 @@ class TestBundleNemotronMoeExperts:
             hidden, inter, experts, 6, self.PATTERN, tmp_path
         )
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, tmp_path / "flash_moe")
 
@@ -845,7 +845,7 @@ class TestBundleNemotronMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, output_dir)
 
@@ -863,7 +863,7 @@ class TestBundleNemotronMoeExperts:
 
         from safetensors.numpy import load_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         original = load_file(str(model_dir / "model.safetensors"))
         fc1_w = original["backbone.layers.1.mixer.switch_mlp.fc1.weight"]
@@ -900,7 +900,7 @@ class TestBundleNemotronMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MOE_HEADER_SIZE,
             bundle_moe_experts,
             parse_moe_header,
@@ -922,7 +922,7 @@ class TestBundleNemotronMoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
@@ -980,7 +980,7 @@ class TestBundleNemotronMoeExperts:
         }
         (model_dir / "config.json").write_text(json.dumps(config))
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, output_dir=tmp_path / "flash_moe")
         assert 1 in layouts
@@ -1096,7 +1096,7 @@ class TestBundleGemma4MoeExperts:
             hidden, inter, experts, 1, tmp_path
         )
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, tmp_path / "flash_moe")
 
@@ -1113,7 +1113,7 @@ class TestBundleGemma4MoeExperts:
 
         from safetensors.numpy import load_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         original = load_file(str(model_dir / "model.safetensors"))
         gate_w = original[
@@ -1140,7 +1140,7 @@ class TestBundleGemma4MoeExperts:
         )
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MOE_HEADER_SIZE,
             bundle_moe_experts,
             parse_moe_header,
@@ -1238,7 +1238,7 @@ class TestBundleHeterogeneousMoeExperts:
         model_dir = _make_synthetic_heterogeneous_moe_weights(
             hidden, inter, experts, tmp_path
         )
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         layouts = bundle_moe_experts(model_dir, tmp_path / "flash_moe")
 
@@ -1255,7 +1255,7 @@ class TestBundleHeterogeneousMoeExperts:
             hidden, inter, experts, tmp_path
         )
         output_dir = tmp_path / "flash_moe"
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MOE_HEADER_SIZE,
             bundle_moe_experts,
             parse_moe_header,
@@ -1281,7 +1281,7 @@ class TestBundleHeterogeneousMoeExperts:
             hidden, inter, experts, tmp_path
         )
         output_dir = tmp_path / "flash_moe"
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
@@ -1307,7 +1307,7 @@ class TestBundleHeterogeneousMoeExperts:
         output_dir = tmp_path / "flash_moe"
         from safetensors.numpy import load_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         original = load_file(str(model_dir / "model.safetensors"))
         layouts = bundle_moe_experts(model_dir, output_dir)
@@ -1331,7 +1331,7 @@ class TestBundleHeterogeneousMoeExperts:
         """_quant_params_from_manifest should raise on an unsupported bit-width."""
         from safetensors.numpy import save_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         # Craft a weight where packed_in doesn't correspond to any valid bit-width.
         # hidden=64, packed_in=7 → bits = round(32*7/64) = round(3.5) = 4 — that's valid,
@@ -1389,7 +1389,7 @@ class TestBundleHeterogeneousMoeExperts:
         """_quant_params_from_manifest should raise when scales are absent for quantized weights."""
         from safetensors.numpy import save_file
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         rng = np.random.RandomState(0)
         hidden, inter, experts = 64, 32, 4
@@ -1438,7 +1438,7 @@ class TestShardCacheCleanup:
 
     def test_shard_cache_empty_after_bundle(self, tmp_path):
         """_shard_cache should be empty after bundle_moe_experts completes."""
-        from olmlx.engine.flash.moe_bundler import _shard_cache, bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import _shard_cache, bundle_moe_experts
 
         hidden, inter, experts = 64, 32, 4
         model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 1, 0, tmp_path)
@@ -1452,7 +1452,7 @@ class TestShardCacheCleanup:
 
     def test_shard_cache_empty_after_sequential_bundles(self, tmp_path):
         """_shard_cache should not accumulate across sequential bundle calls."""
-        from olmlx.engine.flash.moe_bundler import _shard_cache, bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import _shard_cache, bundle_moe_experts
 
         for i in range(3):
             sub = tmp_path / f"run_{i}"
@@ -1466,7 +1466,7 @@ class TestShardCacheCleanup:
 
     def test_shard_cache_bounded_during_load(self, tmp_path):
         """_shard_cache should respect max size during tensor loading."""
-        from olmlx.engine.flash.moe_bundler import (
+        from applerum.engine.flash.moe_bundler import (
             MAX_SHARD_CACHE_SIZE,
             _clear_shard_cache,
             _load_tensor,
@@ -1508,7 +1508,7 @@ class TestDetectMoeLayersEnum:
     """Step-3.5-Flash declares MoE layers via explicit moe_layers_enum string."""
 
     def test_moe_layers_enum_parsed(self):
-        from olmlx.engine.flash.moe_bundler import _detect_moe_layers
+        from applerum.engine.flash.moe_bundler import _detect_moe_layers
 
         config = {
             "num_hidden_layers": 6,
@@ -1521,7 +1521,7 @@ class TestDetectMoeLayersEnum:
 
     def test_moe_layers_enum_empty_string_falls_through(self):
         """Empty moe_layers_enum falls back to freq-based detection."""
-        from olmlx.engine.flash.moe_bundler import _detect_moe_layers
+        from applerum.engine.flash.moe_bundler import _detect_moe_layers
 
         config = {
             "num_hidden_layers": 4,
@@ -1533,7 +1533,7 @@ class TestDetectMoeLayersEnum:
 
     def test_moe_layers_enum_out_of_bounds_raises(self):
         """Indices >= num_hidden_layers should raise clear ValueError."""
-        from olmlx.engine.flash.moe_bundler import _detect_moe_layers
+        from applerum.engine.flash.moe_bundler import _detect_moe_layers
 
         config = {
             "num_hidden_layers": 4,
@@ -1547,7 +1547,7 @@ def test_synthesized_index_rejects_corrupt_shard(tmp_path):
     """A garbage header length must name the shard, not allocate or raise struct.error."""
     import struct
 
-    from olmlx.engine.flash.moe_bundler import _load_safetensors_index
+    from applerum.engine.flash.moe_bundler import _load_safetensors_index
 
     (tmp_path / "model-00001.safetensors").write_bytes(struct.pack("<Q", 2**40) + b"{}")
     (tmp_path / "model-00002.safetensors").write_bytes(b"\x02")
@@ -1559,7 +1559,7 @@ def test_synthesized_index_caps_header_on_large_shard(tmp_path, monkeypatch):
     """A header length within the file but above the cap is rejected before reading."""
     import struct
 
-    from olmlx.engine.flash import moe_bundler
+    from applerum.engine.flash import moe_bundler
 
     monkeypatch.setattr(moe_bundler, "_MAX_HEADER_BYTES", 1024)
     (tmp_path / "model-00001.safetensors").write_bytes(
@@ -1574,7 +1574,7 @@ def test_synthesized_index_ignores_non_model_safetensors(tmp_path):
     """Only model*.safetensors count as shards, as in mlx-lm's loader."""
     from safetensors.numpy import save_file
 
-    from olmlx.engine.flash.moe_bundler import _load_safetensors_index
+    from applerum.engine.flash.moe_bundler import _load_safetensors_index
 
     save_file(
         {"a": np.zeros(2, np.float16)},
@@ -1596,7 +1596,7 @@ def test_synthesized_index_ignores_non_model_safetensors(tmp_path):
 def test_synthesized_index_rejects_non_object_header(tmp_path):
     import struct
 
-    from olmlx.engine.flash.moe_bundler import _load_safetensors_index
+    from applerum.engine.flash.moe_bundler import _load_safetensors_index
 
     (tmp_path / "model-00001.safetensors").write_bytes(struct.pack("<Q", 2) + b"[]")
     (tmp_path / "model-00002.safetensors").write_bytes(struct.pack("<Q", 2) + b"{}")

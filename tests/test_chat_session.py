@@ -1,13 +1,13 @@
-"""Tests for olmlx.chat.session."""
+"""Tests for applerum.chat.session."""
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.session import ChatSession
-from olmlx.chat.skills import SkillManager
-from olmlx.chat.tool_safety import ToolPolicy, ToolSafetyConfig, ToolSafetyPolicy
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.chat.config import ChatConfig
+from applerum.chat.session import ChatSession
+from applerum.chat.skills import SkillManager
+from applerum.chat.tool_safety import ToolPolicy, ToolSafetyConfig, ToolSafetyPolicy
+from applerum.engine.template_caps import TemplateCaps
 
 
 def _make_session(
@@ -46,41 +46,41 @@ class TestExtractThinkingContent:
     """Tests for _extract_thinking_content helper."""
 
     def test_closed_think_block(self):
-        from olmlx.chat.session import _extract_thinking_content
+        from applerum.chat.session import _extract_thinking_content
 
         assert _extract_thinking_content("<think>hello</think>world") == "hello"
 
     def test_unclosed_think_block(self):
-        from olmlx.chat.session import _extract_thinking_content
+        from applerum.chat.session import _extract_thinking_content
 
         assert _extract_thinking_content("<think>partial") == "partial"
 
     def test_no_think_block(self):
-        from olmlx.chat.session import _extract_thinking_content
+        from applerum.chat.session import _extract_thinking_content
 
         assert _extract_thinking_content("just text") == ""
 
     def test_empty_think_block(self):
-        from olmlx.chat.session import _extract_thinking_content
+        from applerum.chat.session import _extract_thinking_content
 
         assert _extract_thinking_content("<think></think>rest") == ""
 
     def test_multiple_think_blocks(self):
-        from olmlx.chat.session import _extract_thinking_content
+        from applerum.chat.session import _extract_thinking_content
 
         text = "<think>first</think>middle<think>second</think>end"
         assert _extract_thinking_content(text) == "firstsecond"
 
     def test_implicit_thinking_with_close_tag_only(self):
         """Handle template-injected <think> — output has </think> but no <think>."""
-        from olmlx.chat.session import _extract_thinking_content
+        from applerum.chat.session import _extract_thinking_content
 
         text = "Thinking content here</think>The answer"
         assert _extract_thinking_content(text) == "Thinking content here"
 
     def test_implicit_thinking_strip(self):
         """_strip_thinking should handle </think> without <think>."""
-        from olmlx.chat.session import _strip_thinking
+        from applerum.chat.session import _strip_thinking
 
         text = "Thinking content here</think>The answer"
         assert _strip_thinking(text) == "The answer"
@@ -101,7 +101,7 @@ class TestImplicitThinkingStreaming:
             yield {"text": "The answer is 42", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -128,7 +128,7 @@ class TestImplicitThinkingStreaming:
             yield {"text": "Still thinking...", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -146,7 +146,7 @@ class TestImplicitThinkingStreaming:
             yield {"text": "I am thinking</think>The answer", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -174,7 +174,7 @@ class TestImplicitThinkingStreaming:
             yield {"text": "The visible answer.", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -197,7 +197,7 @@ class TestImplicitThinkingStreaming:
             yield {"text": "Direct answer.", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -217,7 +217,7 @@ class TestImplicitThinkingStreaming:
             yield {"text": "Plain answer with no thinking", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -254,7 +254,7 @@ class TestAgentLoop:
             yield {"text": " world", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Hi"):
                 events.append(event)
@@ -283,7 +283,7 @@ class TestAgentLoop:
             yield {"text": "<think>Let me think</think>The answer is 42", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("What is the answer?"):
                 events.append(event)
@@ -315,7 +315,7 @@ class TestAgentLoop:
             yield {"text": "The answer", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -373,7 +373,7 @@ class TestAgentLoop:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -418,7 +418,7 @@ class TestAgentLoop:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             async for _event in session.send_message("Read /tmp/test.txt"):
@@ -455,7 +455,7 @@ class TestAgentLoop:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -499,7 +499,7 @@ class TestAgentLoop:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -527,7 +527,7 @@ class TestAgentLoop:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_stream(*a, **kw),
         ):
             events = []
@@ -548,7 +548,7 @@ class TestAgentLoop:
             yield {"text": "Hello", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Hi"):
                 events.append(event)
@@ -604,7 +604,7 @@ class TestStreamingThinking:
             yield {"text": "The answer", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -635,7 +635,7 @@ class TestStreamingThinking:
             yield {"text": "Just a response", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -654,7 +654,7 @@ class TestStreamingThinking:
             yield {"text": "<think>Partial thinking content", "done": False}
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -679,7 +679,7 @@ class TestStreamingThinking:
             }
             yield {"text": "", "done": True, "stats": MagicMock()}
 
-        with patch("olmlx.chat.session.generate_chat", return_value=fake_stream()):
+        with patch("applerum.chat.session.generate_chat", return_value=fake_stream()):
             events = []
             async for event in session.send_message("Q"):
                 events.append(event)
@@ -714,7 +714,7 @@ class TestRepetitionOptions:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_stream(*a, **kw),
         ):
             async for _ in session.send_message("Hi"):
@@ -738,7 +738,7 @@ class TestRepetitionOptions:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_stream(*a, **kw),
         ):
             async for _ in session.send_message("Hi"):
@@ -763,7 +763,7 @@ class TestRepetitionDetection:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_stream(*a, **kw),
         ):
             events = []
@@ -790,7 +790,7 @@ class TestRepetitionDetection:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_stream(*a, **kw),
         ):
             events = []
@@ -857,7 +857,7 @@ class TestSkillIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -905,7 +905,7 @@ class TestSkillIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -996,7 +996,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1030,7 +1030,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1079,7 +1079,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1118,7 +1118,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1159,7 +1159,7 @@ class TestToolSafetyIntegration:
         mcp.call_tool = AsyncMock(side_effect=call_tool_with_cancel)
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1223,7 +1223,7 @@ class TestToolSafetyIntegration:
 
         with (
             patch(
-                "olmlx.chat.session.generate_chat",
+                "applerum.chat.session.generate_chat",
                 side_effect=lambda *a, **kw: fake_generate(),
             ),
             patch.object(
@@ -1289,7 +1289,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1329,7 +1329,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1372,7 +1372,7 @@ class TestToolSafetyIntegration:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1838,7 +1838,7 @@ class TestConsecutiveToolFailures:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1899,7 +1899,7 @@ class TestConsecutiveToolFailures:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -1953,7 +1953,7 @@ class TestConsecutiveToolFailures:
                 yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -2068,7 +2068,7 @@ class TestDanglingToolCalls:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []

@@ -1,6 +1,6 @@
 """top_k-first sampling filter: same token support, without a full-vocab sort.
 
-olmlx's default sampling (Ollama parity, #646) sets ``top_k=40`` and
+applerum's default sampling (Ollama parity, #646) sets ``top_k=40`` and
 ``top_p=0.9``. The filters used to run in mlx-lm's order (top_p, min_p,
 top_k), so every sampled token paid an ``argsort`` over the whole vocabulary
 (150k-260k entries): ~0.3 ms/token, -11% decode on Qwen3-0.6B and -5% on
@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 from mlx_lm.sample_utils import apply_min_p, apply_top_k, apply_top_p
 
-from olmlx.engine import generation_options
-from olmlx.engine.generation_options import _make_thread_safe_sampler
+from applerum.engine import generation_options
+from applerum.engine.generation_options import _make_thread_safe_sampler
 
 
 def _on_fresh_thread(fn):
@@ -71,7 +71,7 @@ class TestFilterTopKFirst:
     @pytest.mark.parametrize(
         "top_k,top_p,min_p",
         [
-            (40, 0.9, 0.0),  # olmlx defaults
+            (40, 0.9, 0.0),  # applerum defaults
             (4, 0.8, 0.0),  # top_p cut lands inside the k candidates
             (3, 0.99, 0.0),  # top_k is the binding filter
             (40, 0.0, 0.0),  # top_p disabled

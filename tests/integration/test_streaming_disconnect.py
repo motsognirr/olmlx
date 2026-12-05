@@ -74,7 +74,7 @@ class TestStreamingDisconnect:
         error_stream = make_error_stream([{"text": "Hello"}], error_msg="GPU exploded")
 
         with patch(
-            "olmlx.routers.generate.generate_completion",
+            "applerum.routers.generate.generate_completion",
             return_value=error_stream,
         ):
             resp = await integration_ctx.client.post(
@@ -94,7 +94,7 @@ class TestStreamingDisconnect:
         error_stream = make_error_stream([{"text": "Hello"}], error_msg="GPU exploded")
 
         with patch(
-            "olmlx.routers.chat.generate_chat",
+            "applerum.routers.chat.generate_chat",
             return_value=error_stream,
         ):
             resp = await integration_ctx.client.post(
@@ -113,7 +113,7 @@ class TestStreamingDisconnect:
         error_stream = make_error_stream([{"text": "Hello"}], error_msg="GPU exploded")
 
         with patch(
-            "olmlx.routers.openai.generate_chat",
+            "applerum.routers.openai.generate_chat",
             return_value=error_stream,
         ):
             resp = await integration_ctx.client.post(

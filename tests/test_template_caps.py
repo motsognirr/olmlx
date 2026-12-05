@@ -1,8 +1,8 @@
-"""Tests for olmlx.engine.template_caps."""
+"""Tests for applerum.engine.template_caps."""
 
 from unittest.mock import MagicMock
 
-from olmlx.engine.template_caps import TemplateCaps, detect_caps
+from applerum.engine.template_caps import TemplateCaps, detect_caps
 
 
 class TestTemplateCaps:

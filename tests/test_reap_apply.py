@@ -6,12 +6,12 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.reap.apply import (
+from applerum.engine.reap.apply import (
     ReapApplyError,
     apply_plan,
     rewrite_config_num_experts,
 )
-from olmlx.engine.reap.plan import ReapPlan
+from applerum.engine.reap.plan import ReapPlan
 from tests.reap_factories import (
     make_tiny_deepseek_v3,
     make_tiny_gpt_oss,
@@ -122,7 +122,7 @@ class TestUniformPrune:
         assert (out / "tokenizer_config.json").exists()
 
     def test_store_internal_artifacts_not_copied(self, tmp_path):
-        """A stale manifest.json / .downloading marker in the source (olmlx
+        """A stale manifest.json / .downloading marker in the source (applerum
         store metadata) must not leak into the pruned artifact — a copied
         manifest misidentifies the output as the unpruned base model."""
         src, _ = _save(make_tiny_qwen3_moe, "qwen3_moe", tmp_path)

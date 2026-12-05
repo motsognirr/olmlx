@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-04-17-qwen3-coder-throughput-design.md`
 
-**Baseline:** `~/.olmlx/bench/api_bench_20260417T191157Z.json` — decode p50 ~9-11 tok/s (ollama) / 13-17 tok/s (openai) for coding+reasoning prompts.
+**Baseline:** `~/.applerum/bench/api_bench_20260417T191157Z.json` — decode p50 ~9-11 tok/s (ollama) / 13-17 tok/s (openai) for coding+reasoning prompts.
 
 ---
 
@@ -18,9 +18,9 @@
 
 | Path | Role | Change |
 |---|---|---|
-| `olmlx/engine/flash/moe_weight_store.py` | SSD expert loader | Add `remap_lut` field to `LoadedExperts`; switch to `as_completed` for parallel I/O |
-| `olmlx/engine/flash/flash_moe.py` | Runtime MoE dispatch | Replace Python-list remap with `mx.take` using device-side LUT |
-| `olmlx/engine/turboquant_cache.py` | KV cache | Add dequantized side buffer; dequantize only new tokens per step |
+| `applerum/engine/flash/moe_weight_store.py` | SSD expert loader | Add `remap_lut` field to `LoadedExperts`; switch to `as_completed` for parallel I/O |
+| `applerum/engine/flash/flash_moe.py` | Runtime MoE dispatch | Replace Python-list remap with `mx.take` using device-side LUT |
+| `applerum/engine/turboquant_cache.py` | KV cache | Add dequantized side buffer; dequantize only new tokens per step |
 | `tests/test_flash_moe_weight_store.py` | LoadedExperts tests | New test for `remap_lut` correctness + `as_completed` ordering |
 | `tests/test_flash_moe.py` | FlashMoE tests | New test asserting `mx.take` remap matches reference Python path |
 | `tests/test_turboquant.py` | KV cache tests | New tests for incremental dequant equivalence across N, bits, resize, trim |
@@ -30,7 +30,7 @@
 ### Task 1: Add `remap_lut` field to `LoadedExperts`
 
 **Files:**
-- Modify: `olmlx/engine/flash/moe_weight_store.py` — `LoadedExperts` dataclass + `load_experts()`
+- Modify: `applerum/engine/flash/moe_weight_store.py` — `LoadedExperts` dataclass + `load_experts()`
 - Test: `tests/test_flash_moe_weight_store.py` — `TestFlashMoeWeightStore`
 
 - [ ] **Step 1: Write the failing test**
@@ -40,9 +40,9 @@ Append to `tests/test_flash_moe_weight_store.py`, inside `class TestFlashMoeWeig
 ```python
     def test_load_experts_provides_remap_lut(self, tmp_path):
         """LoadedExperts.remap_lut maps global expert indices to local stack positions."""
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
         from tests.test_flash_moe_bundler import _make_synthetic_moe_weights
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
         import mlx.core as mx
 
         model_dir = _make_synthetic_moe_weights(
@@ -78,7 +78,7 @@ Expected: FAIL with `AttributeError: 'LoadedExperts' object has no attribute 're
 
 - [ ] **Step 3: Extend the `LoadedExperts` dataclass**
 
-In `olmlx/engine/flash/moe_weight_store.py`, add one field to the `LoadedExperts` dataclass (currently ends with `expert_index_map: dict[int, int] = field(default_factory=dict)`):
+In `applerum/engine/flash/moe_weight_store.py`, add one field to the `LoadedExperts` dataclass (currently ends with `expert_index_map: dict[int, int] = field(default_factory=dict)`):
 
 ```python
     remap_lut: mx.array | None = None
@@ -86,7 +86,7 @@ In `olmlx/engine/flash/moe_weight_store.py`, add one field to the `LoadedExperts
 
 - [ ] **Step 4: Populate `remap_lut` inside `load_experts`**
 
-In `olmlx/engine/flash/moe_weight_store.py`, function `load_experts`, replace the return-statement block (the `return LoadedExperts(...)` call near the end) with a version that builds the LUT from `expert_index_map` right before the return:
+In `applerum/engine/flash/moe_weight_store.py`, function `load_experts`, replace the return-statement block (the `return LoadedExperts(...)` call near the end) with a version that builds the LUT from `expert_index_map` right before the return:
 
 ```python
         # Build device-side expert remap LUT: global expert idx -> local stack pos.
@@ -128,7 +128,7 @@ Expected: PASS (all tests in file, including the new one).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_weight_store.py tests/test_flash_moe_weight_store.py
+git add applerum/engine/flash/moe_weight_store.py tests/test_flash_moe_weight_store.py
 git commit -m "perf(flash-moe): add remap_lut to LoadedExperts
 
 Device-side lookup table mapping global expert index to local stack
@@ -142,7 +142,7 @@ via mx.take instead of a Python list comprehension."
 ### Task 2: Vectorize `FlashMoE.__call__` remap with `mx.take`
 
 **Files:**
-- Modify: `olmlx/engine/flash/flash_moe.py` — `FlashMoE.__call__` lines 77-90
+- Modify: `applerum/engine/flash/flash_moe.py` — `FlashMoE.__call__` lines 77-90
 - Test: `tests/test_flash_moe.py` — add bit-equal test vs reference path
 
 - [ ] **Step 1: Write the failing test**
@@ -223,7 +223,7 @@ Expected: PASS (the current code *is* the reference; this test pins output ident
 
 - [ ] **Step 3: Swap `FlashMoE.__call__` to use `mx.take` on the LUT**
 
-In `olmlx/engine/flash/flash_moe.py`, function `FlashMoE.__call__`, replace lines 77-90 (the `# Collect unique expert indices...` block through the `.reshape(B, L, K)` end of the `remap` assignment):
+In `applerum/engine/flash/flash_moe.py`, function `FlashMoE.__call__`, replace lines 77-90 (the `# Collect unique expert indices...` block through the `.reshape(B, L, K)` end of the `remap` assignment):
 
 ```python
         # Collect unique expert indices for the SSD read list (Python-side, one eval per layer).
@@ -240,7 +240,7 @@ In `olmlx/engine/flash/flash_moe.py`, function `FlashMoE.__call__`, replace line
         remap = mx.take(loaded.remap_lut, inds.astype(mx.uint32))
 ```
 
-Do NOT remove the `idx_map = loaded.expert_index_map` line below it — wait, it's inside the block being replaced. Confirm via `grep -n "idx_map" olmlx/engine/flash/flash_moe.py` — there should be zero remaining references after this edit.
+Do NOT remove the `idx_map = loaded.expert_index_map` line below it — wait, it's inside the block being replaced. Confirm via `grep -n "idx_map" applerum/engine/flash/flash_moe.py` — there should be zero remaining references after this edit.
 
 - [ ] **Step 4: Run the bit-equal test and the full flash-MoE suite**
 
@@ -264,7 +264,7 @@ Expected: PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/flash/flash_moe.py tests/test_flash_moe.py
+git add applerum/engine/flash/flash_moe.py tests/test_flash_moe.py
 git commit -m "perf(flash-moe): vectorize expert remap with mx.take
 
 Replace per-element Python dict lookup + mx.array allocation in
@@ -279,7 +279,7 @@ for Qwen3-Coder-Next). Bit-equal to the previous path."
 ### Task 3: Parallel I/O via `as_completed`
 
 **Files:**
-- Modify: `olmlx/engine/flash/moe_weight_store.py` — `load_experts()` future loop
+- Modify: `applerum/engine/flash/moe_weight_store.py` — `load_experts()` future loop
 - Test: `tests/test_flash_moe_weight_store.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -291,8 +291,8 @@ Append to `tests/test_flash_moe_weight_store.py` inside `class TestFlashMoeWeigh
         """load_experts must return correct stacked weights even if futures complete
         in a different order than submission."""
         import time
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
         from tests.test_flash_moe_bundler import _make_synthetic_moe_weights
         import mlx.core as mx
 
@@ -339,7 +339,7 @@ Expected: PASS (current code already iterates `expert_indices` in order during s
 
 - [ ] **Step 3: Switch to `as_completed`**
 
-In `olmlx/engine/flash/moe_weight_store.py`, at the top of the file, change the import:
+In `applerum/engine/flash/moe_weight_store.py`, at the top of the file, change the import:
 
 ```python
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -371,7 +371,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_weight_store.py tests/test_flash_moe_weight_store.py
+git add applerum/engine/flash/moe_weight_store.py tests/test_flash_moe_weight_store.py
 git commit -m "perf(flash-moe): consume expert-read futures via as_completed
 
 Avoid stalling on the slowest future in submission order; cache
@@ -385,7 +385,7 @@ the cache insertion order."
 ### Task 4: Incremental KV dequantization side buffer
 
 **Files:**
-- Modify: `olmlx/engine/turboquant_cache.py` — `TurboQuantKVCache.__init__`, `update_and_fetch`, `trim`
+- Modify: `applerum/engine/turboquant_cache.py` — `TurboQuantKVCache.__init__`, `update_and_fetch`, `trim`
 - Test: `tests/test_turboquant.py` — extend `TestTurboQuantKVCache`
 
 - [ ] **Step 1: Write the failing tests (equivalence over buffer-resize boundary)**
@@ -396,8 +396,8 @@ Append to `tests/test_turboquant.py` inside `class TestTurboQuantKVCache`:
     def _oracle_cache_output(self, keys_per_step, values_per_step, bits, seed):
         """Build a fresh cache and feed updates one at a time; return final (k, v)."""
         import mlx.core as mx
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
 
         head_dim = keys_per_step[0].shape[-1]
         rk = TurboQuantRotation(head_dim=head_dim, seed=seed)
@@ -425,7 +425,7 @@ Append to `tests/test_turboquant.py` inside `class TestTurboQuantKVCache`:
 
         # Oracle: call turboquant_quantize + turboquant_dequantize directly on the
         # concatenated tensor (what the old full-cache dequant effectively did).
-        from olmlx.engine.turboquant import (
+        from applerum.engine.turboquant import (
             TurboQuantRotation, turboquant_quantize, turboquant_dequantize,
         )
         rk = TurboQuantRotation(head_dim=D, seed=7)
@@ -443,8 +443,8 @@ Append to `tests/test_turboquant.py` inside `class TestTurboQuantKVCache`:
     def test_trim_preserves_incremental_side_buffer(self):
         """After trim, the side buffer must agree with a fresh cache fed the prefix."""
         import mlx.core as mx
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
 
         B, H, D, bits = 1, 2, 32, 4
         mx.random.seed(123)
@@ -478,8 +478,8 @@ Append to `tests/test_turboquant.py` inside `class TestTurboQuantKVCache`:
     def test_state_getter_excludes_side_buffer(self):
         """Cache state must still be [key_indices, key_norms, value_indices, value_norms]."""
         import mlx.core as mx
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
-        from olmlx.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
 
         B, H, D = 1, 2, 32
         rk = TurboQuantRotation(head_dim=D, seed=11)
@@ -505,7 +505,7 @@ Expected: the `incremental` parametrized tests PASS on current code (full-cache 
 
 - [ ] **Step 3: Add side buffer fields to `__init__`**
 
-In `olmlx/engine/turboquant_cache.py`, modify `TurboQuantKVCache.__init__` to add two fields after `self._value_norms: mx.array | None = None`:
+In `applerum/engine/turboquant_cache.py`, modify `TurboQuantKVCache.__init__` to add two fields after `self._value_norms: mx.array | None = None`:
 
 ```python
         self._key_dequant: mx.array | None = None
@@ -514,7 +514,7 @@ In `olmlx/engine/turboquant_cache.py`, modify `TurboQuantKVCache.__init__` to ad
 
 - [ ] **Step 4: Rewrite `update_and_fetch` to use the side buffer**
 
-Replace the entire `update_and_fetch` method body in `olmlx/engine/turboquant_cache.py` with:
+Replace the entire `update_and_fetch` method body in `applerum/engine/turboquant_cache.py` with:
 
 ```python
     def update_and_fetch(
@@ -649,7 +649,7 @@ Expected: PASS — all existing tests + the three new ones.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/turboquant_cache.py tests/test_turboquant.py
+git add applerum/engine/turboquant_cache.py tests/test_turboquant.py
 git commit -m "perf(turboquant): cache dequantized KV in side buffer
 
 Dequantize only newly appended tokens per update_and_fetch and splice
@@ -679,13 +679,13 @@ Run: `uv run ruff check . && uv run ruff format --check .`
 
 Expected: clean. If format violations appear, run `uv run ruff format .` and re-commit.
 
-- [ ] **Step 3: Start (or confirm) the olmlx server**
+- [ ] **Step 3: Start (or confirm) the applerum server**
 
 ```bash
 # If not already running:
 curl -s --max-time 2 http://localhost:11434/api/version || (
   TS=$(date +%Y%m%d-%H%M%S)
-  nohup uv run olmlx serve > "olmlx-serve-optimized-$TS.log" 2>&1 &
+  nohup uv run applerum serve > "applerum-serve-optimized-$TS.log" 2>&1 &
   sleep 20  # wait for startup; watch the log for "Application startup complete"
 )
 ```
@@ -696,7 +696,7 @@ Expected: `curl` returns version JSON. Server log ends with `Application startup
 
 ```bash
 TS=$(date +%Y%m%d-%H%M%S)
-uv run python -m olmlx.bench.api_bench \
+uv run python -m applerum.bench.api_bench \
   --models "mlx-community/Qwen3-Coder-Next-4bit:latest" \
   --apis "ollama-chat,openai-chat" \
   --modes "stream,nostream" \
@@ -710,13 +710,13 @@ Expected: all cells complete, final summary table printed.
 - [ ] **Step 5: Compare against baseline**
 
 ```bash
-ls -t ~/.olmlx/bench/api_bench_*.json | head -2
+ls -t ~/.applerum/bench/api_bench_*.json | head -2
 # Compare the newest two JSONs: baseline is the older one (2026-04-17T19:11:57Z
 # per spec), optimized is the newer one.
 uv run python -c "
 import json, sys
 from pathlib import Path
-bench_dir = Path.home() / '.olmlx' / 'bench'
+bench_dir = Path.home() / '.applerum' / 'bench'
 files = sorted(bench_dir.glob('api_bench_*.json'), key=lambda p: p.stat().st_mtime)
 base, opt = json.loads(files[-2].read_text()), json.loads(files[-1].read_text())
 def index(d): return {(r['api'], r['mode'], r['prompt']): r for r in d['results']}

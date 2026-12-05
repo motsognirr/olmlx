@@ -1,11 +1,11 @@
-"""Tests for LoRA-adapter download/pull in olmlx.models.store (issue #362)."""
+"""Tests for LoRA-adapter download/pull in applerum.models.store (issue #362)."""
 
 import json
 
 import pytest
 
-from olmlx.engine.registry import ModelRegistry
-from olmlx.models.store import ModelStore, _safe_dir_name
+from applerum.engine.registry import ModelRegistry
+from applerum.models.store import ModelStore, _safe_dir_name
 
 
 @pytest.fixture
@@ -22,8 +22,10 @@ def adapter_store(tmp_path, monkeypatch):
     }
     config_path = tmp_path / "models.json"
     config_path.write_text(json.dumps(config))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", tmp_path / "models")
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", config_path)
+    monkeypatch.setattr(
+        "applerum.models.store.settings.models_dir", tmp_path / "models"
+    )
     reg = ModelRegistry()
     reg._aliases_path = tmp_path / "aliases.json"
     reg.load()

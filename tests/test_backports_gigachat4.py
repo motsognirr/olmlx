@@ -1,4 +1,4 @@
-"""Vendored GigaChat 4 architecture (olmlx.engine.backports.gigachat4).
+"""Vendored GigaChat 4 architecture (applerum.engine.backports.gigachat4).
 
 A tiny real model: hybrid Gated DeltaNet + MLA layers, with ``index_topk``
 small enough that the sparse indexer is active for most of each prompt.
@@ -10,7 +10,7 @@ import mlx.core as mx
 import pytest
 from mlx.utils import tree_flatten, tree_map
 
-from olmlx.engine.backports import install_mlx_lm_backports
+from applerum.engine.backports import install_mlx_lm_backports
 
 _TOPK = 8
 _TINY_CONFIG = {
@@ -199,7 +199,7 @@ class TestTokenizerLoadsWithoutRepoCode:
     """The model repo's ``config.json`` points ``auto_map`` at a
     ``configuration_gigachat4.py`` shipped beside the weights. transformers
     doesn't know the model type, so loading the tokenizer would import and
-    run that file (olmlx defaults ``trust_remote_code`` on for tokenizers).
+    run that file (applerum defaults ``trust_remote_code`` on for tokenizers).
     The backport makes the config irrelevant: the tokenizer loads from
     ``tokenizer.json`` and the repo's code is never executed."""
 
@@ -228,7 +228,7 @@ class TestTokenizerLoadsWithoutRepoCode:
     def test_tokenizer_loads_and_repo_code_does_not_run(self, tmp_path):
         from transformers import AutoTokenizer
 
-        from olmlx.engine.model_load_utils import _backport_tokenizer_config
+        from applerum.engine.model_load_utils import _backport_tokenizer_config
 
         self._write_repo(
             tmp_path,
@@ -246,7 +246,7 @@ class TestTokenizerLoadsWithoutRepoCode:
         assert not (tmp_path / "EXECUTED").exists()
 
     def test_other_architectures_keep_the_default(self, tmp_path):
-        from olmlx.engine.model_load_utils import _backport_tokenizer_config
+        from applerum.engine.model_load_utils import _backport_tokenizer_config
 
         self._write_repo(
             tmp_path,
@@ -258,13 +258,13 @@ class TestTokenizerLoadsWithoutRepoCode:
         assert _backport_tokenizer_config(tmp_path) is None
 
     def test_backport_without_auto_map_keeps_the_default(self, tmp_path):
-        from olmlx.engine.model_load_utils import _backport_tokenizer_config
+        from applerum.engine.model_load_utils import _backport_tokenizer_config
 
         self._write_repo(tmp_path, dict(_TINY_CONFIG))
         assert _backport_tokenizer_config(tmp_path) is None
 
     def test_loader_applies_it(self, tmp_path, monkeypatch):
-        from olmlx.engine import model_load_utils
+        from applerum.engine import model_load_utils
 
         self._write_repo(
             tmp_path,
@@ -306,7 +306,7 @@ class TestTokenizerLoadsWithoutRepoCode:
 
 class TestCheckpointPersistence:
     def test_layout_takes_the_checkpoint_path(self, model):
-        from olmlx.engine.cache_capabilities import (
+        from applerum.engine.cache_capabilities import (
             _cache_supports_checkpoint_persistence,
             _cache_supports_persistence,
             _cache_supports_trim,
@@ -321,7 +321,7 @@ class TestCheckpointPersistence:
     def test_cachelist_with_an_unknown_member_is_refused(self):
         from mlx_lm.models.cache import CacheList, KVCache
 
-        from olmlx.engine.cache_capabilities import (
+        from applerum.engine.cache_capabilities import (
             _cache_supports_checkpoint_persistence,
         )
 
@@ -334,7 +334,7 @@ class TestCheckpointPersistence:
         assert _cache_supports_checkpoint_persistence([CacheList(KVCache(), KVCache())])
 
     def test_resumed_snapshot_matches_one_forward(self, model):
-        from olmlx.engine.prompt_cache.checkpoint import (
+        from applerum.engine.prompt_cache.checkpoint import (
             snapshot_cache_for_persistence,
         )
 
@@ -358,7 +358,7 @@ class TestCheckpointPersistence:
         as the same state, or a spilled checkpoint could not be read."""
         from mlx_lm.models.cache import load_prompt_cache, save_prompt_cache
 
-        from olmlx.engine.cache_capabilities import _is_serializable_cache
+        from applerum.engine.cache_capabilities import _is_serializable_cache
 
         toks = _tokens(40)
         full = model(toks, cache=model.make_cache())
@@ -374,7 +374,7 @@ class TestCheckpointPersistence:
         assert mx.allclose(full[:, 24:], tail, atol=1e-4).item()
 
     def test_snapshot_pins_the_members_of_a_cachelist(self, model):
-        from olmlx.engine.prompt_cache.checkpoint import (
+        from applerum.engine.prompt_cache.checkpoint import (
             snapshot_cache_for_persistence,
         )
 
@@ -394,7 +394,7 @@ class TestCheckpointPersistence:
         """Snapshot on one thread, continue on another, on the default
         device: a lazy leaf bound to the first thread's stream would raise
         ``There is no Stream`` here (mlx thread-local streams, #499)."""
-        from olmlx.engine.prompt_cache.checkpoint import (
+        from applerum.engine.prompt_cache.checkpoint import (
             snapshot_cache_for_persistence,
         )
 

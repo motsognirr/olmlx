@@ -1,6 +1,6 @@
 import mlx.core as mx
 
-from olmlx.engine.inference import _build_rerank_results, _score_pairs
+from applerum.engine.inference import _build_rerank_results, _score_pairs
 
 
 class _FakeTokenizer:

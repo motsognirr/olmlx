@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from olmlx.bench.quality import grade
+from applerum.bench.quality import grade
 
 
 class TestKeywordsExistence:
@@ -143,9 +143,9 @@ class TestLanguageConstraintFiltering:
         """load_ifeval should drop prompts whose only constraint is language:."""
         import json
 
-        from olmlx.bench.extended_suites import load_ifeval
+        from applerum.bench.extended_suites import load_ifeval
 
-        monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+        monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
         # Write a synthetic ifeval cache with one verifiable and one language-only row.
         records = [
             {

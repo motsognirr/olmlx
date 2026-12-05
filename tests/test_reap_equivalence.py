@@ -6,10 +6,10 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.reap.apply import apply_plan
-from olmlx.engine.reap.arch import STYLE_MINIMAX, find_moe_module
-from olmlx.engine.reap.plan import ReapPlan
-from olmlx.engine.reap.verify import mask_dropped_experts, max_logit_divergence
+from applerum.engine.reap.apply import apply_plan
+from applerum.engine.reap.arch import STYLE_MINIMAX, find_moe_module
+from applerum.engine.reap.plan import ReapPlan
+from applerum.engine.reap.verify import mask_dropped_experts, max_logit_divergence
 from tests.reap_factories import (
     make_tiny_deepseek_v3,
     make_tiny_gpt_oss,

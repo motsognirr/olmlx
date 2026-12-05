@@ -16,13 +16,13 @@ monkeypatch so the tests are independent of whatever the shipped map contains.
 
 import pytest
 
-from olmlx.engine.registry import KnownDraft, ModelConfig, lookup_known_draft
+from applerum.engine.registry import KnownDraft, ModelConfig, lookup_known_draft
 
 
 @pytest.fixture
 def curated(monkeypatch):
     """Inject a deterministic curated entry for ``target/model``."""
-    from olmlx.engine import registry
+    from applerum.engine import registry
 
     entry = KnownDraft(
         draft_repo="curated/draft",
@@ -39,7 +39,7 @@ def test_lookup_returns_none_for_unknown_target():
 
 
 def test_curated_fills_draft_when_none_configured(curated, monkeypatch):
-    monkeypatch.setattr("olmlx.config.settings.speculative_draft_model", None)
+    monkeypatch.setattr("applerum.config.settings.speculative_draft_model", None)
     mc = ModelConfig(hf_path="target/model", speculative=True)
     resolved = mc.resolved_speculative()
     assert resolved.enabled is True
@@ -62,8 +62,10 @@ def test_explicit_per_model_draft_beats_curated(curated):
 
 
 def test_global_env_draft_beats_curated(curated, monkeypatch):
-    monkeypatch.setattr("olmlx.config.settings.speculative", True)
-    monkeypatch.setattr("olmlx.config.settings.speculative_draft_model", "global/draft")
+    monkeypatch.setattr("applerum.config.settings.speculative", True)
+    monkeypatch.setattr(
+        "applerum.config.settings.speculative_draft_model", "global/draft"
+    )
     mc = ModelConfig(hf_path="target/model")
     resolved = mc.resolved_speculative()
     assert resolved.draft_model == "global/draft"
@@ -71,7 +73,7 @@ def test_global_env_draft_beats_curated(curated, monkeypatch):
 
 
 def test_per_model_strategy_beats_curated_strategy(curated, monkeypatch):
-    monkeypatch.setattr("olmlx.config.settings.speculative_draft_model", None)
+    monkeypatch.setattr("applerum.config.settings.speculative_draft_model", None)
     mc = ModelConfig(
         hf_path="target/model",
         speculative=True,
@@ -83,8 +85,8 @@ def test_per_model_strategy_beats_curated_strategy(curated, monkeypatch):
 
 
 def test_per_model_tokens_beats_curated_block_size(curated, monkeypatch):
-    monkeypatch.setattr("olmlx.config.settings.speculative_draft_model", None)
-    monkeypatch.setattr("olmlx.config.settings.speculative_tokens", None)
+    monkeypatch.setattr("applerum.config.settings.speculative_draft_model", None)
+    monkeypatch.setattr("applerum.config.settings.speculative_tokens", None)
     mc = ModelConfig(
         hf_path="target/model",
         speculative=True,
@@ -96,8 +98,8 @@ def test_per_model_tokens_beats_curated_block_size(curated, monkeypatch):
 
 
 def test_global_tokens_beats_curated_block_size(curated, monkeypatch):
-    monkeypatch.setattr("olmlx.config.settings.speculative_draft_model", None)
-    monkeypatch.setattr("olmlx.config.settings.speculative_tokens", 9)
+    monkeypatch.setattr("applerum.config.settings.speculative_draft_model", None)
+    monkeypatch.setattr("applerum.config.settings.speculative_tokens", 9)
     mc = ModelConfig(hf_path="target/model", speculative=True)
     resolved = mc.resolved_speculative()
     assert resolved.draft_model == "curated/draft"
@@ -112,7 +114,7 @@ def test_curated_not_consulted_when_disabled(curated):
 
 
 def test_unknown_target_resolves_to_none(monkeypatch):
-    monkeypatch.setattr("olmlx.config.settings.speculative_draft_model", None)
+    monkeypatch.setattr("applerum.config.settings.speculative_draft_model", None)
     mc = ModelConfig(hf_path="not/in-map", speculative=True)
     resolved = mc.resolved_speculative()
     assert resolved.draft_model is None
@@ -122,7 +124,7 @@ class TestShippedMapWellFormed:
     """Whatever entries ship in KNOWN_DRAFTS must be structurally valid."""
 
     def test_entries_well_formed(self):
-        from olmlx.engine.registry import (
+        from applerum.engine.registry import (
             _VALID_SPECULATIVE_STRATEGIES,
             KNOWN_DRAFTS,
         )

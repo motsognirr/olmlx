@@ -19,7 +19,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.qwen4_exp_ple import VIEW_DIRNAME, ensure_external_ple_view
+from applerum.engine.qwen4_exp_ple import VIEW_DIRNAME, ensure_external_ple_view
 
 PLE_PREFIX = "language_model.model.layers.1.ple.ple_embedding.ngram_embedding.shards"
 ROWS = 8
@@ -139,7 +139,7 @@ def test_rebuilds_when_copied_metadata_changes(tmp_path):
 
 
 def test_store_manifest_rewrite_does_not_rebuild(tmp_path):
-    """olmlx's own bookkeeping (manifest.json, refreshed by the store) is not
+    """applerum's own bookkeeping (manifest.json, refreshed by the store) is not
     model content; rewriting it must not trigger a rebuild every load."""
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
@@ -192,7 +192,7 @@ def test_stale_rebuild_swaps_atomically_and_cleans_up(tmp_path):
 def test_stale_rebuild_tolerates_concurrent_removal(tmp_path, monkeypatch):
     """Another loader may move the stale view aside first; that must not
     raise FileNotFoundError."""
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
@@ -237,7 +237,7 @@ def test_missing_dir_or_repo_id_returns_none(tmp_path):
 def test_load_vlm_routes_qwen4_exp_through_view(tmp_path, monkeypatch):
     import mlx_vlm
 
-    from olmlx.engine.vlm_load import load_vlm
+    from applerum.engine.vlm_load import load_vlm
 
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
@@ -255,7 +255,7 @@ def test_load_vlm_routes_qwen4_exp_through_view(tmp_path, monkeypatch):
 def test_load_vlm_leaves_other_models_alone(tmp_path, monkeypatch):
     import mlx_vlm
 
-    from olmlx.engine.vlm_load import load_vlm
+    from applerum.engine.vlm_load import load_vlm
 
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir, model_type="gemma4")
@@ -269,7 +269,7 @@ def test_load_vlm_leaves_other_models_alone(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("linked", [True, False])
 def test_store_dir_size_counts_hard_links_once(tmp_path, linked):
-    from olmlx.models.store import _dir_size
+    from applerum.models.store import _dir_size
 
     a = tmp_path / "a.bin"
     a.write_bytes(b"x" * 1000)
@@ -316,7 +316,7 @@ def test_warns_when_qwen4_exp_has_no_ple_shards(tmp_path, caplog):
     }
     index_path.write_text(json.dumps(index))
 
-    with caplog.at_level("WARNING", logger="olmlx.engine.qwen4_exp_ple"):
+    with caplog.at_level("WARNING", logger="applerum.engine.qwen4_exp_ple"):
         assert ensure_external_ple_view(model_dir) is None
     assert "no PLE shards" in caplog.text
 
@@ -325,7 +325,7 @@ def test_warns_when_qwen4_exp_has_no_index(tmp_path, caplog):
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
     (model_dir / "model.safetensors.index.json").unlink()
-    with caplog.at_level("WARNING", logger="olmlx.engine.qwen4_exp_ple"):
+    with caplog.at_level("WARNING", logger="applerum.engine.qwen4_exp_ple"):
         assert ensure_external_ple_view(model_dir) is None
     assert "index" in caplog.text
 
@@ -341,7 +341,7 @@ def test_malformed_config_returns_none(tmp_path, bad):
 
 
 def test_fingerprint_error_treated_as_stale(tmp_path, monkeypatch):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
@@ -359,7 +359,7 @@ def test_store_dir_size_ignores_zero_inodes(tmp_path, monkeypatch):
     those must not be collapsed into one."""
     import os as _os
 
-    from olmlx.models import store
+    from applerum.models import store
 
     (tmp_path / "a.bin").write_bytes(b"x" * 100)
     (tmp_path / "b.bin").write_bytes(b"y" * 200)
@@ -391,7 +391,7 @@ def test_store_dir_size_ignores_zero_inodes(tmp_path, monkeypatch):
 def test_currency_uses_manifest_name_from_view_config(tmp_path):
     """The PLE manifest file name comes from the view's config (mlx-vlm's
     choice), not a hard-coded constant."""
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
@@ -411,7 +411,7 @@ def test_currency_uses_manifest_name_from_view_config(tmp_path):
 #
 # mlx-vlm's mmap reader only knows Q4/group-32 affine and NVFP4. An 8-bit
 # checkpoint's PLE tables (~57 GiB) would otherwise be wired as parameters,
-# which cannot fit, so olmlx builds the view and serves the rows itself.
+# which cannot fit, so applerum builds the view and serves the rows itself.
 # ---------------------------------------------------------------------------
 
 Q8 = {"group_size": GROUP, "bits": 8, "mode": "affine"}
@@ -475,11 +475,11 @@ def _write_q8_checkpoint(model_dir: Path, *, with_mode: bool = True) -> mx.array
 
 
 def _upstream_table_class():
-    """mlx-vlm's own class, beneath any olmlx dispatch layer."""
+    """mlx-vlm's own class, beneath any applerum dispatch layer."""
     from mlx_vlm.models.qwen4_exp import ple_storage
 
     for cls in ple_storage.QuantizedMMapNGramEmbedding.__mro__:
-        if "_olmlx_ple_dispatch" not in cls.__dict__:
+        if "_applerum_ple_dispatch" not in cls.__dict__:
             return cls
     raise AssertionError("no upstream class in the MRO")
 
@@ -489,7 +489,7 @@ def fresh_hook(monkeypatch):
     """Start from mlx-vlm's unhooked class and an empty format registry."""
     from mlx_vlm.models.qwen4_exp import ple_storage
 
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     monkeypatch.setattr(
         ple_storage, "QuantizedMMapNGramEmbedding", _upstream_table_class()
@@ -527,7 +527,7 @@ def test_builds_view_for_q8_ple_checkpoint(tmp_path):
 
 
 def test_q8_lookup_matches_dequantized_rows(tmp_path, fresh_hook):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     reference = _write_q8_checkpoint(model_dir)
@@ -550,7 +550,7 @@ def test_q8_lookup_matches_dequantized_rows(tmp_path, fresh_hook):
 
 
 def test_q8_lookup_empty_and_out_of_range(tmp_path, fresh_hook):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -566,7 +566,7 @@ def test_q8_lookup_empty_and_out_of_range(tmp_path, fresh_hook):
 
 
 def test_q8_manifest_cannot_point_outside_source_root(tmp_path, fresh_hook):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -582,7 +582,7 @@ def test_q8_manifest_cannot_point_outside_source_root(tmp_path, fresh_hook):
 
 
 def test_q4_manifests_still_reach_mlx_vlm(tmp_path, fresh_hook):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_checkpoint(model_dir)
@@ -597,8 +597,8 @@ def test_q4_manifests_still_reach_mlx_vlm(tmp_path, fresh_hook):
 def test_load_vlm_installs_q8_table_hook(tmp_path, monkeypatch, fresh_hook):
     import mlx_vlm
 
-    from olmlx.engine import qwen4_exp_ple
-    from olmlx.engine.vlm_load import load_vlm
+    from applerum.engine import qwen4_exp_ple
+    from applerum.engine.vlm_load import load_vlm
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -613,8 +613,8 @@ def test_load_vlm_installs_q8_table_hook(tmp_path, monkeypatch, fresh_hook):
 
 
 def test_edge0_and_q8_share_one_dispatch_layer(fresh_hook):
-    from olmlx.engine import qwen4_exp_ple
-    from olmlx.engine.edge0 import ple as edge0_ple
+    from applerum.engine import qwen4_exp_ple
+    from applerum.engine.edge0 import ple as edge0_ple
 
     qwen4_exp_ple.install_mlx_vlm_hook()
     edge0_ple.install_mlx_vlm_hook()
@@ -622,7 +622,7 @@ def test_edge0_and_q8_share_one_dispatch_layer(fresh_hook):
 
     hooked = fresh_hook.QuantizedMMapNGramEmbedding
     dispatch_layers = [
-        cls for cls in hooked.__mro__ if "_olmlx_ple_dispatch" in cls.__dict__
+        cls for cls in hooked.__mro__ if "_applerum_ple_dispatch" in cls.__dict__
     ]
     assert len(dispatch_layers) == 1
     assert hooked.MANIFEST_VERSION == 2  # mlx-vlm reads class attributes
@@ -643,7 +643,7 @@ def fresh_converter(monkeypatch):
     from mlx_vlm.models.qwen4_exp import fp8
     from mlx_vlm.models.qwen4_exp import qwen4_exp as model_module
 
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     monkeypatch.setattr(
         model_module, "convert_qwen4_exp_fp8_weights", fp8.convert_qwen4_exp_fp8_weights
@@ -666,7 +666,7 @@ def _quantized_table_weights(scale: float) -> dict:
 
 
 def test_unit_ple_scale_without_fp8_shards_is_dropped(fresh_converter):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     weights = _quantized_table_weights(1.0)
     # mlx-vlm >= 0.7.12 skips the scale itself when the quantized shards were
@@ -687,7 +687,7 @@ def test_unit_ple_scale_without_fp8_shards_is_dropped(fresh_converter):
 
 
 def test_non_unit_ple_scale_is_still_rejected(fresh_converter):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     qwen4_exp_ple.install_mlx_vlm_hook()
     weights = _quantized_table_weights(2.0)
@@ -697,7 +697,7 @@ def test_non_unit_ple_scale_is_still_rejected(fresh_converter):
 
 
 def test_fp8_ple_tables_are_still_scaled(fresh_converter):
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     qwen4_exp_ple.install_mlx_vlm_hook()
     prefix = SCALE_KEY[: -len("weight_scale")]
@@ -727,7 +727,7 @@ def test_q8_view_when_quantization_omits_mode(tmp_path):
 @pytest.mark.parametrize("source_root", ["/", "../.."])
 def test_q8_manifest_source_root_is_confined(tmp_path, fresh_hook, source_root):
     """The table may only read the checkpoint the view was built from."""
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -746,8 +746,8 @@ def test_load_vlm_installs_hook_for_a_prebuilt_view(tmp_path, monkeypatch, fresh
     """Loading the view directory itself (it already has ple_storage) still serves Q8."""
     import mlx_vlm
 
-    from olmlx.engine import qwen4_exp_ple
-    from olmlx.engine.vlm_load import load_vlm
+    from applerum.engine import qwen4_exp_ple
+    from applerum.engine.vlm_load import load_vlm
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -770,7 +770,7 @@ def test_hook_tolerates_mlx_vlm_without_the_fp8_converter(monkeypatch, fresh_hoo
     """The guard is only for oQ8e; a missing converter must not break Q4 loads."""
     from mlx_vlm.models.qwen4_exp import qwen4_exp as model_module
 
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     monkeypatch.delattr(model_module, "convert_qwen4_exp_fp8_weights")
     monkeypatch.setattr(qwen4_exp_ple, "_converter_guard", None)
@@ -783,7 +783,7 @@ def test_hook_tolerates_mlx_vlm_without_the_fp8_converter(monkeypatch, fresh_hoo
 def test_q8_manifest_rejects_symlink_out_of_source_root(tmp_path, fresh_hook):
     import shutil
 
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -802,7 +802,7 @@ def test_q8_manifest_rejects_symlink_out_of_source_root(tmp_path, fresh_hook):
 
 def test_q8_manifest_outside_a_view_may_not_reach_its_parent(tmp_path, fresh_hook):
     """Only a manifest in an ``external_ple`` view reads from its parent."""
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
@@ -819,7 +819,7 @@ def test_q8_manifest_outside_a_view_may_not_reach_its_parent(tmp_path, fresh_hoo
 
 
 def test_q8_view_leaves_out_store_bookkeeping(tmp_path):
-    """olmlx's own manifest.json is store metadata, not model content."""
+    """applerum's own manifest.json is store metadata, not model content."""
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)
     (model_dir / "manifest.json").write_text("{}")
@@ -869,7 +869,7 @@ def test_q8_detection_reads_the_quantization_the_loader_applies(tmp_path):
 
 def test_q8_view_with_an_older_manifest_version_is_rebuilt(tmp_path, fresh_hook):
     """A manifest schema change must force a rebuild, not a failed load."""
-    from olmlx.engine import qwen4_exp_ple
+    from applerum.engine import qwen4_exp_ple
 
     model_dir = tmp_path / "model"
     _write_q8_checkpoint(model_dir)

@@ -1,13 +1,13 @@
-"""Tests for olmlx.engine.flash.flash_mlp and flash_model."""
+"""Tests for applerum.engine.flash.flash_mlp and flash_model."""
 
 import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.flash_mlp import FlashMLP, WindowManager
-from olmlx.engine.flash.predictor import SparsityPredictor
-from olmlx.engine.flash.weight_store import FlashWeightStore
+from applerum.engine.flash.flash_mlp import FlashMLP, WindowManager
+from applerum.engine.flash.predictor import SparsityPredictor
+from applerum.engine.flash.weight_store import FlashWeightStore
 
 
 # ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@ def _make_bundled_model(tmp_path, hidden=16, inter=8, num_layers=2):
     """Create synthetic safetensors and bundle them for flash inference."""
     from safetensors.numpy import save_file
 
-    from olmlx.engine.flash.bundler import bundle_ffn_weights
+    from applerum.engine.flash.bundler import bundle_ffn_weights
 
     tensors = {}
     for layer in range(num_layers):
@@ -192,7 +192,7 @@ class TestDynamicWindowManager:
             intermediate_size=10,
         )
         # Budget = 2 neurons, but one token activates 5
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.flash.flash_mlp"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.flash.flash_mlp"):
             wm.update(0, mx.array([0, 1, 2, 3, 4]))
         assert "exceeds budget" in caplog.text
 
@@ -325,7 +325,7 @@ class TestFlashModelWrapperShard:
     @pytest.fixture()
     def wrapper_setup(self, tmp_path):
         """Create a FlashModelWrapper around a fake model."""
-        from olmlx.engine.flash.flash_model import FlashConfig, FlashModelWrapper
+        from applerum.engine.flash.flash_model import FlashConfig, FlashModelWrapper
 
         dim, n_heads, n_kv_heads, num_layers = 64, 8, 4, 2
         inter = 32
@@ -363,13 +363,13 @@ class TestFlashModelWrapperShard:
         """
         wrapper, *_ = wrapper_setup
         assert wrapper._weight_store is not None
-        from olmlx.engine.flash.weight_store import FlashWeightStore
+        from applerum.engine.flash.weight_store import FlashWeightStore
 
         assert isinstance(wrapper._weight_store, FlashWeightStore)
 
     def test_shard_divides_attention_heads(self, wrapper_setup):
         """shard() should divide n_heads and n_kv_heads by world size."""
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, _, _, n_heads, n_kv_heads, num_layers = wrapper_setup
         group = FakeGroup(rank=0, size=2)
@@ -382,7 +382,7 @@ class TestFlashModelWrapperShard:
 
     def test_shard_leaves_flash_mlp_untouched(self, wrapper_setup):
         """shard() should not modify FlashMLP instances."""
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, model, *_ = wrapper_setup
 
@@ -400,7 +400,7 @@ class TestFlashModelWrapperShard:
         """shard() on wrapper should NOT call inner model's shard()."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, model, *_ = wrapper_setup
         model.shard = MagicMock()
@@ -411,7 +411,7 @@ class TestFlashModelWrapperShard:
 
     def test_shard_wraps_attention_projections(self, wrapper_setup):
         """After shard(), attention proj layers should be distributed wrappers."""
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, model, *_ = wrapper_setup
 
@@ -429,7 +429,7 @@ class TestFlashModelWrapperShard:
 
     def test_shard_parameters_include_attention(self, wrapper_setup):
         """wrapper.parameters() must include inner model's attention projections."""
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, *_ = wrapper_setup
         wrapper.shard(FakeGroup(rank=0, size=2))
@@ -463,8 +463,8 @@ class TestFlashModelWrapperShard:
 
     def test_shard_rejects_indivisible_heads(self, tmp_path):
         """shard() should raise ValueError if heads aren't divisible by world size."""
-        from olmlx.engine.flash.flash_model import FlashConfig, FlashModelWrapper
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.flash.flash_model import FlashConfig, FlashModelWrapper
+        from applerum.engine.pre_shard import FakeGroup
 
         # dim=64, n_heads=8, n_kv_heads=4 with world_size=8:
         # linear layers: 64/8=8 (OK for shard_linear)
@@ -498,7 +498,7 @@ class TestFlashModelWrapperShard:
         """
         from types import SimpleNamespace
 
-        from olmlx.engine.flash.flash_model import FlashConfig, FlashModelWrapper
+        from applerum.engine.flash.flash_model import FlashConfig, FlashModelWrapper
 
         dim, n_heads, n_kv_heads = 64, 8, 4
         inter = 32
@@ -522,7 +522,7 @@ class TestFlashModelWrapperShard:
     def test_shard_raises_if_called_twice(self, wrapper_setup):
         """A retry after a *successful* shard() must say so — not claim a
         mid-loop failure that never happened."""
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, *_ = wrapper_setup
         wrapper.shard(FakeGroup(rank=0, size=2))
@@ -535,7 +535,7 @@ class TestFlashModelWrapperShard:
         partially sharded and needs a reload, not 'already been called'."""
         from unittest.mock import patch
 
-        from olmlx.engine.pre_shard import FakeGroup
+        from applerum.engine.pre_shard import FakeGroup
 
         wrapper, *_ = wrapper_setup
         with (

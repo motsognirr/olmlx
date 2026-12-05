@@ -1,5 +1,5 @@
 """Regression coverage for branch/error/formatting paths in
-``olmlx.engine.inference``.
+``applerum.engine.inference``.
 
 The module is already high-coverage; these tests target the remaining
 no-GPU-reachable branches: lm_head vocab-size resolution fallbacks, KV-cache
@@ -23,9 +23,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import olmlx.engine.inference as _inf_mod
-from olmlx.engine.kv_budget import PREFILL_CHUNK_TOKENS
-from olmlx.engine.inference import (
+import applerum.engine.inference as _inf_mod
+from applerum.engine.kv_budget import PREFILL_CHUNK_TOKENS
+from applerum.engine.inference import (
     _add_native_tool_hint,
     _build_generate_kwargs,
     _convert_tool_messages_to_responses,
@@ -634,7 +634,7 @@ class TestAddNativeToolHint:
         assert "native tool call format" not in result[0]["content"]
 
     def test_idempotent_when_hint_already_present(self):
-        from olmlx.engine.inference import _NATIVE_TOOL_HINT
+        from applerum.engine.inference import _NATIVE_TOOL_HINT
 
         content = "call <function=Foo> " + _NATIVE_TOOL_HINT
         messages = [{"role": "system", "content": content}]
@@ -765,7 +765,7 @@ def test_inference_imports_without_mlx_lm():
         "for m in ('mlx_lm', 'mlx_lm.models', 'mlx_lm.models.cache',"
         " 'mlx_lm.utils', 'mlx_lm.sample_utils', 'mlx_lm.generate'):\n"
         "    sys.modules[m] = None\n"
-        "import olmlx.engine.inference\n"
+        "import applerum.engine.inference\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
@@ -787,7 +787,7 @@ def test_estimate_works_without_mlx_lm():
         " 'mlx_lm.utils', 'mlx_lm.sample_utils', 'mlx_lm.generate'):\n"
         "    sys.modules[m] = None\n"
         "from types import SimpleNamespace\n"
-        "from olmlx.engine.kv_budget import estimate_kv_cache_bytes\n"
+        "from applerum.engine.kv_budget import estimate_kv_cache_bytes\n"
         "args = SimpleNamespace(num_hidden_layers=2, num_attention_heads=4,"
         " num_key_value_heads=2, hidden_size=256)\n"
         "model = SimpleNamespace(args=args, make_cache=lambda: [])\n"

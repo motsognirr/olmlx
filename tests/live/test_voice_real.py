@@ -12,8 +12,8 @@ import wave
 import numpy as np
 import pytest
 
-from olmlx.config import settings
-from olmlx.engine.inference import generate_speech, generate_transcription
+from applerum.config import settings
+from applerum.engine.inference import generate_speech, generate_transcription
 
 KOKORO = "prince-canuma/Kokoro-82M"
 WHISPER = "mlx-community/whisper-large-v3-turbo"
@@ -27,7 +27,7 @@ def _models_present() -> bool:
     aren't present — otherwise it downloads + runs real inference on the CI
     runner (which is what `real_model` is meant to prevent).
     """
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return all(
         (settings.models_dir / _safe_dir_name(repo) / "config.json").exists()
@@ -58,9 +58,9 @@ pytestmark = [
 @pytest.fixture
 def real_manager():
     # Build a real ModelManager exactly as the CLI does.
-    # Source: olmlx/cli.py _create_store() + _run_chat() setup.
-    from olmlx.cli import _create_store
-    from olmlx.engine.model_manager import ModelManager
+    # Source: applerum/cli.py _create_store() + _run_chat() setup.
+    from applerum.cli import _create_store
+    from applerum.engine.model_manager import ModelManager
 
     store = _create_store()
     return ModelManager(store.registry, store)

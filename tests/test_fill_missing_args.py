@@ -1,6 +1,6 @@
 """Tests for ``fill_missing_required_args``."""
 
-from olmlx.engine.tool_parser import fill_missing_required_args
+from applerum.engine.tool_parser import fill_missing_required_args
 
 
 def _make_tool_def(name: str, properties: dict, required: list[str]) -> dict:

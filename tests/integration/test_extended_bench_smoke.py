@@ -1,11 +1,11 @@
 """Opt-in end-to-end smoke test for the extended benchmark pipeline.
 
-Skipped unless ``OLMLX_RUN_E2E_BENCH=1`` is set in the environment **and**
-``olmlx serve`` is reachable at ``localhost:11434``.
+Skipped unless ``APPLERUM_RUN_E2E_BENCH=1`` is set in the environment **and**
+``applerum serve`` is reachable at ``localhost:11434``.
 
 Run::
 
-    OLMLX_RUN_E2E_BENCH=1 uv run pytest tests/integration/test_extended_bench_smoke.py -v
+    APPLERUM_RUN_E2E_BENCH=1 uv run pytest tests/integration/test_extended_bench_smoke.py -v
 
 The test drives a single tiny draft model
 (``mlx-community/Qwen3-0.6B-4bit``) through the extended-bench runner
@@ -29,7 +29,7 @@ import pytest
 # Guards
 # ---------------------------------------------------------------------------
 
-E2E_ENV = "OLMLX_RUN_E2E_BENCH"
+E2E_ENV = "APPLERUM_RUN_E2E_BENCH"
 BASE_URL = "http://localhost:11434"
 SMOKE_MODEL = "mlx-community/Qwen3-0.6B-4bit"
 SMOKE_ALIAS = "mlx-community/Qwen3-0.6B-4bit:latest"
@@ -53,7 +53,7 @@ if not os.environ.get(E2E_ENV):
 
 if not _server_reachable():
     pytest.skip(
-        f"olmlx serve not reachable at {BASE_URL}; start it before running this test.",
+        f"applerum serve not reachable at {BASE_URL}; start it before running this test.",
         allow_module_level=True,
     )
 
@@ -66,7 +66,7 @@ sys.path.insert(0, str(_SCRIPTS))
 
 import build_extended_report  # type: ignore[import-not-found]  # noqa: E402
 
-from olmlx.bench.extended_runner import run_model  # noqa: E402
+from applerum.bench.extended_runner import run_model  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Tests
@@ -87,7 +87,7 @@ async def test_e2e_bench_smoke(tmp_path: Path) -> None:
     )
 
     # --- per-model JSON written by run_model ---
-    from olmlx.bench.extended_runner import safe_model_name
+    from applerum.bench.extended_runner import safe_model_name
 
     json_path = output_dir / "raw" / f"{safe_model_name(SMOKE_ALIAS)}.json"
     assert json_path.exists(), f"Expected per-model JSON at {json_path}"

@@ -2,7 +2,7 @@
 
 ## Problem
 
-`olmlx flash prepare mlx-community/Step-3.5-Flash-6bit` falls through to dense Flash prep instead of Flash-MoE prep, then dies on `trust_remote_code` for the custom Step3p5 architecture.
+`applerum flash prepare mlx-community/Step-3.5-Flash-6bit` falls through to dense Flash prep instead of Flash-MoE prep, then dies on `trust_remote_code` for the custom Step3p5 architecture.
 
 Root cause: Step-3.5 declares its MoE topology with non-standard config keys that the Flash-MoE pipeline doesn't recognize.
 
@@ -43,7 +43,7 @@ Unit tests using synthetic config dicts (no model files required):
 - `_detect_moe_layers()` returns the parsed list for a config with `moe_layers_enum` and ignores any conflicting `moe_layer_freq` / `first_k_dense_replace` settings on the same dict.
 - `_detect_moe_layers()` still works on existing DeepSeek- and Qwen3-style configs (regression).
 
-Skip an end-to-end prep/serve test for now — the real model is too large for CI. Manual verification: run `olmlx flash prepare mlx-community/Step-3.5-Flash-6bit` then `olmlx serve` and exercise a chat completion.
+Skip an end-to-end prep/serve test for now — the real model is too large for CI. Manual verification: run `applerum flash prepare mlx-community/Step-3.5-Flash-6bit` then `applerum serve` and exercise a chat completion.
 
 ## Risks
 

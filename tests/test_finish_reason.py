@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 
 def _done_chunk(done_reason=None):
@@ -24,7 +24,7 @@ class TestOpenAIFinishReasonLength:
     @pytest.mark.asyncio
     async def test_chat_completions_non_streaming_length(self, app_client):
         with patch(
-            "olmlx.routers.openai.generate_chat", new_callable=AsyncMock
+            "applerum.routers.openai.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = _done_chunk("length")
             resp = await app_client.post(
@@ -44,7 +44,7 @@ class TestOpenAIFinishReasonLength:
     async def test_chat_completions_non_streaming_stop_unchanged(self, app_client):
         """EOS (no done_reason) must still produce finish_reason='stop'."""
         with patch(
-            "olmlx.routers.openai.generate_chat", new_callable=AsyncMock
+            "applerum.routers.openai.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = _done_chunk()
             resp = await app_client.post(
@@ -73,7 +73,7 @@ class TestOpenAIFinishReasonLength:
 
             return gen()
 
-        with patch("olmlx.routers.openai.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.openai.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/chat/completions",
                 json={
@@ -103,7 +103,7 @@ class TestOpenAIFinishReasonLength:
     @pytest.mark.asyncio
     async def test_completions_non_streaming_length(self, app_client):
         with patch(
-            "olmlx.routers.openai.generate_completion", new_callable=AsyncMock
+            "applerum.routers.openai.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = _done_chunk("length")
             resp = await app_client.post(
@@ -124,7 +124,7 @@ class TestAnthropicStopReasonMaxTokens:
     @pytest.mark.asyncio
     async def test_messages_non_streaming_max_tokens(self, app_client):
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = _done_chunk("length")
             resp = await app_client.post(
@@ -144,7 +144,7 @@ class TestAnthropicStopReasonMaxTokens:
     async def test_messages_non_streaming_end_turn_unchanged(self, app_client):
         """EOS (no done_reason) must still produce stop_reason='end_turn'."""
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = _done_chunk()
             resp = await app_client.post(
@@ -174,7 +174,7 @@ class TestAnthropicStopReasonMaxTokens:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -201,7 +201,7 @@ class TestResponsesFinishReasonLength:
     @pytest.mark.asyncio
     async def test_responses_non_streaming_incomplete(self, app_client):
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = _done_chunk("length")
             resp = await app_client.post(

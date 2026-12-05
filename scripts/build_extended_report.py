@@ -261,7 +261,7 @@ def render_future_research(results: list[dict[str, Any]]) -> str:
 
 
 _METHODOLOGY_BLOCK = """
-- **Serving:** each model loaded via `olmlx serve` and hit through `/api/chat`
+- **Serving:** each model loaded via `applerum serve` and hit through `/api/chat`
   at `temperature=0`, `seed=42`, `top_p=1.0`. Per-model `options` from
   `models.json` are overridden so models are compared at the same sampling
   distribution.
@@ -288,7 +288,7 @@ def build_report(output_dir: Path) -> None:
     render_quant_pairs_chart(results, charts_dir / "quant_pairs.png")
     md = f"""# Extended benchmark — 23 configured models
 
-Speed + quality comparison across the models in `~/.olmlx/models.json`.
+Speed + quality comparison across the models in `~/.applerum/models.json`.
 See `docs/superpowers/specs/2026-05-24-extended-bench-design.md` for the
 design that drove this run.
 
@@ -321,7 +321,7 @@ design that drove this run.
 ## Caveats
 
 - HumanEval+ / MBPP+ run with sandboxed `code_exec`; acceptable for the
-  single-user local olmlx tool per `CLAUDE.md`.
+  single-user local applerum tool per `CLAUDE.md`.
 - KV-quant noise is length-dependent and not load-bearing at this set size;
   would be at full-split sizes.
 - Flash-MoE rows reflect SSD I/O variance — re-run on a quiet machine for
@@ -333,7 +333,7 @@ design that drove this run.
 
 ```bash
 python scripts/run_extended_bench.py \\
-    --models-config ~/.olmlx/models.json \\
+    --models-config ~/.applerum/models.json \\
     --output {output_dir} \\
     --enable-code-exec --start-server
 

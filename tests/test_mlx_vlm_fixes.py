@@ -9,7 +9,7 @@ pytest.importorskip("mlx_vlm")
 from mlx_vlm.generate import dispatch  # noqa: E402
 from mlx_vlm.models.cache import ArraysCache, CacheList, KVCache  # noqa: E402
 
-from olmlx.engine import mlx_vlm_fixes  # noqa: E402
+from applerum.engine import mlx_vlm_fixes  # noqa: E402
 
 
 def _filled_kv(tokens: int) -> KVCache:

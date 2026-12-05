@@ -3,9 +3,9 @@
 Usage: python scripts/grade_quant_compare.py <hf-path> <out.json>
            [--sets gsm8k,mmlu,humaneval] [--max-tokens N]
 
-Starts its own `olmlx serve` subprocess (like the bench worker), sends each
+Starts its own `applerum serve` subprocess (like the bench worker), sends each
 task prompt over HTTP with temp=0/seed=42, then grades the output with the
-existing olmlx.bench.quality graders. code_exec is enabled for HumanEval.
+existing applerum.bench.quality graders. code_exec is enabled for HumanEval.
 A failed request is recorded (passed=null) and the run continues; results are
 written incrementally after each prompt, so partial output survives an early
 exit or hard crash (at most the in-flight prompt is lost).
@@ -24,9 +24,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from olmlx.bench.prompts import BenchPrompt
-from olmlx.bench.quality import grade
-from olmlx.bench.task_prompts import PROMPT_SETS
+from applerum.bench.prompts import BenchPrompt
+from applerum.bench.quality import grade
+from applerum.bench.task_prompts import PROMPT_SETS
 
 
 def _free_port() -> int:
@@ -52,7 +52,7 @@ def _wait(port: int, proc: subprocess.Popen, timeout: float = 180) -> bool:
 
 
 def _start_server(attempts: int = 3) -> tuple[subprocess.Popen, int]:
-    """Start `olmlx serve` on a free port, retrying on a fresh port if it
+    """Start `applerum serve` on a free port, retrying on a fresh port if it
     fails to come up. `_free_port()` releases the socket before the subprocess
     binds it, so a collision is possible under load — retrying makes that race
     non-fatal instead of dying with a misleading "server failed to start"."""
@@ -60,8 +60,8 @@ def _start_server(attempts: int = 3) -> tuple[subprocess.Popen, int]:
     for _ in range(attempts):
         port = _free_port()
         proc = subprocess.Popen(
-            [sys.executable, "-m", "olmlx", "serve"],
-            env={**os.environ, "OLMLX_PORT": str(port)},
+            [sys.executable, "-m", "applerum", "serve"],
+            env={**os.environ, "APPLERUM_PORT": str(port)},
             stdout=subprocess.DEVNULL,
             stderr=sys.stderr,
         )

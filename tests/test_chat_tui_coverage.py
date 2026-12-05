@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.chat.tui rendering helpers.
+"""Regression coverage for applerum.chat.tui rendering helpers.
 
 These tests exercise the pure formatting/state methods of ChatTUI and the
 StreamContext state machine with a captured StringIO console (no live
@@ -11,12 +11,12 @@ from unittest.mock import MagicMock
 
 from rich.console import Console
 
-from olmlx.chat.tool_safety import (
+from applerum.chat.tool_safety import (
     ToolPolicy,
     ToolSafetyConfig,
     ToolSafetyPolicy,
 )
-from olmlx.chat.tui import ChatTUI, StreamContext
+from applerum.chat.tui import ChatTUI, StreamContext
 
 
 def make_tui(truncation=None):
@@ -362,7 +362,7 @@ class TestStreamContextState:
             assert ctx._in_thinking is False
 
     def test_write_ansi_emits_codes_when_tty(self, monkeypatch):
-        import olmlx.chat.tui as tui_mod
+        import applerum.chat.tui as tui_mod
 
         writes: list[str] = []
         monkeypatch.setattr(tui_mod.sys.stdout, "write", writes.append)
@@ -374,7 +374,7 @@ class TestStreamContextState:
         assert StreamContext._ITALIC_ON in writes
 
     def test_write_ansi_suppressed_when_not_tty(self, monkeypatch):
-        import olmlx.chat.tui as tui_mod
+        import applerum.chat.tui as tui_mod
 
         writes: list[str] = []
         monkeypatch.setattr(tui_mod.sys.stdout, "write", writes.append)

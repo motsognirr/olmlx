@@ -1,9 +1,9 @@
-"""Tests for olmlx.chat.config."""
+"""Tests for applerum.chat.config."""
 
 import json
 
-from olmlx.chat.config import ChatConfig, load_mcp_config, load_tool_safety_config
-from olmlx.chat.tool_safety import ToolPolicy
+from applerum.chat.config import ChatConfig, load_mcp_config, load_tool_safety_config
+from applerum.chat.tool_safety import ToolPolicy
 
 
 class TestChatConfig:

@@ -4,7 +4,7 @@
 
 **Goal:** Hide Flash-MoE SSD expert-load latency behind compute via trained per-layer-pair lookahead predictors, and replace LRU eviction with predicted-need scoring.
 
-**Architecture:** A `MoeLookaheadBank` of low-rank heads (hidden state at MoE layer L → expert scores at the next MoE layer) drives a `MoePrefetcher` (structural sibling of the dense `Prefetcher` in `olmlx/engine/flash/prefetch.py`) that overlaps prediction + SSD reads with compute. The same score vectors feed a `ScoredLayerCache` so eviction victims are lowest-predicted-need experts. Heads are trained offline by a new `olmlx flash train-moe-lookahead` CLI command from router traces recorded during a Flash-MoE-wrapped forward pass. Correctness is never affected: the synchronous `load_experts` path is unchanged; prediction only warms the cache and picks eviction victims.
+**Architecture:** A `MoeLookaheadBank` of low-rank heads (hidden state at MoE layer L → expert scores at the next MoE layer) drives a `MoePrefetcher` (structural sibling of the dense `Prefetcher` in `applerum/engine/flash/prefetch.py`) that overlaps prediction + SSD reads with compute. The same score vectors feed a `ScoredLayerCache` so eviction victims are lowest-predicted-need experts. Heads are trained offline by a new `applerum flash train-moe-lookahead` CLI command from router traces recorded during a Flash-MoE-wrapped forward pass. Correctness is never affected: the synchronous `load_experts` path is unchanged; prediction only warms the cache and picks eviction victims.
 
 **Tech Stack:** Python 3.12, MLX (`mlx.core`/`mlx.nn`), pydantic-settings, pytest, numpy.
 
@@ -25,7 +25,7 @@
 ### Task 1: `ScoredLayerCache` in `_ssd_base.py`
 
 **Files:**
-- Modify: `olmlx/engine/flash/_ssd_base.py` (append after `LayerLruCache`, line 239)
+- Modify: `applerum/engine/flash/_ssd_base.py` (append after `LayerLruCache`, line 239)
 - Test: `tests/test_flash_ssd_base.py` (append a new test class)
 
 **Interfaces:**
@@ -43,7 +43,7 @@ Append to `tests/test_flash_ssd_base.py`:
 ```python
 class TestScoredLayerCache:
     def _cache(self, max_per_layer=3):
-        from olmlx.engine.flash._ssd_base import ScoredLayerCache
+        from applerum.engine.flash._ssd_base import ScoredLayerCache
 
         return ScoredLayerCache(max_per_layer=max_per_layer)
 
@@ -120,7 +120,7 @@ Expected: FAIL with `ImportError: cannot import name 'ScoredLayerCache'`
 
 - [ ] **Step 3: Implement `ScoredLayerCache`**
 
-Append to `olmlx/engine/flash/_ssd_base.py`:
+Append to `applerum/engine/flash/_ssd_base.py`:
 
 ```python
 class ScoredLayerCache(LayerLruCache[K, V]):
@@ -192,7 +192,7 @@ Expected: all PASS (new class and pre-existing tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/flash/_ssd_base.py tests/test_flash_ssd_base.py
+git add applerum/engine/flash/_ssd_base.py tests/test_flash_ssd_base.py
 git commit -m "feat(flash): ScoredLayerCache with predicted-need eviction"
 ```
 
@@ -201,11 +201,11 @@ git commit -m "feat(flash): ScoredLayerCache with predicted-need eviction"
 ### Task 2: `MoeLookaheadBank` predictor
 
 **Files:**
-- Create: `olmlx/engine/flash/moe_predictor.py`
+- Create: `applerum/engine/flash/moe_predictor.py`
 - Test: `tests/test_moe_lookahead_predictor.py` (new)
 
 **Interfaces:**
-- Consumes: `SparsityPredictor` from `olmlx/engine/flash/predictor.py` (architecture: `Linear(H, rank)` → ReLU → `Linear(rank, out)` → sigmoid).
+- Consumes: `SparsityPredictor` from `applerum/engine/flash/predictor.py` (architecture: `Linear(H, rank)` → ReLU → `Linear(rank, out)` → sigmoid).
 - Produces (used by Tasks 4, 5, 7):
   - `MoeLookaheadBank(moe_layer_indices: list[int], hidden_size: int, num_experts: int, rank: int = 128, num_experts_per_tok: int = 8)`
   - `bank.heads: list[SparsityPredictor]` — `len(moe_layer_indices) - 1` heads; head *i* maps hidden at `moe_layer_indices[i]` → expert scores at `moe_layer_indices[i+1]`.
@@ -219,7 +219,7 @@ git commit -m "feat(flash): ScoredLayerCache with predicted-need eviction"
 Create `tests/test_moe_lookahead_predictor.py`:
 
 ```python
-"""Tests for olmlx.engine.flash.moe_predictor — expert lookahead heads."""
+"""Tests for applerum.engine.flash.moe_predictor — expert lookahead heads."""
 
 from __future__ import annotations
 
@@ -229,7 +229,7 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.moe_predictor import SIDECAR_NAME, MoeLookaheadBank
+from applerum.engine.flash.moe_predictor import SIDECAR_NAME, MoeLookaheadBank
 
 
 class TestMoeLookaheadBank:
@@ -309,11 +309,11 @@ class TestMoeLookaheadBank:
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `uv run pytest tests/test_moe_lookahead_predictor.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.flash.moe_predictor'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.flash.moe_predictor'`
 
 - [ ] **Step 3: Implement `moe_predictor.py`**
 
-Create `olmlx/engine/flash/moe_predictor.py`:
+Create `applerum/engine/flash/moe_predictor.py`:
 
 ```python
 """Expert lookahead predictors for Flash-MoE.
@@ -336,7 +336,7 @@ from pathlib import Path
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.flash.predictor import SparsityPredictor
+from applerum.engine.flash.predictor import SparsityPredictor
 
 SIDECAR_NAME = "moe_lookahead.json"
 
@@ -460,7 +460,7 @@ Expected: all PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_predictor.py tests/test_moe_lookahead_predictor.py
+git add applerum/engine/flash/moe_predictor.py tests/test_moe_lookahead_predictor.py
 git commit -m "feat(flash): MoeLookaheadBank expert lookahead heads"
 ```
 
@@ -469,7 +469,7 @@ git commit -m "feat(flash): MoeLookaheadBank expert lookahead heads"
 ### Task 3: Store — `prefetch_experts`, scored cache, protection
 
 **Files:**
-- Modify: `olmlx/engine/flash/moe_weight_store.py`
+- Modify: `applerum/engine/flash/moe_weight_store.py`
 - Test: `tests/test_flash_moe_weight_store.py` (append a new test class)
 
 **Interfaces:**
@@ -491,11 +491,11 @@ class TestPrefetchExperts:
         model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 2, 1, tmp_path)
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         bundle_moe_experts(model_dir, output_dir)
 
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         store = FlashMoeWeightStore(output_dir, num_io_threads=4, cache_budget_experts=4)
         yield store, experts
@@ -560,12 +560,12 @@ Expected: FAIL with `AttributeError: 'FlashMoeWeightStore' object has no attribu
 
 - [ ] **Step 3: Implement store changes**
 
-In `olmlx/engine/flash/moe_weight_store.py`:
+In `applerum/engine/flash/moe_weight_store.py`:
 
 1. Change the import from `_ssd_base` (line 15-20) to include `ScoredLayerCache`:
 
 ```python
-from olmlx.engine.flash._ssd_base import (
+from applerum.engine.flash._ssd_base import (
     LayerLruCache,
     ScoredLayerCache,
     close_fds,
@@ -664,7 +664,7 @@ Expected: all PASS (new class and all pre-existing store tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_weight_store.py tests/test_flash_moe_weight_store.py
+git add applerum/engine/flash/moe_weight_store.py tests/test_flash_moe_weight_store.py
 git commit -m "feat(flash): expert prefetch + scored eviction in FlashMoeWeightStore"
 ```
 
@@ -673,11 +673,11 @@ git commit -m "feat(flash): expert prefetch + scored eviction in FlashMoeWeightS
 ### Task 4: `MoePrefetcher`
 
 **Files:**
-- Create: `olmlx/engine/flash/moe_prefetch.py`
+- Create: `applerum/engine/flash/moe_prefetch.py`
 - Test: `tests/test_moe_prefetch.py` (new)
 
 **Interfaces:**
-- Consumes: `MoeLookaheadBank` (Task 2), `FlashMoeWeightStore.prefetch_experts` / `.set_layer_scores` (Task 3), `PrefetchStats` and `_LayerPrefetchState` from `olmlx/engine/flash/prefetch.py`.
+- Consumes: `MoeLookaheadBank` (Task 2), `FlashMoeWeightStore.prefetch_experts` / `.set_layer_scores` (Task 3), `PrefetchStats` and `_LayerPrefetchState` from `applerum/engine/flash/prefetch.py`.
 - Produces (used by Task 5):
   - `MoePrefetcher(bank: MoeLookaheadBank, weight_store: FlashMoeWeightStore, *, margin: float = 1.5, max_positions: int = 8, scored_eviction: bool = True, io_threads: int = 8)`
   - `submit(layer_idx: int, hidden_state: mx.array) -> None` — non-blocking; no-op when `layer_idx` has no successor head, when positions exceed `max_positions`, or when a prefetch for the successor is already pending.
@@ -692,7 +692,7 @@ Concurrency contract (copied from the dense `Prefetcher`, `prefetch.py:107-154`)
 Create `tests/test_moe_prefetch.py`:
 
 ```python
-"""Tests for olmlx.engine.flash.moe_prefetch — MoE expert prefetcher."""
+"""Tests for applerum.engine.flash.moe_prefetch — MoE expert prefetcher."""
 
 from __future__ import annotations
 
@@ -711,11 +711,11 @@ def store(tmp_path):
     model_dir = _make_synthetic_moe_weights(HIDDEN, INTER, EXPERTS, 2, 1, tmp_path)
     output_dir = tmp_path / "flash_moe"
 
-    from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+    from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
     bundle_moe_experts(model_dir, output_dir)
 
-    from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+    from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
     s = FlashMoeWeightStore(output_dir, num_io_threads=4, cache_budget_experts=8)
     yield s
@@ -724,7 +724,7 @@ def store(tmp_path):
 
 @pytest.fixture()
 def bank():
-    from olmlx.engine.flash.moe_predictor import MoeLookaheadBank
+    from applerum.engine.flash.moe_predictor import MoeLookaheadBank
 
     return MoeLookaheadBank(
         [1, 2], hidden_size=HIDDEN, num_experts=EXPERTS, rank=4,
@@ -733,7 +733,7 @@ def bank():
 
 
 def _make_prefetcher(bank, store, **kwargs):
-    from olmlx.engine.flash.moe_prefetch import MoePrefetcher
+    from applerum.engine.flash.moe_prefetch import MoePrefetcher
 
     return MoePrefetcher(bank, store, **kwargs)
 
@@ -832,11 +832,11 @@ class TestMoePrefetcher:
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `uv run pytest tests/test_moe_prefetch.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.flash.moe_prefetch'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.flash.moe_prefetch'`
 
 - [ ] **Step 3: Implement `moe_prefetch.py`**
 
-Create `olmlx/engine/flash/moe_prefetch.py`:
+Create `applerum/engine/flash/moe_prefetch.py`:
 
 ```python
 """Speculative expert prefetcher for Flash-MoE.
@@ -862,9 +862,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import mlx.core as mx
 
-from olmlx.engine.flash.moe_predictor import MoeLookaheadBank
-from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
-from olmlx.engine.flash.prefetch import PrefetchStats, _LayerPrefetchState
+from applerum.engine.flash.moe_predictor import MoeLookaheadBank
+from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
+from applerum.engine.flash.prefetch import PrefetchStats, _LayerPrefetchState
 
 logger = logging.getLogger(__name__)
 
@@ -1028,7 +1028,7 @@ Expected: all PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_prefetch.py tests/test_moe_prefetch.py
+git add applerum/engine/flash/moe_prefetch.py tests/test_moe_prefetch.py
 git commit -m "feat(flash): MoePrefetcher — background expert prediction + SSD prefetch"
 ```
 
@@ -1037,8 +1037,8 @@ git commit -m "feat(flash): MoePrefetcher — background expert prediction + SSD
 ### Task 5: Forward-pass integration (`FlashMoE` + wrapper + `wrap_flash_moe`)
 
 **Files:**
-- Modify: `olmlx/engine/flash/flash_moe.py` (constructor + `__call__`)
-- Modify: `olmlx/engine/flash/flash_moe_model.py` (`FlashMoeModelWrapper.__init__`, `_replace_moe_layers`, `wrap_flash_moe`, new `_maybe_create_prefetcher`)
+- Modify: `applerum/engine/flash/flash_moe.py` (constructor + `__call__`)
+- Modify: `applerum/engine/flash/flash_moe_model.py` (`FlashMoeModelWrapper.__init__`, `_replace_moe_layers`, `wrap_flash_moe`, new `_maybe_create_prefetcher`)
 - Test: `tests/test_flash_moe_model.py` (append a new test class)
 
 **Interfaces:**
@@ -1064,7 +1064,7 @@ class TestMoePrefetchIntegration:
     HIDDEN, INTER, EXPERTS = 64, 32, 8
 
     def _bundle(self, tmp_path):
-        from olmlx.engine.flash.moe_bundler import bundle_moe_experts
+        from applerum.engine.flash.moe_bundler import bundle_moe_experts
 
         model_dir = _make_synthetic_moe_weights(
             self.HIDDEN, self.INTER, self.EXPERTS, 2, 1, tmp_path
@@ -1074,14 +1074,14 @@ class TestMoePrefetchIntegration:
         return output_dir
 
     def _store(self, output_dir):
-        from olmlx.engine.flash.moe_weight_store import FlashMoeWeightStore
+        from applerum.engine.flash.moe_weight_store import FlashMoeWeightStore
 
         return FlashMoeWeightStore(
             output_dir, num_io_threads=4, cache_budget_experts=8
         )
 
     def _bank(self):
-        from olmlx.engine.flash.moe_predictor import MoeLookaheadBank
+        from applerum.engine.flash.moe_predictor import MoeLookaheadBank
 
         return MoeLookaheadBank(
             [1, 2], hidden_size=self.HIDDEN, num_experts=self.EXPERTS, rank=4,
@@ -1092,8 +1092,8 @@ class TestMoePrefetchIntegration:
         """Prefetch must never change outputs — only warm the cache."""
         import mlx.core as mx
 
-        from olmlx.engine.flash.flash_moe import FlashMoE
-        from olmlx.engine.flash.moe_prefetch import MoePrefetcher
+        from applerum.engine.flash.flash_moe import FlashMoE
+        from applerum.engine.flash.moe_prefetch import MoePrefetcher
 
         output_dir = self._bundle(tmp_path)
         x = mx.random.normal((1, 2, self.HIDDEN))
@@ -1136,7 +1136,7 @@ class TestMoePrefetchIntegration:
         """FlashMoE calls wait(layer) before eval and submit(layer) before load."""
         import mlx.core as mx
 
-        from olmlx.engine.flash.flash_moe import FlashMoE
+        from applerum.engine.flash.flash_moe import FlashMoE
 
         output_dir = self._bundle(tmp_path)
         store = self._store(output_dir)
@@ -1169,7 +1169,7 @@ class TestMoePrefetchIntegration:
         assert calls == [("wait", 1), ("submit", 1)]
 
     def test_maybe_create_prefetcher_missing_dir_returns_none(self, tmp_path):
-        from olmlx.engine.flash.flash_moe_model import _maybe_create_prefetcher
+        from applerum.engine.flash.flash_moe_model import _maybe_create_prefetcher
 
         output_dir = self._bundle(tmp_path)
         store = self._store(output_dir)
@@ -1191,7 +1191,7 @@ class TestMoePrefetchIntegration:
             store.close()
 
     def test_maybe_create_prefetcher_loads_valid_bank(self, tmp_path):
-        from olmlx.engine.flash.flash_moe_model import _maybe_create_prefetcher
+        from applerum.engine.flash.flash_moe_model import _maybe_create_prefetcher
 
         output_dir = self._bundle(tmp_path)
         self._bank().save(output_dir / "moe_lookahead")
@@ -1216,7 +1216,7 @@ class TestMoePrefetchIntegration:
 
     def test_maybe_create_prefetcher_stale_sidecar_returns_none(self, tmp_path):
         """A bank trained against a different bundle must be rejected."""
-        from olmlx.engine.flash.flash_moe_model import _maybe_create_prefetcher
+        from applerum.engine.flash.flash_moe_model import _maybe_create_prefetcher
 
         output_dir = self._bundle(tmp_path)
         self._bank().save(output_dir / "moe_lookahead")
@@ -1248,13 +1248,13 @@ Expected: FAIL — `FlashMoE.__init__` has no `prefetcher` kwarg; `_maybe_create
 
 - [ ] **Step 3: Implement `flash_moe.py` changes**
 
-In `olmlx/engine/flash/flash_moe.py`, add the import (top of file, guarded to avoid a cycle — `moe_prefetch` imports `moe_weight_store`, not `flash_moe`, so a plain import is safe; use TYPE_CHECKING to keep it annotation-only):
+In `applerum/engine/flash/flash_moe.py`, add the import (top of file, guarded to avoid a cycle — `moe_prefetch` imports `moe_weight_store`, not `flash_moe`, so a plain import is safe; use TYPE_CHECKING to keep it annotation-only):
 
 ```python
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from olmlx.engine.flash.moe_prefetch import MoePrefetcher
+    from applerum.engine.flash.moe_prefetch import MoePrefetcher
 ```
 
 Constructor: add trailing keyword param and attribute (after `activation` at line 31-40):
@@ -1370,8 +1370,8 @@ def _maybe_create_prefetcher(
     the bundle (re-bundled model, wrong architecture) is rejected — serving a
     wrong-shaped predictor would prefetch garbage every token.
     """
-    from olmlx.engine.flash.moe_predictor import MoeLookaheadBank
-    from olmlx.engine.flash.moe_prefetch import MoePrefetcher
+    from applerum.engine.flash.moe_predictor import MoeLookaheadBank
+    from applerum.engine.flash.moe_prefetch import MoePrefetcher
 
     lookahead_dir = flash_moe_dir / "moe_lookahead"
     if not lookahead_dir.exists():
@@ -1401,7 +1401,7 @@ def _maybe_create_prefetcher(
         logger.warning(
             "MoE lookahead bank at %s does not match the bundle "
             "(expected %s, got %s) — prefetch disabled; retrain with "
-            "`olmlx flash train-moe-lookahead`",
+            "`applerum flash train-moe-lookahead`",
             lookahead_dir,
             expected,
             actual,
@@ -1484,7 +1484,7 @@ Expected: all PASS (new class and all pre-existing Flash-MoE tests — the new k
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/flash/flash_moe.py olmlx/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
+git add applerum/engine/flash/flash_moe.py applerum/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
 git commit -m "feat(flash): wire MoePrefetcher into FlashMoE forward and wrap_flash_moe"
 ```
 
@@ -1493,14 +1493,14 @@ git commit -m "feat(flash): wire MoePrefetcher into FlashMoE forward and wrap_fl
 ### Task 6: Config plumbing (Settings → FlashMoeConfig → ModelManager)
 
 **Files:**
-- Modify: `olmlx/config.py` (Settings fields near line 431-433; `FlashMoeConfig` dataclass at line 840)
-- Modify: `olmlx/engine/registry.py` (`resolved_flash_moe`, line 901)
-- Modify: `olmlx/engine/model_manager.py` (`_load_flash_moe_model`, line 3259)
+- Modify: `applerum/config.py` (Settings fields near line 431-433; `FlashMoeConfig` dataclass at line 840)
+- Modify: `applerum/engine/registry.py` (`resolved_flash_moe`, line 901)
+- Modify: `applerum/engine/model_manager.py` (`_load_flash_moe_model`, line 3259)
 - Test: `tests/test_moe_prefetch.py` (append a config test class)
 
 **Interfaces:**
 - Consumes: `wrap_flash_moe` keyword params (Task 5).
-- Produces: four new `Settings` fields (env: `OLMLX_FLASH_MOE_PREFETCH`, `OLMLX_FLASH_MOE_LOOKAHEAD_MARGIN`, `OLMLX_FLASH_MOE_PREFETCH_MAX_POSITIONS`, `OLMLX_FLASH_MOE_SCORED_EVICTION`) and four new `FlashMoeConfig` fields with matching defaults. Global-only (no per-model registry overrides — YAGNI; the existing three per-model fields stay as they are).
+- Produces: four new `Settings` fields (env: `APPLERUM_FLASH_MOE_PREFETCH`, `APPLERUM_FLASH_MOE_LOOKAHEAD_MARGIN`, `APPLERUM_FLASH_MOE_PREFETCH_MAX_POSITIONS`, `APPLERUM_FLASH_MOE_SCORED_EVICTION`) and four new `FlashMoeConfig` fields with matching defaults. Global-only (no per-model registry overrides — YAGNI; the existing three per-model fields stay as they are).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1509,7 +1509,7 @@ Append to `tests/test_moe_prefetch.py`:
 ```python
 class TestPrefetchConfig:
     def test_flash_moe_config_prefetch_defaults(self):
-        from olmlx.config import FlashMoeConfig
+        from applerum.config import FlashMoeConfig
 
         cfg = FlashMoeConfig(enabled=True, cache_budget_experts=48, io_threads=32)
         assert cfg.prefetch is True
@@ -1518,13 +1518,13 @@ class TestPrefetchConfig:
         assert cfg.scored_eviction is True
 
     def test_settings_prefetch_defaults(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         for var in (
-            "OLMLX_FLASH_MOE_PREFETCH",
-            "OLMLX_FLASH_MOE_LOOKAHEAD_MARGIN",
-            "OLMLX_FLASH_MOE_PREFETCH_MAX_POSITIONS",
-            "OLMLX_FLASH_MOE_SCORED_EVICTION",
+            "APPLERUM_FLASH_MOE_PREFETCH",
+            "APPLERUM_FLASH_MOE_LOOKAHEAD_MARGIN",
+            "APPLERUM_FLASH_MOE_PREFETCH_MAX_POSITIONS",
+            "APPLERUM_FLASH_MOE_SCORED_EVICTION",
         ):
             monkeypatch.delenv(var, raising=False)
         s = Settings(_env_file=None)
@@ -1541,18 +1541,18 @@ Expected: FAIL with `TypeError` / `AttributeError` (fields don't exist).
 
 - [ ] **Step 3: Implement config changes**
 
-1. `olmlx/config.py` — after `flash_moe_io_threads` (line 433), add:
+1. `applerum/config.py` — after `flash_moe_io_threads` (line 433), add:
 
 ```python
     # MoE expert prefetch (requires a trained lookahead bank —
-    # ``olmlx flash train-moe-lookahead``; silently off without one).
+    # ``applerum flash train-moe-lookahead``; silently off without one).
     flash_moe_prefetch: bool = True
     flash_moe_lookahead_margin: Annotated[float, Field(ge=1.0)] = 1.5
     flash_moe_prefetch_max_positions: Annotated[int, Field(gt=0)] = 8
     flash_moe_scored_eviction: bool = True
 ```
 
-2. `olmlx/config.py` — `FlashMoeConfig` dataclass (line 840), add defaulted fields:
+2. `applerum/config.py` — `FlashMoeConfig` dataclass (line 840), add defaulted fields:
 
 ```python
 @dataclass
@@ -1569,7 +1569,7 @@ class FlashMoeConfig:
     scored_eviction: bool = True
 ```
 
-3. `olmlx/engine/registry.py` — `resolved_flash_moe` (line 905-919), add to the constructor call:
+3. `applerum/engine/registry.py` — `resolved_flash_moe` (line 905-919), add to the constructor call:
 
 ```python
             prefetch=settings.flash_moe_prefetch,
@@ -1578,7 +1578,7 @@ class FlashMoeConfig:
             scored_eviction=settings.flash_moe_scored_eviction,
 ```
 
-4. `olmlx/engine/model_manager.py` — `_load_flash_moe_model`'s `wrap_flash_moe` call (line 3259-3264):
+4. `applerum/engine/model_manager.py` — `_load_flash_moe_model`'s `wrap_flash_moe` call (line 3259-3264):
 
 ```python
         wrapped, _ = wrap_flash_moe(
@@ -1601,8 +1601,8 @@ Expected: all PASS (new tests plus no regressions in the existing config suite)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/config.py olmlx/engine/registry.py olmlx/engine/model_manager.py tests/test_moe_prefetch.py
-git commit -m "feat(flash): OLMLX_FLASH_MOE_PREFETCH settings plumbed to wrap_flash_moe"
+git add applerum/config.py applerum/engine/registry.py applerum/engine/model_manager.py tests/test_moe_prefetch.py
+git commit -m "feat(flash): APPLERUM_FLASH_MOE_PREFETCH settings plumbed to wrap_flash_moe"
 ```
 
 ---
@@ -1610,11 +1610,11 @@ git commit -m "feat(flash): OLMLX_FLASH_MOE_PREFETCH settings plumbed to wrap_fl
 ### Task 7: Offline training pipeline (`moe_lookahead_train.py`)
 
 **Files:**
-- Create: `olmlx/engine/flash/moe_lookahead_train.py`
+- Create: `applerum/engine/flash/moe_lookahead_train.py`
 - Test: `tests/test_moe_lookahead_train.py` (new)
 
 **Interfaces:**
-- Consumes: `MoeLookaheadBank` (Task 2), `_train_single_predictor` from `olmlx/engine/flash/prepare.py:489` (signature: `(pred, inputs, targets, epochs, lr, pos_weight_multiplier=1.0, epoch_callback=None)`), `load_flash_moe_model` from `flash_moe_model.py:307`, `_get_c4_calibration_data(num_samples)` / `_get_calibration_data(num_samples)` from `prepare.py:124/176`.
+- Consumes: `MoeLookaheadBank` (Task 2), `_train_single_predictor` from `applerum/engine/flash/prepare.py:489` (signature: `(pred, inputs, targets, epochs, lr, pos_weight_multiplier=1.0, epoch_callback=None)`), `load_flash_moe_model` from `flash_moe_model.py:307`, `_get_c4_calibration_data(num_samples)` / `_get_calibration_data(num_samples)` from `prepare.py:124/176`.
 - Produces (used by Task 8):
   - `build_multi_hot(inds: np.ndarray, num_experts: int) -> np.ndarray` — `(P, K)` int indices → `(P, num_experts)` float32 multi-hot.
   - `recall_at_m(pred_scores: np.ndarray, true_inds: np.ndarray, m: int) -> float` — mean fraction of true experts found in the top-m predictions.
@@ -1627,7 +1627,7 @@ git commit -m "feat(flash): OLMLX_FLASH_MOE_PREFETCH settings plumbed to wrap_fl
 Create `tests/test_moe_lookahead_train.py`:
 
 ```python
-"""Tests for olmlx.engine.flash.moe_lookahead_train."""
+"""Tests for applerum.engine.flash.moe_lookahead_train."""
 
 from __future__ import annotations
 
@@ -1636,7 +1636,7 @@ import mlx.nn as nn
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.moe_lookahead_train import (
+from applerum.engine.flash.moe_lookahead_train import (
     build_multi_hot,
     recall_at_m,
     record_moe_router_traces,
@@ -1803,11 +1803,11 @@ class TestRecordTraces:
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `uv run pytest tests/test_moe_lookahead_train.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.flash.moe_lookahead_train'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.flash.moe_lookahead_train'`
 
 - [ ] **Step 3: Implement `moe_lookahead_train.py`**
 
-Create `olmlx/engine/flash/moe_lookahead_train.py`:
+Create `applerum/engine/flash/moe_lookahead_train.py`:
 
 ```python
 """Offline training for Flash-MoE expert lookahead heads.
@@ -1829,8 +1829,8 @@ from typing import Any, Callable
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.flash.moe_predictor import MoeLookaheadBank
-from olmlx.engine.flash.prepare import _train_single_predictor
+from applerum.engine.flash.moe_predictor import MoeLookaheadBank
+from applerum.engine.flash.prepare import _train_single_predictor
 
 logger = logging.getLogger(__name__)
 
@@ -2044,8 +2044,8 @@ def train_moe_lookahead(
     """
     import json
 
-    from olmlx.engine.flash.flash_moe_model import load_flash_moe_model
-    from olmlx.engine.flash.prepare import (
+    from applerum.engine.flash.flash_moe_model import load_flash_moe_model
+    from applerum.engine.flash.prepare import (
         _get_c4_calibration_data,
         _get_calibration_data,
     )
@@ -2121,30 +2121,30 @@ Expected: all PASS. (The deterministic-mapping test trains 200 epochs on a rank-
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_lookahead_train.py tests/test_moe_lookahead_train.py
+git add applerum/engine/flash/moe_lookahead_train.py tests/test_moe_lookahead_train.py
 git commit -m "feat(flash): offline trace recording + training for MoE expert lookahead"
 ```
 
 ---
 
-### Task 8: CLI — `olmlx flash train-moe-lookahead` + `--train-lookahead` on prepare
+### Task 8: CLI — `applerum flash train-moe-lookahead` + `--train-lookahead` on prepare
 
 **Files:**
-- Modify: `olmlx/cli.py` — new command function near `cmd_flash_prepare` (line 2680), new subparser near the `flash` parser block (line 3368-3417), new dispatch entry in the command map (line 3930-3931), `--train-lookahead` chaining in `_cmd_flash_moe_prepare` (line 2702).
+- Modify: `applerum/cli.py` — new command function near `cmd_flash_prepare` (line 2680), new subparser near the `flash` parser block (line 3368-3417), new dispatch entry in the command map (line 3930-3931), `--train-lookahead` chaining in `_cmd_flash_moe_prepare` (line 2702).
 - Test: `tests/test_flash_cli.py` (append)
 
 **Interfaces:**
 - Consumes: `train_moe_lookahead` (Task 7).
-- Produces: `("flash", "train-moe-lookahead")` entry in `_COMMAND_HANDLERS` (cli.py:3919) → `cmd_flash_train_moe_lookahead(args)`; args: `model` (positional), `--rank` (default 128), `--epochs` (default 5), `--samples` (default 32), `--calibration-dataset` (default None → C4). `olmlx flash prepare --train-lookahead` chains training after MoE bundling. Note: `_COMMAND_HANDLERS` resolves handler names via `globals()` at import time (`_validate_command_handlers`), so `cmd_flash_train_moe_lookahead` must be defined above the dict — placing it after `_cmd_flash_dense_prepare` (line ~2760) satisfies this.
+- Produces: `("flash", "train-moe-lookahead")` entry in `_COMMAND_HANDLERS` (cli.py:3919) → `cmd_flash_train_moe_lookahead(args)`; args: `model` (positional), `--rank` (default 128), `--epochs` (default 5), `--samples` (default 32), `--calibration-dataset` (default None → C4). `applerum flash prepare --train-lookahead` chains training after MoE bundling. Note: `_COMMAND_HANDLERS` resolves handler names via `globals()` at import time (`_validate_command_handlers`), so `cmd_flash_train_moe_lookahead` must be defined above the dict — placing it after `_cmd_flash_dense_prepare` (line ~2760) satisfies this.
 
 - [ ] **Step 1: Write the failing tests**
 
-Append to `tests/test_flash_cli.py` (it already imports `build_parser` from `olmlx.cli` at the top):
+Append to `tests/test_flash_cli.py` (it already imports `build_parser` from `applerum.cli` at the top):
 
 ```python
 class TestTrainMoeLookaheadCli:
     def test_parser_accepts_train_moe_lookahead(self):
-        from olmlx.cli import build_parser
+        from applerum.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(
@@ -2158,21 +2158,21 @@ class TestTrainMoeLookaheadCli:
         assert args.samples == 8
 
     def test_dispatch_map_has_entry(self):
-        import olmlx.cli as cli
+        import applerum.cli as cli
 
         # The (command, subcommand) -> handler-name registry (cli.py:3919)
         assert ("flash", "train-moe-lookahead") in cli._COMMAND_HANDLERS
         assert hasattr(cli, cli._COMMAND_HANDLERS[("flash", "train-moe-lookahead")])
 
     def test_prepare_parser_accepts_train_lookahead_flag(self):
-        from olmlx.cli import build_parser
+        from applerum.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["flash", "prepare", "my-model", "--train-lookahead"])
         assert args.train_lookahead is True
 ```
 
-(`build_parser` is the real parser factory at `olmlx/cli.py:3113`, already imported by `tests/test_flash_cli.py`; `_COMMAND_HANDLERS` is the real dispatch registry at `olmlx/cli.py:3919`.)
+(`build_parser` is the real parser factory at `applerum/cli.py:3113`, already imported by `tests/test_flash_cli.py`; `_COMMAND_HANDLERS` is the real dispatch registry at `applerum/cli.py:3919`.)
 
 - [ ] **Step 2: Run tests to verify they fail**
 
@@ -2181,7 +2181,7 @@ Expected: FAIL (unknown subcommand / missing dispatch entry / unknown `--train-l
 
 - [ ] **Step 3: Implement CLI changes**
 
-1. New command function, placed directly after `_cmd_flash_dense_prepare` in `olmlx/cli.py`:
+1. New command function, placed directly after `_cmd_flash_dense_prepare` in `applerum/cli.py`:
 
 ```python
 def cmd_flash_train_moe_lookahead(args):
@@ -2198,10 +2198,10 @@ def cmd_flash_train_moe_lookahead(args):
     flash_moe_dir = Path(model_path) / "flash_moe"
     if not (flash_moe_dir / "flash_moe_layout.json").exists():
         print(f"No Flash-MoE bundle at {flash_moe_dir}")
-        print("Run `olmlx flash prepare <model>` first.")
+        print("Run `applerum flash prepare <model>` first.")
         raise SystemExit(1)
 
-    from olmlx.engine.flash.moe_lookahead_train import train_moe_lookahead
+    from applerum.engine.flash.moe_lookahead_train import train_moe_lookahead
 
     print(f"Training MoE expert lookahead for {args.model}...")
     print(f"  Rank: {args.rank}  Epochs: {args.epochs}  Samples: {args.samples}")
@@ -2220,7 +2220,7 @@ def cmd_flash_train_moe_lookahead(args):
     print("\nMoE lookahead training complete!")
     print(f"  Output: {out_dir}")
     print("\nExpert prefetch activates automatically on the next model load")
-    print("(disable with OLMLX_FLASH_MOE_PREFETCH=false).")
+    print("(disable with APPLERUM_FLASH_MOE_PREFETCH=false).")
 ```
 
 2. Subparser, added inside the flash parser block (after the `info_p` block at line 3414-3417):
@@ -2274,7 +2274,7 @@ and extend `_cmd_flash_moe_prepare` (line 2702) — after the existing completio
 
 ```python
     if getattr(args, "train_lookahead", False):
-        from olmlx.engine.flash.moe_lookahead_train import train_moe_lookahead
+        from applerum.engine.flash.moe_lookahead_train import train_moe_lookahead
 
         print("\nTraining expert lookahead predictors...")
         lookahead_dir = train_moe_lookahead(
@@ -2298,7 +2298,7 @@ Expected: PASS (no regressions anywhere — particularly `tests/test_flash_moe*.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/cli.py tests/test_flash_cli.py
+git add applerum/cli.py tests/test_flash_cli.py
 git commit -m "feat(cli): flash train-moe-lookahead command + prepare --train-lookahead"
 ```
 
@@ -2308,7 +2308,7 @@ git commit -m "feat(cli): flash train-moe-lookahead command + prepare --train-lo
 
 Not a task — a checklist for the human/agent with a real Flash-MoE model available:
 
-1. `olmlx flash train-moe-lookahead <model>` — note per-pair holdout recall@m.
-2. Serve with prefetch on vs `OLMLX_FLASH_MOE_PREFETCH=false`; compare `ExpertCacheStats.hit_rate()` (log line on unload) and decode tok/s.
+1. `applerum flash train-moe-lookahead <model>` — note per-pair holdout recall@m.
+2. Serve with prefetch on vs `APPLERUM_FLASH_MOE_PREFETCH=false`; compare `ExpertCacheStats.hit_rate()` (log line on unload) and decode tok/s.
 3. Confirm identical outputs (temperature 0) with prefetch on vs off.
-4. Lower `OLMLX_FLASH_MOE_CACHE_BUDGET_EXPERTS` stepwise; confirm hit-rate holds better than LRU-only at the same budget.
+4. Lower `APPLERUM_FLASH_MOE_CACHE_BUDGET_EXPERTS` stepwise; confirm hit-rate holds better than LRU-only at the same budget.

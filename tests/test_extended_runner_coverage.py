@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.bench.extended_runner orchestration.
+"""Regression coverage for applerum.bench.extended_runner orchestration.
 
 Focus: the HTTP driver (`_drive_prompt`, `_warmup`) and the suite
 orchestration in `run_model` — scenario selection (triage), subset filtering,
@@ -16,8 +16,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-import olmlx.bench.extended_runner as er
-from olmlx.bench.extended_runner import (
+import applerum.bench.extended_runner as er
+from applerum.bench.extended_runner import (
     ModelRunResult,
     PromptResult,
     SuiteAssignment,
@@ -248,7 +248,7 @@ class TestDrivePrompt:
         assert res.passed is None
 
     async def test_code_exec_gate_off_sets_enabled_false(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_CODE_EXEC", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_CODE_EXEC", raising=False)
         client = _client_returning(_Resp({"message": {"content": "code"}}))
         prompt = FakePrompt(name="p", category="humaneval-plus", grader="code_exec")
         captured = {}
@@ -262,7 +262,7 @@ class TestDrivePrompt:
         assert captured["expected"]["_enabled"] is False
 
     async def test_code_exec_gate_on_sets_enabled_true(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BENCH_CODE_EXEC", "1")
+        monkeypatch.setenv("APPLERUM_BENCH_CODE_EXEC", "1")
         client = _client_returning(_Resp({"message": {"content": "code"}}))
         prompt = FakePrompt(name="p", category="humaneval-plus", grader="code_exec")
         captured = {}

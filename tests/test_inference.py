@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.inference (non-GPU parts)."""
+"""Tests for applerum.engine.inference (non-GPU parts)."""
 
 import asyncio
 import logging
@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import mlx.core as mx
 import pytest
 
-import olmlx.engine.inference as _inf_mod
-from olmlx.engine.inference import (
+import applerum.engine.inference as _inf_mod
+from applerum.engine.inference import (
     _acquire_inference_lock,
     _apply_seed,
     _build_generate_kwargs,
@@ -34,12 +34,12 @@ from olmlx.engine.inference import (
     generate_embeddings,
     ServerBusyError,
 )
-from olmlx.engine.template_caps import TemplateCaps
-from olmlx.engine.model_manager import LoadedModel
-from olmlx.engine.inference import _derive_timing_stats
-from olmlx.engine.kv_budget import PREFILL_CHUNK_TOKENS
-from olmlx.utils.streaming import CancellableStream, StreamToken
-from olmlx.utils.timing import TimingStats
+from applerum.engine.template_caps import TemplateCaps
+from applerum.engine.model_manager import LoadedModel
+from applerum.engine.inference import _derive_timing_stats
+from applerum.engine.kv_budget import PREFILL_CHUNK_TOKENS
+from applerum.utils.streaming import CancellableStream, StreamToken
+from applerum.utils.timing import TimingStats
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def otel_memory_exporter():
         InMemorySpanExporter,
     )
 
-    from olmlx.utils import tracing
+    from applerum.utils import tracing
 
     provider = TracerProvider()
     exporter = InMemorySpanExporter()
@@ -71,7 +71,7 @@ class TestPrefillCoverage:
         # The bug: on a cold hybrid-GDN prefill mlx-lm reports prompt_tokens=1,
         # but the cache was empty (cache_read_tokens=0) and all 69445 tokens
         # were freshly prefilled. Must be (0, 69445, False) — NOT (0, 1, True).
-        from olmlx.engine.inference import _prefill_coverage
+        from applerum.engine.inference import _prefill_coverage
 
         covered, fresh, hit = _prefill_coverage(
             cache_read_tokens=0,
@@ -82,7 +82,7 @@ class TestPrefillCoverage:
         assert (covered, fresh, hit) == (0, 69445, False)
 
     def test_warm_checkpoint_path_counts_reused_prefix(self):
-        from olmlx.engine.inference import _prefill_coverage
+        from applerum.engine.inference import _prefill_coverage
 
         covered, fresh, hit = _prefill_coverage(
             cache_read_tokens=69444,
@@ -96,20 +96,20 @@ class TestPrefillCoverage:
         # No prompt cache: full_prompt_tokens is None and cache counts are 0,
         # so the real prompt size is mlx-lm's stream count (accurate on that
         # flat path). covered=0, no hit.
-        from olmlx.engine.inference import _prefill_coverage
+        from applerum.engine.inference import _prefill_coverage
 
         assert _prefill_coverage(0, 0, None, 42) == (0, 42, False)
 
     def test_vlm_path_uses_cache_counts_when_full_is_none(self):
         # VLM: full_prompt_tokens is None (text count misses image patches) but
         # cache_read/creation come from mlx_vlm and are accurate.
-        from olmlx.engine.inference import _prefill_coverage
+        from applerum.engine.inference import _prefill_coverage
 
         assert _prefill_coverage(10, 90, None, 5) == (10, 90, True)
 
 
 class _FixedTimer:
-    """Stand-in for olmlx.utils.timing.Timer with a fixed 32.2 s wall clock,
+    """Stand-in for applerum.utils.timing.Timer with a fixed 32.2 s wall clock,
     so the rate-to-duration split can be asserted exactly."""
 
     duration_ns = 32_200_000_000
@@ -532,7 +532,7 @@ class TestBuildGenerateKwargs:
 
     def test_make_sampler_none_raises(self, monkeypatch):
         """When make_sampler is None (mlx-lm not installed), should raise RuntimeError."""
-        from olmlx.engine import generation_options as _genopt_mod
+        from applerum.engine import generation_options as _genopt_mod
 
         monkeypatch.setattr(_genopt_mod, "make_sampler", None)
         with pytest.raises(RuntimeError, match="mlx-lm is not installed"):
@@ -540,7 +540,7 @@ class TestBuildGenerateKwargs:
 
     def test_make_logits_processors_none_raises(self, monkeypatch):
         """When make_logits_processors is None (mlx-lm not installed), should raise RuntimeError."""
-        from olmlx.engine import generation_options as _genopt_mod
+        from applerum.engine import generation_options as _genopt_mod
 
         monkeypatch.setattr(_genopt_mod, "make_logits_processors", None)
         with pytest.raises(RuntimeError, match="mlx-lm is not installed"):
@@ -558,7 +558,7 @@ class TestBuildGenerateKwargs:
 
     def test_repeat_last_n_without_penalty_warns(self, caplog):
         """repeat_last_n alone is a no-op — should warn and not build processors."""
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.inference"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.inference"):
             result = _build_generate_kwargs({"repeat_last_n": 64})
         assert "logits_processors" not in result
         assert any("repeat_last_n" in r.message for r in caplog.records)
@@ -670,9 +670,9 @@ class TestPenaltyProcessors:
 class TestStopSequenceHandling:
     """Tests for stop sequence handling in _full_completion."""
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_stop_sequences_truncate_text(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -695,9 +695,9 @@ class TestStopSequenceHandling:
         assert result["text"] == "A B C "
         assert result["finish_reason"] == "stop"
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_multiple_stop_sequences_earliest_wins(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -716,9 +716,9 @@ class TestStopSequenceHandling:
         assert result["text"] == "ab "
         assert result["finish_reason"] == "stop"
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_prefix_stop_ordering(self, mock_inner, mock_ref, mock_locked):
         """When one stop is a prefix of another, the earlier position wins."""
         gen_kwargs = {"stop": ["X", "aX"]}
@@ -735,9 +735,9 @@ class TestStopSequenceHandling:
         assert result["text"] == ""
         assert result["finish_reason"] == "stop"
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_stop_sequence_hit_overrides_length_done_reason(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -770,9 +770,9 @@ class TestStopSequenceHandling:
         assert result["done_reason"] == "stop"
         assert result["stop_sequence"] == "D"
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_length_done_reason_preserved_without_stop_hit(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -798,9 +798,9 @@ class TestStopSequenceHandling:
         assert result["done_reason"] == "length"
         assert "finish_reason" not in result
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_no_stop_match(self, mock_inner, mock_ref, mock_locked):
         """When no stop sequence matches, text remains unchanged."""
         gen_kwargs = {"stop": ["D"]}
@@ -817,14 +817,14 @@ class TestStopSequenceHandling:
         assert result["text"] == "A B C"
         assert "finish_reason" not in result
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_stop_sequence_updates_eval_count(
         self, mock_inner, mock_ref, mock_locked
     ):
         """eval_count must be updated to the truncated token count, not max_tokens."""
-        from olmlx.utils.timing import TimingStats
+        from applerum.utils.timing import TimingStats
 
         gen_kwargs = {"stop": ["STOP"]}
         stats = TimingStats()
@@ -850,14 +850,14 @@ class TestStopSequenceHandling:
             "foo ", add_special_tokens=False
         )
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_no_stop_match_eval_count_unchanged(
         self, mock_inner, mock_ref, mock_locked
     ):
         """eval_count is unchanged when no stop sequence fires."""
-        from olmlx.utils.timing import TimingStats
+        from applerum.utils.timing import TimingStats
 
         gen_kwargs = {"stop": ["STOP"]}
         stats = TimingStats()
@@ -877,9 +877,9 @@ class TestStopSequenceHandling:
         await _full_completion(lm, "prompt", 200, gen_kwargs, stats)
         assert stats.eval_count == 50
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_thinking_aware_stop_inside_think_not_truncated(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -902,9 +902,9 @@ class TestStopSequenceHandling:
         assert result["text"] == raw
         assert "finish_reason" not in result
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_thinking_aware_stop_in_visible_still_fires(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -930,9 +930,9 @@ class TestStopSequenceHandling:
         assert result["text"] == "<think>reasoning</think>\nThe answer is "
         assert result["finish_reason"] == "stop"
 
-    @patch("olmlx.engine.inference._inference_locked")
-    @patch("olmlx.engine.inference._inference_ref")
-    @patch("olmlx.engine.inference._full_completion_inner")
+    @patch("applerum.engine.inference._inference_locked")
+    @patch("applerum.engine.inference._inference_ref")
+    @patch("applerum.engine.inference._full_completion_inner")
     async def test_stop_not_in_kwargs_no_effect(
         self, mock_inner, mock_ref, mock_locked
     ):
@@ -956,7 +956,7 @@ class TestApplySeed:
     def test_apply_seed_consume_pops(self):
         """_apply_seed(consume=True) should pop seed — text models must not forward it."""
         kwargs = {"seed": 42, "max_tokens": 100}
-        with patch("olmlx.engine.generation_options.mx") as mock_mx:
+        with patch("applerum.engine.generation_options.mx") as mock_mx:
             _apply_seed(kwargs, consume=True)
         assert "seed" not in kwargs
         mock_mx.random.seed.assert_called_once_with(42)
@@ -964,7 +964,7 @@ class TestApplySeed:
     def test_apply_seed_no_consume_keeps(self):
         """_apply_seed(consume=False) should keep seed — VLMs forward it to mlx-vlm."""
         kwargs = {"seed": 42, "max_tokens": 100}
-        with patch("olmlx.engine.generation_options.mx") as mock_mx:
+        with patch("applerum.engine.generation_options.mx") as mock_mx:
             _apply_seed(kwargs, consume=False)
         assert "seed" in kwargs
         mock_mx.random.seed.assert_called_once_with(42)
@@ -974,7 +974,7 @@ class TestApplySeed:
         seeds = []
         for _ in range(2):
             kwargs = {"max_tokens": 100}
-            with patch("olmlx.engine.generation_options.mx") as mock_mx:
+            with patch("applerum.engine.generation_options.mx") as mock_mx:
                 _apply_seed(kwargs)
             mock_mx.random.seed.assert_called_once()
             seeds.append(mock_mx.random.seed.call_args.args[0])
@@ -1069,7 +1069,7 @@ class TestInjectToolsIntoSystem:
 
 class TestAddNativeToolHint:
     def test_appends_hint_when_function_pattern_present(self):
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {
@@ -1084,7 +1084,7 @@ class TestAddNativeToolHint:
         assert "native" not in messages[0]["content"]
 
     def test_appends_hint_when_tool_calls_pattern_present(self):
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "Mistral format: [TOOL_CALLS] [...]"},
@@ -1093,7 +1093,7 @@ class TestAddNativeToolHint:
         assert "native tool call format" in result[0]["content"]
 
     def test_appends_hint_when_python_tag_pattern_present(self):
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "Use <|python_tag|>{...}"},
@@ -1108,7 +1108,7 @@ class TestAddNativeToolHint:
         the model's actual native format.  Adding the hint would tell the
         model to "disregard" instructions that are correct for it.
         """
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "Use <tool_call>{...}</tool_call>"},
@@ -1123,7 +1123,7 @@ class TestAddNativeToolHint:
         instructions referencing that pattern match the native format and
         should not trigger the override.
         """
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "Use [TOOL_CALLS] [...]"},
@@ -1135,7 +1135,7 @@ class TestAddNativeToolHint:
 
     def test_hint_fires_when_pattern_not_in_template(self):
         """Pattern in system message but NOT in template → hint fires."""
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "Use <function=Name>...</function>"},
@@ -1147,7 +1147,7 @@ class TestAddNativeToolHint:
 
     def test_no_hint_when_no_conflict_pattern(self):
         """Plain system prompts without conflicting format instructions are untouched."""
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "You are a helpful coding assistant."},
@@ -1157,7 +1157,7 @@ class TestAddNativeToolHint:
         assert result[0]["content"] == "You are a helpful coding assistant."
 
     def test_no_system_message_is_noop(self):
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [{"role": "user", "content": "<function=foo>bar</function>"}]
         result = _add_native_tool_hint(messages)
@@ -1166,7 +1166,7 @@ class TestAddNativeToolHint:
         assert "native tool call format" not in result[0]["content"]
 
     def test_not_duplicated(self):
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {"role": "system", "content": "Use <function=Name>...</function>"},
@@ -1176,7 +1176,7 @@ class TestAddNativeToolHint:
         assert result2[0]["content"].count("native tool call format") == 1
 
     def test_non_string_content_is_noop(self):
-        from olmlx.engine.inference import _add_native_tool_hint
+        from applerum.engine.inference import _add_native_tool_hint
 
         messages = [
             {
@@ -1191,7 +1191,7 @@ class TestAddNativeToolHint:
 class TestConvertToolMessagesToResponses:
     def test_no_tool_messages_unchanged(self):
         """Messages without role=tool pass through unchanged."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {"role": "system", "content": "You are helpful."},
@@ -1203,7 +1203,7 @@ class TestConvertToolMessagesToResponses:
 
     def test_tool_message_merged_into_preceding_assistant(self):
         """role=tool messages become tool_responses on the preceding assistant message."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {"role": "user", "content": "search for cats"},
@@ -1236,7 +1236,7 @@ class TestConvertToolMessagesToResponses:
 
     def test_multiple_tool_results_merged_into_assistant(self):
         """Multiple consecutive tool messages merged into preceding assistant."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {"role": "user", "content": "do things"},
@@ -1270,7 +1270,7 @@ class TestConvertToolMessagesToResponses:
 
     def test_tool_name_resolved_from_preceding_assistant(self):
         """Tool name is resolved from the assistant's tool_calls by matching tool_call_id."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {
@@ -1292,7 +1292,7 @@ class TestConvertToolMessagesToResponses:
 
     def test_last_assistant_keeps_empty_content(self):
         """Last assistant with tool_responses keeps empty content for model continuation."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {"role": "user", "content": "go"},
@@ -1315,7 +1315,7 @@ class TestConvertToolMessagesToResponses:
 
     def test_intermediate_assistant_gets_newline_content(self):
         """Intermediate assistant with tool_responses gets newline to close model turn."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {"role": "user", "content": "go"},
@@ -1354,7 +1354,7 @@ class TestConvertToolMessagesToResponses:
 
     def test_original_messages_not_modified(self):
         """Conversion does not mutate the input list."""
-        from olmlx.engine.inference import _convert_tool_messages_to_responses
+        from applerum.engine.inference import _convert_tool_messages_to_responses
 
         messages = [
             {
@@ -1555,7 +1555,7 @@ class TestApplyChatTemplateText:
 class TestApplyChatTemplateVlm:
     def test_vlm_tools_with_images_injects_not_ignores(self, caplog):
         """tools+images now inject image markers (no warn-and-ignore) (#428)."""
-        from olmlx.engine.inference import _apply_chat_template_vlm
+        from applerum.engine.inference import _apply_chat_template_vlm
 
         mock_processor = MagicMock()
         mock_tok = MagicMock()
@@ -1568,7 +1568,7 @@ class TestApplyChatTemplateVlm:
 
         tools = [{"type": "function", "function": {"name": "test"}}]
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.inference"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.inference"):
             _apply_chat_template_vlm(
                 mock_processor,
                 mock_model,
@@ -1583,7 +1583,7 @@ class TestApplyChatTemplateVlm:
         assert "will be ignored" not in caplog.text
 
     def test_vlm_template(self):
-        from olmlx.engine.inference import _apply_chat_template_vlm
+        from applerum.engine.inference import _apply_chat_template_vlm
 
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
@@ -1603,7 +1603,7 @@ class TestApplyChatTemplateVlm:
         mock_mlx_vlm.apply_chat_template.assert_called_once()
 
     def test_vlm_template_no_config(self):
-        from olmlx.engine.inference import _apply_chat_template_vlm
+        from applerum.engine.inference import _apply_chat_template_vlm
 
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "result"
@@ -1620,7 +1620,7 @@ class TestApplyChatTemplateVlm:
 
     def test_vlm_template_forwards_enable_thinking(self):
         """No-tools VLM path forwards enable_thinking to mlx_vlm (-> tokenizer)."""
-        from olmlx.engine.inference import _apply_chat_template_vlm
+        from applerum.engine.inference import _apply_chat_template_vlm
 
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
@@ -1642,7 +1642,7 @@ class TestApplyChatTemplateVlm:
 
     def test_vlm_template_omits_enable_thinking_when_none(self):
         """enable_thinking=None must not be forwarded (preserve template default)."""
-        from olmlx.engine.inference import _apply_chat_template_vlm
+        from applerum.engine.inference import _apply_chat_template_vlm
 
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
@@ -1950,10 +1950,10 @@ class TestGenerateCompletion:
         mock_mlx_lm = MagicMock()
         mock_mlx_lm.generate.return_value = "Generated output"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                 ) as mock_thread:
                     mock_thread.return_value = "Generated output"
@@ -1980,10 +1980,10 @@ class TestGenerateCompletion:
             "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n"
         )
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="Generated output",
                 ):
@@ -2013,10 +2013,10 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.text_tokenizer.apply_chat_template.return_value = "templated"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="out",
                 ):
@@ -2047,10 +2047,10 @@ class TestGenerateCompletion:
         # Thinking-capable model (mock fixture sets supports_enable_thinking=True).
         lm.text_tokenizer.apply_chat_template.return_value = "templated"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="out",
                 ):
@@ -2080,10 +2080,10 @@ class TestGenerateCompletion:
         mock_mx.core = mock_mx
         mock_mlx_lm = MagicMock()
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="out",
                 ):
@@ -2107,10 +2107,10 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.text_tokenizer.apply_chat_template.return_value = "templated"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="out",
                 ):
@@ -2134,10 +2134,10 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.text_tokenizer.apply_chat_template.return_value = "templated"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="output",
                 ):
@@ -2168,10 +2168,10 @@ class TestGenerateCompletion:
             "No chat template"
         )
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="output",
                 ):
@@ -2197,11 +2197,11 @@ class TestGenerateCompletion:
             "No chat template"
         )
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 # Patch _full_completion to capture the prompt it receives
                 with patch(
-                    "olmlx.engine.inference._full_completion",
+                    "applerum.engine.inference._full_completion",
                     new_callable=AsyncMock,
                 ) as mock_full:
                     mock_full.return_value = {"text": "output", "done": True}
@@ -2229,10 +2229,10 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.is_vlm = True
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference._full_completion",
+                    "applerum.engine.inference._full_completion",
                     new_callable=AsyncMock,
                 ) as mock_full:
                     mock_full.return_value = {"text": "Hi", "done": True}
@@ -2265,10 +2265,10 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.is_vlm = True
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference._full_completion",
+                    "applerum.engine.inference._full_completion",
                     new_callable=AsyncMock,
                     return_value={"text": "Hi", "done": True},
                 ):
@@ -2299,10 +2299,10 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.is_vlm = True
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference._full_completion",
+                    "applerum.engine.inference._full_completion",
                     new_callable=AsyncMock,
                 ) as mock_full:
                     mock_full.return_value = {"text": "Hi", "done": True}
@@ -2362,9 +2362,9 @@ class TestGenerateCompletion:
         mock_stream.__aiter__ = lambda self: self
         mock_stream.__anext__ = lambda self: anext_impl()
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ):
                 gen = await generate_completion(
                     mock_manager,
@@ -2401,7 +2401,7 @@ class TestGenerateCompletion:
         before mlx-lm saw the last token, so mlx-lm's stream reports
         prompt_tokens=1. The drive's time must still land in
         prompt_eval_duration; it used to vanish from both phases."""
-        from olmlx.engine.inference import (
+        from applerum.engine.inference import (
             _CacheSetupResult,
             _PreflightResult,
             _PrefillTiming,
@@ -2447,22 +2447,24 @@ class TestGenerateCompletion:
             return _PreflightResult(prompt=prompt)
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.Timer", _FixedTimer),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.Timer", _FixedTimer),
             patch(
-                "olmlx.engine.inference._setup_prompt_cache",
+                "applerum.engine.inference._setup_prompt_cache",
                 new_callable=AsyncMock,
                 return_value=cs,
             ),
             patch(
-                "olmlx.engine.inference._kv_cache_preflight_check",
+                "applerum.engine.inference._kv_cache_preflight_check",
                 side_effect=fake_preflight,
             ),
             patch(
-                "olmlx.engine.inference._store_prompt_cache_after_generation",
+                "applerum.engine.inference._store_prompt_cache_after_generation",
                 new_callable=AsyncMock,
             ),
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             done_stats = TimingStats()
             async for _chunk in _inf_mod._stream_completion(
@@ -2514,9 +2516,9 @@ class TestGenerateCompletion:
         mock_stream.__aiter__ = lambda self: self
         mock_stream.__anext__ = lambda self: anext_impl()
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ):
                 gen = await generate_completion(
                     mock_manager, "qwen3", "Hello", stream=True
@@ -2541,8 +2543,8 @@ class TestGenerateCompletion:
         # Drive _stream_completion directly with use_prompt_cache=True — the
         # entry points gate that flag differently, and this is the exact
         # function whose wiring changed.
-        from olmlx.engine.inference import _CacheSetupResult, _stream_completion
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine.inference import _CacheSetupResult, _stream_completion
+        from applerum.utils.timing import TimingStats
 
         _tracing, exporter = otel_memory_exporter
         mock_mx = MagicMock()
@@ -2582,13 +2584,15 @@ class TestGenerateCompletion:
 
         setup_mock = AsyncMock(return_value=cs)
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference._setup_prompt_cache", setup_mock),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference._setup_prompt_cache", setup_mock),
             patch(
-                "olmlx.engine.inference._store_prompt_cache_after_generation",
+                "applerum.engine.inference._store_prompt_cache_after_generation",
                 AsyncMock(),
             ),
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             gen = _stream_completion(
                 lm, "Hi", 8, {}, TimingStats(), use_prompt_cache=True
@@ -2628,9 +2632,9 @@ class TestGenerateCompletion:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.text_tokenizer.apply_chat_template.return_value = "templated"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ):
                 gen = await generate_completion(
                     mock_manager,
@@ -2655,11 +2659,11 @@ class TestGenerateChat:
         )
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "Chat response"
                 result = await generate_chat(
@@ -2681,11 +2685,11 @@ class TestGenerateChat:
         )
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "tool response"
                 result = await generate_chat(
@@ -2704,7 +2708,7 @@ class TestGenerateChat:
         cannot accept audio input (not an audio-capable VLM)."""
         # mock_manager provides a text-only (is_vlm=False) model, so
         # _audio_capable() returns False and the capability check must fire.
-        with patch("olmlx.engine.inference.settings.prompt_cache", False):
+        with patch("applerum.engine.inference.settings.prompt_cache", False):
             with pytest.raises(ValueError, match="cannot accept audio"):
                 await generate_chat(
                     mock_manager,
@@ -2728,9 +2732,9 @@ class TestGenerateChat:
         system-injection branch bypasses since it omits tools=)."""
         # Pretend the loaded model is audio-capable so the capability check
         # passes and the tools+audio guard is what fires.
-        monkeypatch.setattr("olmlx.engine.inference._audio_capable", lambda lm: True)
+        monkeypatch.setattr("applerum.engine.inference._audio_capable", lambda lm: True)
         tools = [{"type": "function", "function": {"name": "f", "parameters": {}}}]
-        with patch("olmlx.engine.inference.settings.prompt_cache", False):
+        with patch("applerum.engine.inference.settings.prompt_cache", False):
             with pytest.raises(ValueError, match="tools . audio|audio . tools"):
                 await generate_chat(
                     mock_manager,
@@ -2758,11 +2762,11 @@ class TestGenerateChatEnableThinking:
         )
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -2788,11 +2792,11 @@ class TestGenerateChatEnableThinking:
         )
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -2820,11 +2824,11 @@ class TestGenerateChatEnableThinking:
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -2846,11 +2850,11 @@ class TestGenerateChatEnableThinking:
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -2873,10 +2877,10 @@ class TestPerModelDefaultSystem:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
             patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread,
         ):
             mock_thread.return_value = "response"
@@ -2908,10 +2912,10 @@ class TestPerModelDefaultSystem:
         lm.default_system = "Be terse."
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
             patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread,
         ):
             mock_thread.return_value = "response"
@@ -2924,7 +2928,7 @@ class TestPerModelDefaultSystem:
 
 class TestGenerateChatPerModelPromptCache:
     """Per-model ``prompt_cache`` override (set in models.json) takes
-    precedence over the global ``OLMLX_PROMPT_CACHE`` setting.
+    precedence over the global ``APPLERUM_PROMPT_CACHE`` setting.
 
     Surfaced for architectures where the checkpoint cache path mis-prefills
     (e.g. Qwen3-Coder-Next-4bit, where chunked prefill drifts the
@@ -2947,11 +2951,11 @@ class TestGenerateChatPerModelPromptCache:
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", True),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", True),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -2982,11 +2986,11 @@ class TestGenerateChatPerModelPromptCache:
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", False),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", False),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -3017,11 +3021,11 @@ class TestGenerateChatPerModelPromptCache:
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings.prompt_cache", global_value),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings.prompt_cache", global_value),
         ):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread:
                 mock_thread.return_value = "response"
                 await generate_chat(
@@ -3041,7 +3045,7 @@ class TestFullCompletionInner:
     @pytest.mark.asyncio
     async def test_result_with_text_attr(self, mock_manager):
         """Test when result has .text attribute (GenerationResult dataclass)."""
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
 
@@ -3056,7 +3060,7 @@ class TestFullCompletionInner:
 
         stats = TimingStats()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mock_thread:
             mock_thread.return_value = mock_result
             result = await _full_completion_inner(
@@ -3083,7 +3087,7 @@ class TestFullCompletionInner:
         """Non-streaming checkpoint path: the drive's measured time must reach
         prompt_eval_duration. mlx-lm's own rates cover only the last prompt
         token (1 at 10 tok/s) and the decode (50 at 25 tok/s)."""
-        from olmlx.engine.inference import _full_completion_inner, _PrefillTiming
+        from applerum.engine.inference import _full_completion_inner, _PrefillTiming
 
         lm = mock_manager._loaded["qwen3:latest"]
         mock_result = MagicMock()
@@ -3094,9 +3098,9 @@ class TestFullCompletionInner:
         mock_result.generation_tps = 25.0
         stats = TimingStats()
         with (
-            patch("olmlx.engine.inference.Timer", _FixedTimer),
+            patch("applerum.engine.inference.Timer", _FixedTimer),
             patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread,
         ):
             mock_thread.return_value = mock_result
@@ -3123,7 +3127,7 @@ class TestFullCompletionInner:
         tokens (132.9 tok/s)". Like the streaming path, report the full prompt
         (warm start here: 200 tokens came from the cache) while the rate covers
         what was actually prefilled."""
-        from olmlx.engine.inference import _full_completion_inner, _PrefillTiming
+        from applerum.engine.inference import _full_completion_inner, _PrefillTiming
 
         lm = mock_manager._loaded["qwen3:latest"]
         mock_result = MagicMock()
@@ -3135,12 +3139,12 @@ class TestFullCompletionInner:
         stats = TimingStats()
         observed: list[int] = []
         with (
-            patch("olmlx.engine.inference.Timer", _FixedTimer),
+            patch("applerum.engine.inference.Timer", _FixedTimer),
             patch(
-                "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+                "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
             ) as mock_thread,
             patch(
-                "olmlx.engine.inference._metrics.observe_inference",
+                "applerum.engine.inference._metrics.observe_inference",
                 side_effect=lambda _n, _s, st: observed.append(st.prompt_eval_count),
             ),
         ):
@@ -3168,7 +3172,7 @@ class TestFullCompletionInner:
         sequence matches, instead of decoding all the way to max_tokens and
         truncating post-hoc (issue #613)."""
         from types import SimpleNamespace
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
 
@@ -3194,7 +3198,7 @@ class TestFullCompletionInner:
         stats = TimingStats()
         with (
             patch("mlx_lm.stream_generate", fake_stream_generate),
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
         ):
             result = await _full_completion_inner(
                 lm,
@@ -3221,7 +3225,7 @@ class TestFullCompletionInner:
         """Without a stop sequence, generation runs to natural completion —
         the early-break path must not alter the default behavior (issue #613)."""
         from types import SimpleNamespace
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
         pulled: list[int] = []
@@ -3242,7 +3246,7 @@ class TestFullCompletionInner:
         stats = TimingStats()
         with (
             patch("mlx_lm.stream_generate", fake_stream_generate),
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
         ):
             result = await _full_completion_inner(
                 lm,
@@ -3261,7 +3265,7 @@ class TestFullCompletionInner:
     async def test_length_finish_reason_propagated(self, mock_manager):
         """finish_reason='length' on the last GenerationResponse must be forwarded
         as done_reason='length' so all non-streaming routers can report max_tokens."""
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
         mock_result = MagicMock()
@@ -3273,7 +3277,7 @@ class TestFullCompletionInner:
         mock_result.finish_reason = "length"
         stats = TimingStats()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mt:
             mt.return_value = (mock_result, "truncated")
             result = await _full_completion_inner(
@@ -3284,7 +3288,7 @@ class TestFullCompletionInner:
     @pytest.mark.asyncio
     async def test_stop_finish_reason_not_propagated(self, mock_manager):
         """finish_reason='stop' should NOT add done_reason — routers already default to stop."""
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
         mock_result = MagicMock()
@@ -3296,7 +3300,7 @@ class TestFullCompletionInner:
         mock_result.finish_reason = "stop"
         stats = TimingStats()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mt:
             mt.return_value = (mock_result, "complete")
             result = await _full_completion_inner(
@@ -3307,14 +3311,14 @@ class TestFullCompletionInner:
     @pytest.mark.asyncio
     async def test_none_finish_reason_not_propagated(self, mock_manager):
         """finish_reason=None (result object lacks the attribute) must not set done_reason."""
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
         mock_result = MagicMock(spec=[])  # no attributes at all
         mock_result.text = "some text"
         stats = TimingStats()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mt:
             mt.return_value = (mock_result, "some text")
             result = await _full_completion_inner(
@@ -3324,13 +3328,13 @@ class TestFullCompletionInner:
 
     @pytest.mark.asyncio
     async def test_result_as_string(self, mock_manager):
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
 
         stats = TimingStats()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mock_thread:
             mock_thread.return_value = "plain string"
             result = await _full_completion_inner(
@@ -3356,7 +3360,7 @@ class TestFullCompletionInner:
         """Result with prompt tokens but no decode (eval_count=0) should not
         double-count: prompt_eval_duration gets the wall-clock fallback,
         eval_duration is 0 (Ollama convention)."""
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
 
@@ -3372,7 +3376,7 @@ class TestFullCompletionInner:
 
         stats = TimingStats()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mock_thread:
             mock_thread.return_value = mock_result
             await _full_completion_inner(
@@ -3393,12 +3397,12 @@ class TestFullCompletionInner:
 
     @pytest.mark.asyncio
     async def test_result_other_type(self, mock_manager):
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
 
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mock_thread:
             mock_thread.return_value = 42  # unusual type
             result = await _full_completion_inner(
@@ -3414,14 +3418,14 @@ class TestFullCompletionInner:
 
     @pytest.mark.asyncio
     async def test_vlm_completion(self, mock_manager):
-        from olmlx.engine.inference import _full_completion_inner
+        from applerum.engine.inference import _full_completion_inner
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.is_vlm = True
 
         mock_mlx_vlm = MagicMock()
         with patch(
-            "olmlx.engine.inference.asyncio.to_thread", new_callable=AsyncMock
+            "applerum.engine.inference.asyncio.to_thread", new_callable=AsyncMock
         ) as mock_thread:
             mock_thread.return_value = "vlm output"
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
@@ -3452,13 +3456,13 @@ class TestGenerateChatVlm:
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference.apply_chat_template_text",
+                    "applerum.engine.inference.apply_chat_template_text",
                 ) as mock_text_tpl:
                     with patch(
-                        "olmlx.engine.inference.asyncio.to_thread",
+                        "applerum.engine.inference.asyncio.to_thread",
                         new_callable=AsyncMock,
                     ) as mock_thread:
                         mock_thread.return_value = "response"
@@ -3488,10 +3492,10 @@ class TestGenerateChatVlm:
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="response",
                 ):
@@ -3525,10 +3529,10 @@ class TestGenerateChatVlm:
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
         tools = [{"type": "function", "function": {"name": "f", "parameters": {}}}]
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                     return_value="response",
                 ):
@@ -3562,15 +3566,15 @@ class TestGenerateChatVlm:
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                 ) as mock_thread:
                     mock_thread.return_value = "vlm response"
                     with caplog.at_level(
-                        logging.DEBUG, logger="olmlx.engine.inference"
+                        logging.DEBUG, logger="applerum.engine.inference"
                     ):
                         await generate_chat(
                             mock_manager,
@@ -3593,10 +3597,10 @@ class TestGenerateChatVlm:
         mock_mlx_vlm = MagicMock()
         mock_mlx_vlm.apply_chat_template.return_value = "vlm prompt"
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                 ) as mock_thread:
                     mock_thread.return_value = "vlm response"
@@ -3642,9 +3646,9 @@ class TestGenerateChatVlm:
             return_value="direct tokenizer prompt with tools"
         )
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread",
+                "applerum.engine.inference.asyncio.to_thread",
                 new_callable=AsyncMock,
             ) as mock_thread:
                 mock_thread.return_value = "tool response"
@@ -3689,10 +3693,10 @@ class TestGenerateChatVlm:
             }
         ]
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
                 with patch(
-                    "olmlx.engine.inference.asyncio.to_thread",
+                    "applerum.engine.inference.asyncio.to_thread",
                     new_callable=AsyncMock,
                 ) as mock_thread:
                     mock_thread.return_value = "tool response"
@@ -3750,9 +3754,9 @@ class TestGenerateChatVlm:
             {"role": "user", "content": "thanks"},
         ]
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.asyncio.to_thread",
+                "applerum.engine.inference.asyncio.to_thread",
                 new_callable=AsyncMock,
             ) as mock_thread:
                 mock_thread.return_value = "done"
@@ -3928,9 +3932,9 @@ class TestStreamCancellationHoldsLock:
 
         mock_stream.drain_and_join = spy_drain
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ):
                 gen = await generate_completion(
                     mock_manager,
@@ -3986,13 +3990,13 @@ class TestSafeSync:
         fenced by the worker's own end-of-run sync plus the thread join —
         not by anything the loop thread does here.
         """
-        with patch("olmlx.engine.inference._sync_default_stream") as sds:
+        with patch("applerum.engine.inference._sync_default_stream") as sds:
             _safe_sync()
         sds.assert_called_once()
 
     def test_suppresses_exception(self):
         """_safe_sync() should suppress exceptions from mx.synchronize()."""
-        with patch("olmlx.engine.inference.mx") as mock_mx:
+        with patch("applerum.engine.inference.mx") as mock_mx:
             mock_mx.synchronize.side_effect = RuntimeError("Metal error")
             _safe_sync()  # should not raise
 
@@ -4000,7 +4004,7 @@ class TestSafeSync:
 class TestLockBoundarySync:
     def test_full_syncs_default_stream(self):
         """'full' mode syncs the calling thread's default stream."""
-        with patch("olmlx.engine.inference._sync_default_stream") as sds:
+        with patch("applerum.engine.inference._sync_default_stream") as sds:
             _lock_boundary_sync("full")
         sds.assert_called_once()
 
@@ -4008,13 +4012,13 @@ class TestLockBoundarySync:
         """'minimal' mode syncs the calling thread's default stream — same
         behavior as 'full' since mlx >= 0.31.2 made generation streams
         thread-local (worker-side sync + thread join fence worker GPU work)."""
-        with patch("olmlx.engine.inference._sync_default_stream") as sds:
+        with patch("applerum.engine.inference._sync_default_stream") as sds:
             _lock_boundary_sync("minimal")
         sds.assert_called_once()
 
     def test_none_skips_sync(self):
         """'none' mode: skip sync entirely at lock boundaries."""
-        with patch("olmlx.engine.inference._sync_default_stream") as sds:
+        with patch("applerum.engine.inference._sync_default_stream") as sds:
             _lock_boundary_sync("none")
         sds.assert_not_called()
 
@@ -4023,8 +4027,8 @@ class TestLockBoundarySync:
         should resolve to settings.sync_mode. The two are opposite: None
         inherits the global, "none" skips all sync."""
         with (
-            patch("olmlx.engine.inference._sync_default_stream") as sds,
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference._sync_default_stream") as sds,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.sync_mode = "none"
             _lock_boundary_sync(None)
@@ -4036,7 +4040,7 @@ class TestLockBoundarySync:
 
     def test_suppresses_exceptions(self):
         """Exceptions from mx.synchronize must not propagate."""
-        with patch("olmlx.engine.inference.mx") as mock_mx:
+        with patch("applerum.engine.inference.mx") as mock_mx:
             mock_mx.synchronize.side_effect = RuntimeError("Metal error")
             _lock_boundary_sync("full")  # exercises default-stream sync
             _lock_boundary_sync("minimal")  # exercises default-stream sync
@@ -4047,7 +4051,7 @@ class TestLockBoundarySync:
         """Unknown modes must raise ValueError instead of silently falling
         through to a default — prevents silent drift if a new mode is added
         to SyncMode without updating this helper."""
-        with patch("olmlx.engine.inference.mx"):
+        with patch("applerum.engine.inference.mx"):
             with pytest.raises(ValueError, match="Unknown sync_mode"):
                 _lock_boundary_sync("sometimes")  # type: ignore[arg-type]
 
@@ -4056,7 +4060,7 @@ class TestInferenceLocked:
     @pytest.mark.asyncio
     async def test_acquires_and_releases_lock(self):
         """_inference_locked() should acquire lock on entry and release on exit."""
-        with patch("olmlx.engine.inference.mx"):
+        with patch("applerum.engine.inference.mx"):
             assert not _inference_lock.locked()
             async with _inference_locked():
                 assert _inference_lock.locked()
@@ -4065,7 +4069,7 @@ class TestInferenceLocked:
     @pytest.mark.asyncio
     async def test_releases_lock_on_exception(self):
         """_inference_locked() should release lock even if body raises."""
-        with patch("olmlx.engine.inference.mx"):
+        with patch("applerum.engine.inference.mx"):
             with pytest.raises(ValueError):
                 async with _inference_locked():
                     raise ValueError("test error")
@@ -4074,7 +4078,7 @@ class TestInferenceLocked:
     @pytest.mark.asyncio
     async def test_syncs_on_entry_and_exit(self):
         """_inference_locked() should call mx.synchronize on entry and exit."""
-        with patch("olmlx.engine.inference.mx") as mock_mx:
+        with patch("applerum.engine.inference.mx") as mock_mx:
             async with _inference_locked():
                 pass
             # Called at least twice: entry sync + exit sync
@@ -4083,7 +4087,7 @@ class TestInferenceLocked:
     @pytest.mark.asyncio
     async def test_sync_mode_none_skips_lock_boundary_sync(self):
         """sync_mode='none' should skip both entry and exit lock-boundary syncs."""
-        with patch("olmlx.engine.inference.mx") as mock_mx:
+        with patch("applerum.engine.inference.mx") as mock_mx:
             async with _inference_locked(sync_mode="none"):
                 pass
             assert mock_mx.synchronize.call_count == 0
@@ -4091,7 +4095,7 @@ class TestInferenceLocked:
     @pytest.mark.asyncio
     async def test_sync_mode_minimal_syncs_default_only(self):
         """sync_mode='minimal' should sync default stream only on entry+exit."""
-        with patch("olmlx.engine.inference.mx") as mock_mx:
+        with patch("applerum.engine.inference.mx") as mock_mx:
             async with _inference_locked(sync_mode="minimal"):
                 pass
             # 1 default sync on entry + 1 default sync on exit
@@ -4104,7 +4108,7 @@ class TestInferenceLocked:
         """If entry _lock_boundary_sync raises, the inference lock must be released."""
         assert not _inference_lock.locked()
         with patch(
-            "olmlx.engine.inference._lock_boundary_sync",
+            "applerum.engine.inference._lock_boundary_sync",
             side_effect=ValueError("boom"),
         ):
             with pytest.raises(ValueError, match="boom"):
@@ -4128,9 +4132,9 @@ class TestInferenceLocked:
 
         with (
             patch(
-                "olmlx.engine.inference._lock_boundary_sync", side_effect=side_effect
+                "applerum.engine.inference._lock_boundary_sync", side_effect=side_effect
             ),
-            patch("olmlx.engine.inference._safe_sync") as mock_safe_sync,
+            patch("applerum.engine.inference._safe_sync") as mock_safe_sync,
         ):
             # No exception should escape — the exit-sync raise is caught.
             async with _inference_locked():
@@ -4157,9 +4161,9 @@ class TestInferenceLocked:
 
         with (
             patch(
-                "olmlx.engine.inference._lock_boundary_sync", side_effect=side_effect
+                "applerum.engine.inference._lock_boundary_sync", side_effect=side_effect
             ),
-            patch("olmlx.engine.inference._safe_sync"),
+            patch("applerum.engine.inference._safe_sync"),
         ):
             with pytest.raises(BodyError, match="body failed"):
                 async with _inference_locked():
@@ -4181,7 +4185,7 @@ class TestInferenceLockedWaitsDeferredCleanup:
         _inf_mod._deferred_cleanup_tasks[asyncio.get_running_loop()] = (
             asyncio.create_task(cleanup())
         )
-        with patch("olmlx.engine.inference.mx"):
+        with patch("applerum.engine.inference.mx"):
             async with _inference_locked():
                 pass
         assert completed
@@ -4206,10 +4210,10 @@ class TestInferenceLockedWaitsDeferredCleanup:
                 asyncio.create_task(cleanup())
             )
 
-        with patch("olmlx.engine.inference.mx"):
+        with patch("applerum.engine.inference.mx"):
             _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
             with patch(
-                "olmlx.engine.inference._acquire_inference_lock",
+                "applerum.engine.inference._acquire_inference_lock",
                 side_effect=acquire_then_inject,
             ):
                 async with _inference_locked():
@@ -4224,7 +4228,7 @@ class TestAcquireInferenceLockTimeoutOverride:
         """timeout_override should take precedence over settings.inference_queue_timeout."""
         fresh_lock = asyncio.Lock()
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
-        with patch("olmlx.engine.inference._inference_lock", fresh_lock):
+        with patch("applerum.engine.inference._inference_lock", fresh_lock):
             # Hold the lock so acquire will block
             await fresh_lock.acquire()
             # Use a very short timeout override
@@ -4238,8 +4242,8 @@ class TestAcquireInferenceLockTimeoutOverride:
         fresh_lock = asyncio.Lock()
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
         with (
-            patch("olmlx.engine.inference._inference_lock", fresh_lock),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference._inference_lock", fresh_lock),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.inference_queue_timeout = 0.05
             await fresh_lock.acquire()
@@ -4253,8 +4257,8 @@ class TestAcquireInferenceLockTimeoutOverride:
         fresh_lock = asyncio.Lock()
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
         with (
-            patch("olmlx.engine.inference._inference_lock", fresh_lock),
-            patch("olmlx.engine.inference.mx"),
+            patch("applerum.engine.inference._inference_lock", fresh_lock),
+            patch("applerum.engine.inference.mx"),
         ):
             await fresh_lock.acquire()
             with pytest.raises(ServerBusyError):
@@ -4272,8 +4276,8 @@ class TestQueueDepth:
         _inf_mod._queue_depth = 0
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference._inference_lock", fresh_lock),
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference._inference_lock", fresh_lock),
         ):
             # Hold the lock
             await fresh_lock.acquire()
@@ -4295,15 +4299,15 @@ class TestInferenceQueueTimeout:
     @pytest.mark.asyncio
     async def test_lock_acquisition_times_out(self):
         """_inference_locked() should raise ServerBusyError when queue timeout expires."""
-        from olmlx.engine.inference import ServerBusyError
+        from applerum.engine.inference import ServerBusyError
 
         fresh_lock = asyncio.Lock()
         _inf_mod._queue_depth = 0
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference._inference_lock", fresh_lock),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference._inference_lock", fresh_lock),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.inference_queue_timeout = 0.05
             # Hold the lock
@@ -4318,15 +4322,15 @@ class TestStreamCompletionQueueTimeout:
     @pytest.mark.asyncio
     async def test_streaming_lock_acquisition_times_out(self, mock_manager):
         """_stream_completion() should raise ServerBusyError when queue timeout expires."""
-        from olmlx.engine.inference import ServerBusyError, _stream_completion
+        from applerum.engine.inference import ServerBusyError, _stream_completion
 
         fresh_lock = asyncio.Lock()
         _inf_mod._queue_depth = 0
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference._inference_lock", fresh_lock),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference._inference_lock", fresh_lock),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.inference_queue_timeout = 0.05
             await fresh_lock.acquire()
@@ -4385,12 +4389,14 @@ class TestStreamCompletionFallbackJoinLogging:
 
         mock_stream.drain_and_join = drain_raises
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ):
-                with caplog.at_level(logging.WARNING, logger="olmlx.engine.inference"):
+                with caplog.at_level(
+                    logging.WARNING, logger="applerum.engine.inference"
+                ):
                     gen = await generate_completion(
                         mock_manager,
                         "qwen3",
@@ -4427,7 +4433,7 @@ class TestDeferredInferenceCleanup:
         # Manually acquire the lock to simulate _stream_completion holding it
         await _inference_lock.acquire()
 
-        with patch("olmlx.engine.inference._safe_sync") as mock_safe_sync:
+        with patch("applerum.engine.inference._safe_sync") as mock_safe_sync:
             await _schedule_deferred_inference_cleanup(mock_stream)
             task = _inf_mod._deferred_cleanup_tasks.get(asyncio.get_running_loop())
             assert task is not None, "expected a running cleanup task"
@@ -4450,7 +4456,7 @@ class TestDeferredInferenceCleanup:
         await _inference_lock.acquire()
         assert _inference_lock.locked()
 
-        with patch("olmlx.engine.inference._safe_sync"):
+        with patch("applerum.engine.inference._safe_sync"):
             await _schedule_deferred_inference_cleanup(mock_stream)
             # Task is running — lock should still be held initially
             assert _inference_lock.locked()
@@ -4466,7 +4472,7 @@ class TestAwaitDeferredCleanup:
     @pytest.mark.asyncio
     async def test_returns_immediately_when_no_task(self):
         """Should return immediately when no deferred cleanup task exists."""
-        from olmlx.engine.inference import _await_deferred_cleanup
+        from applerum.engine.inference import _await_deferred_cleanup
 
         _inf_mod._deferred_cleanup_tasks.pop(asyncio.get_running_loop(), None)
         await _await_deferred_cleanup()  # should not raise
@@ -4474,7 +4480,7 @@ class TestAwaitDeferredCleanup:
     @pytest.mark.asyncio
     async def test_returns_immediately_when_task_done(self):
         """Should return immediately when deferred cleanup task is already done."""
-        from olmlx.engine.inference import _await_deferred_cleanup
+        from applerum.engine.inference import _await_deferred_cleanup
 
         done_task = asyncio.create_task(asyncio.sleep(0))
         await done_task  # let it finish
@@ -4485,7 +4491,7 @@ class TestAwaitDeferredCleanup:
     @pytest.mark.asyncio
     async def test_waits_for_running_task(self):
         """Should wait for a running deferred cleanup task to complete."""
-        from olmlx.engine.inference import _await_deferred_cleanup
+        from applerum.engine.inference import _await_deferred_cleanup
 
         completed = False
 
@@ -4506,7 +4512,7 @@ class TestAwaitDeferredCleanup:
         """Should raise ServerBusyError if cleanup doesn't complete within timeout."""
         import contextlib
 
-        from olmlx.engine.inference import (
+        from applerum.engine.inference import (
             ServerBusyError,
             _await_deferred_cleanup,
         )
@@ -4518,7 +4524,7 @@ class TestAwaitDeferredCleanup:
         stuck_task = asyncio.create_task(stuck_cleanup())
         _inf_mod._deferred_cleanup_tasks[loop] = stuck_task
         try:
-            with patch("olmlx.engine.inference._DEFERRED_WAIT_TIMEOUT", 0.05):
+            with patch("applerum.engine.inference._DEFERRED_WAIT_TIMEOUT", 0.05):
                 with pytest.raises(ServerBusyError, match="did not complete"):
                     await _await_deferred_cleanup()
         finally:
@@ -4532,7 +4538,7 @@ class TestAwaitDeferredCleanup:
         """asyncio.shield should prevent wait_for from cancelling the cleanup task."""
         import contextlib
 
-        from olmlx.engine.inference import _await_deferred_cleanup
+        from applerum.engine.inference import _await_deferred_cleanup
 
         task_was_cancelled = False
 
@@ -4548,7 +4554,7 @@ class TestAwaitDeferredCleanup:
         slow_task = asyncio.create_task(slow_cleanup())
         _inf_mod._deferred_cleanup_tasks[loop] = slow_task
         try:
-            with patch("olmlx.engine.inference._DEFERRED_WAIT_TIMEOUT", 0.05):
+            with patch("applerum.engine.inference._DEFERRED_WAIT_TIMEOUT", 0.05):
                 with pytest.raises(Exception):
                     await _await_deferred_cleanup()
             # The task should NOT have been cancelled by shield
@@ -5568,7 +5574,7 @@ class TestEstimateKvCacheBytesCacheLayout:
         mlx-vlm on the event loop / warn on text-only deployments)."""
         model = self._model()
         with patch(
-            "olmlx.engine.turboquant_cache._is_plain_kv_cache",
+            "applerum.engine.turboquant_cache._is_plain_kv_cache",
             side_effect=AssertionError("called without kv_cache_quant"),
         ):
             estimate_kv_cache_bytes(model, 40000)
@@ -5711,24 +5717,25 @@ class TestKvCachePreflightCheck:
         try:
             with (
                 patch(
-                    "olmlx.utils.memory.get_system_memory_bytes", return_value=total_mem
+                    "applerum.utils.memory.get_system_memory_bytes",
+                    return_value=total_mem,
                 ),
                 patch(
-                    "olmlx.utils.memory.get_metal_memory", return_value=current_metal
+                    "applerum.utils.memory.get_metal_memory", return_value=current_metal
                 ),
-                patch("olmlx.engine.inference.settings") as mock_settings,
-                patch("olmlx.engine.inference.mx"),
+                patch("applerum.engine.inference.settings") as mock_settings,
+                patch("applerum.engine.inference.mx"),
                 patch(
-                    "olmlx.engine.inference.estimate_kv_cache_bytes",
+                    "applerum.engine.inference.estimate_kv_cache_bytes",
                     return_value=kv_estimate,
                 ),
-                patch("olmlx.engine.inference._safe_sync"),
+                patch("applerum.engine.inference._safe_sync"),
                 patch(
-                    "olmlx.engine.inference._await_deferred_cleanup",
+                    "applerum.engine.inference._await_deferred_cleanup",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference._acquire_inference_lock",
+                    "applerum.engine.inference._acquire_inference_lock",
                     new_callable=AsyncMock,
                 ),
             ):
@@ -5778,30 +5785,32 @@ class TestKvCachePreflightCheck:
         try:
             with (
                 patch(
-                    "olmlx.utils.memory.get_system_memory_bytes", return_value=total_mem
+                    "applerum.utils.memory.get_system_memory_bytes",
+                    return_value=total_mem,
                 ),
                 patch(
-                    "olmlx.utils.memory.get_metal_memory", return_value=current_metal
+                    "applerum.utils.memory.get_metal_memory", return_value=current_metal
                 ),
-                patch("olmlx.engine.inference.settings") as mock_settings,
-                patch("olmlx.engine.inference.mx"),
+                patch("applerum.engine.inference.settings") as mock_settings,
+                patch("applerum.engine.inference.mx"),
                 patch(
-                    "olmlx.engine.inference.estimate_kv_cache_bytes",
+                    "applerum.engine.inference.estimate_kv_cache_bytes",
                     return_value=kv_estimate,
                 ),
-                patch("olmlx.engine.inference._safe_sync"),
+                patch("applerum.engine.inference._safe_sync"),
                 patch(
-                    "olmlx.engine.inference._await_deferred_cleanup",
+                    "applerum.engine.inference._await_deferred_cleanup",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference._acquire_inference_lock",
+                    "applerum.engine.inference._acquire_inference_lock",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                    "applerum.engine.inference.async_mlx_stream",
+                    return_value=mock_stream,
                 ),
-                patch("olmlx.engine.inference.parse_keep_alive", return_value=300),
+                patch("applerum.engine.inference.parse_keep_alive", return_value=300),
             ):
                 mock_settings.memory_limit_fraction = 0.5  # 12GB limit
                 mock_settings.prompt_cache = False
@@ -5873,26 +5882,28 @@ class TestKvCachePreflightCheck:
         try:
             with (
                 patch(
-                    "olmlx.utils.memory.get_system_memory_bytes", return_value=total_mem
+                    "applerum.utils.memory.get_system_memory_bytes",
+                    return_value=total_mem,
                 ),
                 patch(
-                    "olmlx.utils.memory.get_metal_memory", return_value=current_metal
+                    "applerum.utils.memory.get_metal_memory", return_value=current_metal
                 ),
-                patch("olmlx.engine.inference.settings") as mock_settings,
-                patch("olmlx.engine.inference.mx"),
-                patch("olmlx.engine.inference._safe_sync"),
+                patch("applerum.engine.inference.settings") as mock_settings,
+                patch("applerum.engine.inference.mx"),
+                patch("applerum.engine.inference._safe_sync"),
                 patch(
-                    "olmlx.engine.inference._await_deferred_cleanup",
+                    "applerum.engine.inference._await_deferred_cleanup",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference._acquire_inference_lock",
+                    "applerum.engine.inference._acquire_inference_lock",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                    "applerum.engine.inference.async_mlx_stream",
+                    return_value=mock_stream,
                 ),
-                patch("olmlx.engine.inference.parse_keep_alive", return_value=300),
+                patch("applerum.engine.inference.parse_keep_alive", return_value=300),
             ):
                 mock_settings.memory_limit_fraction = 0.5
                 mock_settings.prompt_cache = False
@@ -5925,22 +5936,22 @@ class TestKvCachePreflightCheck:
         try:
             with (
                 patch(
-                    "olmlx.utils.memory.get_system_memory_bytes",
+                    "applerum.utils.memory.get_system_memory_bytes",
                     return_value=24 * 1024**3,
                 ),
                 patch(
-                    "olmlx.utils.memory.get_metal_memory",
+                    "applerum.utils.memory.get_metal_memory",
                     return_value=10.5 * 1024**3,
                 ),
-                patch("olmlx.engine.inference.settings") as mock_settings,
-                patch("olmlx.engine.inference.mx"),
-                patch("olmlx.engine.inference._safe_sync"),
+                patch("applerum.engine.inference.settings") as mock_settings,
+                patch("applerum.engine.inference.mx"),
+                patch("applerum.engine.inference._safe_sync"),
                 patch(
-                    "olmlx.engine.inference._await_deferred_cleanup",
+                    "applerum.engine.inference._await_deferred_cleanup",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference._acquire_inference_lock",
+                    "applerum.engine.inference._acquire_inference_lock",
                     new_callable=AsyncMock,
                 ),
             ):
@@ -5974,22 +5985,22 @@ class TestKvCachePreflightCheck:
         try:
             with (
                 patch(
-                    "olmlx.utils.memory.get_system_memory_bytes",
+                    "applerum.utils.memory.get_system_memory_bytes",
                     return_value=24 * 1024**3,
                 ),
                 patch(
-                    "olmlx.utils.memory.get_metal_memory",
+                    "applerum.utils.memory.get_metal_memory",
                     return_value=10.5 * 1024**3,
                 ),
-                patch("olmlx.engine.inference.settings") as mock_settings,
-                patch("olmlx.engine.inference.mx"),
-                patch("olmlx.engine.inference._safe_sync"),
+                patch("applerum.engine.inference.settings") as mock_settings,
+                patch("applerum.engine.inference.mx"),
+                patch("applerum.engine.inference._safe_sync"),
                 patch(
-                    "olmlx.engine.inference._await_deferred_cleanup",
+                    "applerum.engine.inference._await_deferred_cleanup",
                     new_callable=AsyncMock,
                 ),
                 patch(
-                    "olmlx.engine.inference._acquire_inference_lock",
+                    "applerum.engine.inference._acquire_inference_lock",
                     new_callable=AsyncMock,
                 ),
             ):
@@ -6015,11 +6026,11 @@ class TestKvCachePreflightCheck:
         estimate (sink+window+chunk ≈ 0.2 GB) fits."""
         return (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=10.5 * 1024**3,
             ),
         )
@@ -6039,16 +6050,16 @@ class TestKvCachePreflightCheck:
         the bounded cache) is estimated via the cap and admitted — previously
         it was charged the full horizon and 503'd after the surface had
         already waived the window check for exactly this case."""
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         lm = self._eviction_lm(mock_lm)
         gen_kwargs: dict = {}
         p1, p2 = self._tight_memory_patches()
         with p1, p2:
             with (
-                patch("olmlx.engine.inference.settings") as mock_settings,
-                patch("olmlx.engine.inference.mx"),
-                patch("olmlx.engine.inference._safe_sync"),
+                patch("applerum.engine.inference.settings") as mock_settings,
+                patch("applerum.engine.inference.mx"),
+                patch("applerum.engine.inference._safe_sync"),
             ):
                 mock_settings.memory_limit_fraction = 0.5
                 mock_settings.prompt_cache = False
@@ -6093,7 +6104,7 @@ class TestPrefillMemoryCallback:
 
     def test_prefill_callback_returns_false_on_memory_exceeded(self):
         """The prefill progress callback should return False when memory exceeds limit."""
-        from olmlx.utils.streaming import _make_prefill_progress
+        from applerum.utils.streaming import _make_prefill_progress
 
         cancel_event = MagicMock()
         cancel_event.is_set.return_value = False
@@ -6112,7 +6123,7 @@ class TestPrefillMemoryCallback:
 
     def test_prefill_callback_returns_true_when_memory_ok(self):
         """The prefill progress callback should return True when memory is fine."""
-        from olmlx.utils.streaming import _make_prefill_progress
+        from applerum.utils.streaming import _make_prefill_progress
 
         cancel_event = MagicMock()
         cancel_event.is_set.return_value = False
@@ -6129,7 +6140,7 @@ class TestPrefillMemoryCallback:
 
     def test_prefill_callback_respects_cancel_event(self):
         """Cancel event should still take priority."""
-        from olmlx.utils.streaming import _make_prefill_progress
+        from applerum.utils.streaming import _make_prefill_progress
 
         cancel_event = MagicMock()
         cancel_event.is_set.return_value = True
@@ -6140,7 +6151,7 @@ class TestPrefillMemoryCallback:
 
     def test_prefill_callback_no_limit(self):
         """With no memory limit, should only check cancel event."""
-        from olmlx.utils.streaming import _make_prefill_progress
+        from applerum.utils.streaming import _make_prefill_progress
 
         cancel_event = MagicMock()
         cancel_event.is_set.return_value = False
@@ -6173,7 +6184,7 @@ class TestSetupPromptCache:
     @pytest.mark.asyncio
     async def test_cache_disabled_returns_defaults(self, mock_lm):
         """When prompt_tokens is None, returns default result."""
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         gen_kwargs = {}
         result = await _setup_prompt_cache(
@@ -6189,18 +6200,21 @@ class TestSetupPromptCache:
     @pytest.mark.asyncio
     async def test_cache_miss_creates_fresh(self, mock_lm):
         """Cache miss creates a fresh cache and sets cache_creation_tokens."""
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         mock_cache = MagicMock()
         gen_kwargs = {}
         prompt_tokens = [1, 2, 3, 4, 5]
 
         with (
-            patch("olmlx.engine.inference.make_prompt_cache", return_value=mock_cache),
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=False),
-            patch("olmlx.engine.inference._find_common_prefix", return_value=0),
             patch(
-                "olmlx.engine.inference._get_model_for_cache", return_value=MagicMock()
+                "applerum.engine.inference.make_prompt_cache", return_value=mock_cache
+            ),
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=False),
+            patch("applerum.engine.inference._find_common_prefix", return_value=0),
+            patch(
+                "applerum.engine.inference._get_model_for_cache",
+                return_value=MagicMock(),
             ),
         ):
             result = await _setup_prompt_cache(
@@ -6220,8 +6234,8 @@ class TestSetupPromptCache:
     @pytest.mark.asyncio
     async def test_cache_hit_sets_read_tokens(self, mock_lm):
         """Cache hit with prefix match sets cache_read_tokens and mutates gen_kwargs."""
-        from olmlx.engine.inference import _setup_prompt_cache
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import _setup_prompt_cache
+        from applerum.engine.model_manager import CachedPromptState
 
         cached_state = CachedPromptState(tokens=[1, 2, 3], cache=MagicMock())
         mock_lm.prompt_cache_store.async_get = AsyncMock(return_value=cached_state)
@@ -6230,9 +6244,9 @@ class TestSetupPromptCache:
         prompt_tokens = [1, 2, 3, 4, 5]
 
         with (
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=False),
-            patch("olmlx.engine.inference._find_common_prefix", return_value=3),
-            patch("olmlx.engine.inference.trim_prompt_cache"),
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=False),
+            patch("applerum.engine.inference._find_common_prefix", return_value=3),
+            patch("applerum.engine.inference.trim_prompt_cache"),
         ):
             result = await _setup_prompt_cache(
                 mock_lm,
@@ -6252,15 +6266,15 @@ class TestSetupPromptCache:
     @pytest.mark.asyncio
     async def test_memory_pressure_evicts_caches(self, mock_lm):
         """High memory pressure triggers evict_all_to_disk."""
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         gen_kwargs = {}
         prompt_tokens = [1, 2, 3]
 
         with (
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=True),
-            patch("olmlx.engine.inference._safe_sync"),
-            patch("olmlx.engine.inference.mx"),
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=True),
+            patch("applerum.engine.inference._safe_sync"),
+            patch("applerum.engine.inference.mx"),
         ):
             result = await _setup_prompt_cache(
                 mock_lm,
@@ -6282,7 +6296,7 @@ class TestSetupPromptCache:
         images.  Task 6 will redirect VLMs away from _setup_prompt_cache
         entirely; until then the cache-miss branch sets prompt = prompt_tokens.
         """
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         mock_lm.is_vlm = True
         mock_cache = MagicMock()
@@ -6290,11 +6304,14 @@ class TestSetupPromptCache:
         prompt_tokens = [1, 2, 3]
 
         with (
-            patch("olmlx.engine.inference.make_prompt_cache", return_value=mock_cache),
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=False),
-            patch("olmlx.engine.inference._find_common_prefix", return_value=0),
             patch(
-                "olmlx.engine.inference._get_model_for_cache", return_value=MagicMock()
+                "applerum.engine.inference.make_prompt_cache", return_value=mock_cache
+            ),
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=False),
+            patch("applerum.engine.inference._find_common_prefix", return_value=0),
+            patch(
+                "applerum.engine.inference._get_model_for_cache",
+                return_value=MagicMock(),
             ),
         ):
             result = await _setup_prompt_cache(
@@ -6327,21 +6344,21 @@ class TestKvCachePreflightCheckHelper:
 
     @pytest.mark.asyncio
     async def test_allows_when_fits(self, mock_lm):
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         gen_kwargs = {}
         with (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=5 * 1024**3,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.estimate_kv_cache_bytes",
+                "applerum.engine.inference.estimate_kv_cache_bytes",
                 return_value=1 * 1024**3,
             ),
         ):
@@ -6363,25 +6380,25 @@ class TestKvCachePreflightCheckHelper:
 
     @pytest.mark.asyncio
     async def test_rejects_when_exceeds_memory(self, mock_lm):
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         gen_kwargs = {}
         with (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=10 * 1024**3,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.estimate_kv_cache_bytes",
+                "applerum.engine.inference.estimate_kv_cache_bytes",
                 return_value=3 * 1024**3,
             ),
-            patch("olmlx.engine.inference._safe_sync"),
-            patch("olmlx.engine.inference.mx"),
+            patch("applerum.engine.inference._safe_sync"),
+            patch("applerum.engine.inference.mx"),
         ):
             mock_settings.memory_limit_fraction = 0.5
             with pytest.raises(MemoryError, match="prompt too long"):
@@ -6399,15 +6416,15 @@ class TestKvCachePreflightCheckHelper:
 
     @pytest.mark.asyncio
     async def test_skips_when_zero_prefill(self, mock_lm):
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         gen_kwargs = {}
         with (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.memory_limit_fraction = 0.5
             result = await _kv_cache_preflight_check(
@@ -6427,17 +6444,17 @@ class TestKvCachePreflightCheckHelper:
 
     @pytest.mark.asyncio
     async def test_handles_estimation_error(self, mock_lm):
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         gen_kwargs = {}
         with (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.estimate_kv_cache_bytes",
+                "applerum.engine.inference.estimate_kv_cache_bytes",
                 side_effect=ValueError("bad model"),
             ),
         ):
@@ -6466,27 +6483,27 @@ class TestKvCachePreflightCheckHelper:
         the disk-stored cache would be picked up on the next request and
         crash mlx-lm.  Skip the re-store; eviction still runs to flush
         other in-memory entries."""
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         mock_lm.supports_cache_persistence = False
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
         with (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=10 * 1024**3,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.estimate_kv_cache_bytes",
+                "applerum.engine.inference.estimate_kv_cache_bytes",
                 return_value=3 * 1024**3,
             ),
-            patch("olmlx.engine.inference._safe_sync"),
-            patch("olmlx.engine.inference.mx"),
+            patch("applerum.engine.inference._safe_sync"),
+            patch("applerum.engine.inference.mx"),
         ):
             mock_settings.memory_limit_fraction = 0.5
             with pytest.raises(MemoryError, match="prompt too long"):
@@ -6520,19 +6537,19 @@ class TestKvCachePreflightCheckHelper:
         """Patches: first estimate over the limit, re-estimate under it."""
         return (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=10 * 1024**3,
             ),
             patch(
-                "olmlx.engine.inference.estimate_kv_cache_bytes",
+                "applerum.engine.inference.estimate_kv_cache_bytes",
                 side_effect=[3 * 1024**3, 1 * 1024**3],
             ),
-            patch("olmlx.engine.inference._safe_sync"),
-            patch("olmlx.engine.inference.mx"),
+            patch("applerum.engine.inference._safe_sync"),
+            patch("applerum.engine.inference.mx"),
         )
 
     @pytest.mark.asyncio
@@ -6542,7 +6559,7 @@ class TestKvCachePreflightCheckHelper:
         pops the cache, the full prompt must be restored (else decode starts
         from one token on a fresh cache) and the deferred prefill flagged for
         dropping (it would fill the orphaned cache)."""
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         mock_lm.supports_cache_persistence = True
         gen_kwargs = {"prompt_cache": MagicMock()}
@@ -6553,7 +6570,7 @@ class TestKvCachePreflightCheckHelper:
             p3,
             p4,
             p5,
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.memory_limit_fraction = 0.5
             result = await _kv_cache_preflight_check(
@@ -6578,21 +6595,21 @@ class TestKvCachePreflightCheckHelper:
 
     @pytest.mark.asyncio
     async def test_no_drop_flag_when_cache_kept(self, mock_lm):
-        from olmlx.engine.inference import _kv_cache_preflight_check
+        from applerum.engine.inference import _kv_cache_preflight_check
 
         gen_kwargs = {"prompt_cache": MagicMock()}
         with (
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=24 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * 1024**3,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.estimate_kv_cache_bytes",
+                "applerum.engine.inference.estimate_kv_cache_bytes",
                 return_value=1 * 1024**3,
             ),
         ):
@@ -6629,7 +6646,7 @@ class TestStorePromptCacheAfterGeneration:
 
     @pytest.mark.asyncio
     async def test_noop_when_no_cache(self, mock_lm):
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         gen_kwargs = {}  # no prompt_cache key
         await _store_prompt_cache_after_generation(
@@ -6639,7 +6656,7 @@ class TestStorePromptCacheAfterGeneration:
 
     @pytest.mark.asyncio
     async def test_noop_when_no_full_prompt_tokens(self, mock_lm):
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         gen_kwargs = {"prompt_cache": MagicMock()}
         await _store_prompt_cache_after_generation(
@@ -6649,11 +6666,11 @@ class TestStorePromptCacheAfterGeneration:
 
     @pytest.mark.asyncio
     async def test_stores_without_trimming(self, mock_lm):
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
-        with patch("olmlx.engine.inference.settings") as mock_settings:
+        with patch("applerum.engine.inference.settings") as mock_settings:
             mock_settings.prompt_cache_max_tokens = None
             mock_settings.memory_limit_fraction = 0.9
             await _store_prompt_cache_after_generation(
@@ -6668,7 +6685,7 @@ class TestStorePromptCacheAfterGeneration:
 
     @pytest.mark.asyncio
     async def test_trims_when_over_max(self, mock_lm):
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
@@ -6676,9 +6693,9 @@ class TestStorePromptCacheAfterGeneration:
         # so that the trimmed != trim_amount check passes.
         # prompt=3 + eval=2 = 5 total > max 4 → trim_amount = 1
         with (
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 side_effect=lambda _cache, amount: amount,
             ),
         ):
@@ -6695,17 +6712,17 @@ class TestStorePromptCacheAfterGeneration:
 
     @pytest.mark.asyncio
     async def test_trim_failure_invalidates(self, mock_lm):
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
         with (
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 side_effect=RuntimeError("trim broke"),
             ),
-            patch("olmlx.engine.inference.mx"),
+            patch("applerum.engine.inference.mx"),
         ):
             mock_settings.prompt_cache_max_tokens = 4
             mock_settings.memory_limit_fraction = 0.9
@@ -6720,12 +6737,12 @@ class TestStorePromptCacheAfterGeneration:
     @pytest.mark.asyncio
     async def test_non_trimmable_stores_without_trim(self, mock_lm):
         """When supports_cache_trim=False and total > max, store as-is."""
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         mock_lm.supports_cache_trim = False
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
-        with patch("olmlx.engine.inference.settings") as mock_settings:
+        with patch("applerum.engine.inference.settings") as mock_settings:
             mock_settings.prompt_cache_max_tokens = 4
             mock_settings.memory_limit_fraction = 0.9
             await _store_prompt_cache_after_generation(
@@ -6744,13 +6761,13 @@ class TestStorePromptCacheAfterGeneration:
         """When supports_cache_trim=False and eval_count != len(generated_tokens),
         skip storage entirely — stale generation entries in the ring buffer
         can't be trimmed out and would corrupt the next turn."""
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         mock_lm.supports_cache_trim = False
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
         # eval_count=7 != len(generated_tokens)=2: None-ID tokens produced
-        with patch("olmlx.engine.inference.settings") as mock_settings:
+        with patch("applerum.engine.inference.settings") as mock_settings:
             mock_settings.prompt_cache_max_tokens = 4
             mock_settings.memory_limit_fraction = 0.9
             await _store_prompt_cache_after_generation(
@@ -6766,12 +6783,12 @@ class TestStorePromptCacheAfterGeneration:
     @pytest.mark.asyncio
     async def test_non_trimmable_within_limit_stores_as_is(self, mock_lm):
         """When supports_cache_trim=False and total <= max, store without trimming."""
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         mock_lm.supports_cache_trim = False
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
-        with patch("olmlx.engine.inference.settings") as mock_settings:
+        with patch("applerum.engine.inference.settings") as mock_settings:
             mock_settings.prompt_cache_max_tokens = 32768  # well above 5
             mock_settings.memory_limit_fraction = 0.9
             await _store_prompt_cache_after_generation(
@@ -6788,12 +6805,12 @@ class TestStorePromptCacheAfterGeneration:
     async def test_lookup_skipped_for_non_persistable_model(self, mock_manager):
         """Issue #284: at request time, models with
         supports_cache_persistence=False must not load any prior cache
-        (even from disk).  Pre-PR olmlx may have left ArraysCache state on
+        (even from disk).  Pre-PR applerum may have left ArraysCache state on
         disk; loading it would crash the next prefill.  Skip the lookup
         and remove any stale entry so it doesn't survive process restart.
         """
-        from olmlx.engine.inference import _setup_prompt_cache
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import _setup_prompt_cache
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.supports_cache_persistence = False
@@ -6811,7 +6828,7 @@ class TestStorePromptCacheAfterGeneration:
         )
 
         gen_kwargs: dict = {}
-        with patch("olmlx.engine.inference.settings") as mock_settings:
+        with patch("applerum.engine.inference.settings") as mock_settings:
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
             mock_settings.memory_limit_fraction = 0.9
@@ -6838,14 +6855,14 @@ class TestStorePromptCacheAfterGeneration:
         any stale entry at request setup time and we never stored
         anything between then and now.
         """
-        from olmlx.engine.inference import _store_prompt_cache_after_generation
+        from applerum.engine.inference import _store_prompt_cache_after_generation
 
         # supports_cache_trim is irrelevant: the persistence guard returns
         # before the trim branch is reached.
         mock_lm.supports_cache_persistence = False
         cache = MagicMock()
         gen_kwargs = {"prompt_cache": cache}
-        with patch("olmlx.engine.inference.settings") as mock_settings:
+        with patch("applerum.engine.inference.settings") as mock_settings:
             mock_settings.prompt_cache_max_tokens = 32768
             mock_settings.memory_limit_fraction = 0.9
             await _store_prompt_cache_after_generation(
@@ -6894,9 +6911,9 @@ class TestInferenceTimeout:
         mock_stream.__aiter__ = lambda self: self
         mock_stream.__anext__ = lambda self: anext_impl()
 
-        with patch("olmlx.engine.inference.mx", mock_mx):
+        with patch("applerum.engine.inference.mx", mock_mx):
             with patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ):
                 gen = await generate_completion(
                     mock_manager,
@@ -6951,9 +6968,11 @@ class TestInferenceTimeout:
         mock_stream.__anext__ = lambda self: anext_impl()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             mock_settings.inference_queue_timeout = None
             mock_settings.inference_timeout = None
@@ -7013,9 +7032,11 @@ class TestInferenceTimeout:
         mock_stream.__anext__ = lambda self: anext_impl()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             mock_settings.inference_queue_timeout = None
             mock_settings.inference_timeout = 0.1  # Global 100ms timeout
@@ -7077,14 +7098,14 @@ class TestStreamCompletionLockLeakOnSyncFailure:
         must not leak."""
         assert not _inference_lock.locked()
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=self._mock_stream(),
             ),
             patch(
-                "olmlx.engine.inference._lock_boundary_sync",
+                "applerum.engine.inference._lock_boundary_sync",
                 side_effect=ValueError("entry boom"),
             ),
         ):
@@ -7115,16 +7136,16 @@ class TestStreamCompletionLockLeakOnSyncFailure:
                 raise ValueError("exit boom")
 
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=self._mock_stream(),
             ),
             patch(
-                "olmlx.engine.inference._lock_boundary_sync", side_effect=side_effect
+                "applerum.engine.inference._lock_boundary_sync", side_effect=side_effect
             ),
-            patch("olmlx.engine.inference._safe_sync") as mock_safe_sync,
+            patch("applerum.engine.inference._safe_sync") as mock_safe_sync,
         ):
             mock_settings.inference_queue_timeout = None
             mock_settings.inference_timeout = None
@@ -7151,10 +7172,10 @@ class TestStreamCompletionLockLeakOnSyncFailure:
         lm.sync_mode = "none"
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=self._mock_stream(),
             ),
         ):
@@ -7175,7 +7196,7 @@ class TestConvertToolMessagesToUserText:
     user/system/assistant roles (e.g. the minimal Devstral/Mistral template)."""
 
     def test_no_tool_messages_unchanged(self):
-        from olmlx.engine.inference import _convert_tool_messages_to_user_text
+        from applerum.engine.inference import _convert_tool_messages_to_user_text
 
         messages = [
             {"role": "system", "content": "sys"},
@@ -7185,7 +7206,7 @@ class TestConvertToolMessagesToUserText:
         assert _convert_tool_messages_to_user_text(messages) == messages
 
     def test_tool_result_folded_into_user_message(self):
-        from olmlx.engine.inference import _convert_tool_messages_to_user_text
+        from applerum.engine.inference import _convert_tool_messages_to_user_text
 
         messages = [
             {"role": "user", "content": "weather where I am?"},
@@ -7214,7 +7235,7 @@ class TestConvertToolMessagesToUserText:
         )
 
     def test_consecutive_tool_results_merged_into_one_user_message(self):
-        from olmlx.engine.inference import _convert_tool_messages_to_user_text
+        from applerum.engine.inference import _convert_tool_messages_to_user_text
 
         messages = [
             {"role": "user", "content": "do things"},
@@ -7252,7 +7273,7 @@ class TestIsPureRotatingCache:
         return type(name, (), {})()
 
     def test_gpt_oss_like_kv_plus_rotating_is_pure_rotating(self):
-        from olmlx.engine.kv_budget import _is_pure_rotating_cache
+        from applerum.engine.kv_budget import _is_pure_rotating_cache
 
         cache = [
             self._layer(n)
@@ -7261,26 +7282,26 @@ class TestIsPureRotatingCache:
         assert _is_pure_rotating_cache(cache) is True
 
     def test_pure_full_attention_is_not(self):
-        from olmlx.engine.kv_budget import _is_pure_rotating_cache
+        from applerum.engine.kv_budget import _is_pure_rotating_cache
 
         assert _is_pure_rotating_cache([self._layer("KVCache")] * 3) is False
 
     def test_arrays_cache_present_is_not(self):
         # Hybrid SSM (Qwen3.5) — needs the two-chunk drive for GatedDeltaNet.
-        from olmlx.engine.kv_budget import _is_pure_rotating_cache
+        from applerum.engine.kv_budget import _is_pure_rotating_cache
 
         cache = [self._layer("ArraysCache"), self._layer("KVCache")]
         assert _is_pure_rotating_cache(cache) is False
 
     def test_mixed_rotating_and_arrays_is_not(self):
         # Qwen3-Next: has rotating AND arrays — keep two-chunk for the SSM part.
-        from olmlx.engine.kv_budget import _is_pure_rotating_cache
+        from applerum.engine.kv_budget import _is_pure_rotating_cache
 
         cache = [self._layer("RotatingKVCache"), self._layer("ArraysCache")]
         assert _is_pure_rotating_cache(cache) is False
 
     def test_empty_is_not(self):
-        from olmlx.engine.kv_budget import _is_pure_rotating_cache
+        from applerum.engine.kv_budget import _is_pure_rotating_cache
 
         assert _is_pure_rotating_cache([]) is False
 
@@ -7398,7 +7419,7 @@ def test_vlm_tools_no_user_message_warns_and_renders_text_only(caplog):
 
 
 def test_extract_audio_collects_from_messages():
-    from olmlx.engine.inference import _extract_audio
+    from applerum.engine.inference import _extract_audio
 
     msgs = [
         {"role": "user", "content": "hi", "audio": ["a.wav"]},
@@ -7409,7 +7430,7 @@ def test_extract_audio_collects_from_messages():
 
 
 def test_extract_audio_returns_none_when_absent():
-    from olmlx.engine.inference import _extract_audio
+    from applerum.engine.inference import _extract_audio
 
     assert _extract_audio([{"role": "user", "content": "hi"}]) is None
 
@@ -7417,7 +7438,7 @@ def test_extract_audio_returns_none_when_absent():
 def test_audio_capable_true_for_vlm_with_feature_extractor():
     from types import SimpleNamespace
 
-    from olmlx.engine.inference import _audio_capable
+    from applerum.engine.inference import _audio_capable
 
     proc = SimpleNamespace(feature_extractor=object())
     lm = SimpleNamespace(is_vlm=True, tokenizer=proc)
@@ -7427,7 +7448,7 @@ def test_audio_capable_true_for_vlm_with_feature_extractor():
 def test_audio_capable_false_for_vlm_without_feature_extractor():
     from types import SimpleNamespace
 
-    from olmlx.engine.inference import _audio_capable
+    from applerum.engine.inference import _audio_capable
 
     proc = SimpleNamespace(feature_extractor=None)
     lm = SimpleNamespace(is_vlm=True, tokenizer=proc)
@@ -7437,7 +7458,7 @@ def test_audio_capable_false_for_vlm_without_feature_extractor():
 def test_audio_capable_false_for_text_model():
     from types import SimpleNamespace
 
-    from olmlx.engine.inference import _audio_capable
+    from applerum.engine.inference import _audio_capable
 
     lm = SimpleNamespace(is_vlm=False, tokenizer=object())
     assert _audio_capable(lm) is False
@@ -7446,7 +7467,7 @@ def test_audio_capable_false_for_text_model():
 def test_apply_chat_template_vlm_passes_num_audios(monkeypatch):
     import mlx_vlm
 
-    from olmlx.engine import inference as inf
+    from applerum.engine import inference as inf
 
     captured = {}
 
@@ -7472,7 +7493,7 @@ def test_apply_chat_template_vlm_passes_num_audios(monkeypatch):
 
 
 def test_apply_chat_template_vlm_rejects_tools_with_audio():
-    from olmlx.engine import inference as inf
+    from applerum.engine import inference as inf
 
     with pytest.raises(ValueError, match="tools.*audio|audio.*tools"):
         inf._apply_chat_template_vlm(
@@ -7488,7 +7509,7 @@ def test_apply_chat_template_vlm_rejects_tools_with_audio():
 def test_completion_functions_accept_audio_param():
     import inspect
 
-    from olmlx.engine import inference as inf
+    from applerum.engine import inference as inf
 
     for fn in (
         inf._stream_completion,
@@ -7542,9 +7563,11 @@ class TestFinishReasonLength:
         mock_stream = self._make_stream(3)
 
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             mock_settings.inference_queue_timeout = None
             mock_settings.inference_timeout = None
@@ -7578,9 +7601,11 @@ class TestFinishReasonLength:
         mock_stream = self._make_stream(5)
 
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             mock_settings.inference_queue_timeout = None
             mock_settings.inference_timeout = None
@@ -7614,9 +7639,11 @@ class TestFinishReasonLength:
         mock_stream = self._make_stream(2)
 
         with (
-            patch("olmlx.engine.inference.mx"),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx"),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             mock_settings.inference_queue_timeout = None
             mock_settings.inference_timeout = None
@@ -7644,8 +7671,8 @@ class TestFinishReasonLength:
         must produce done_chunk['done_reason']=='length'."""
         import asyncio
 
-        from olmlx.engine.inference import _stream_completion_batched
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine.inference import _stream_completion_batched
+        from applerum.utils.timing import TimingStats
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.inference_timeout = None
@@ -7679,14 +7706,14 @@ class TestFinishReasonLength:
         await out_queue.put({"type": "done", "reason": "length"})
 
         with (
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.engine.inference._get_batch_scheduler",
+                "applerum.engine.inference._get_batch_scheduler",
                 return_value=mock_scheduler,
             ),
-            patch("olmlx.engine.inference._batched_kv_preflight"),
+            patch("applerum.engine.inference._batched_kv_preflight"),
             patch(
-                "olmlx.engine.inference.tokenize_for_cache",
+                "applerum.engine.inference.tokenize_for_cache",
                 return_value=[1, 2, 3],
             ),
         ):
@@ -7736,7 +7763,7 @@ class TestGenerateChatPositionalSystem:
             raise _Stop
 
         with patch(
-            "olmlx.engine.inference.apply_chat_template_text", side_effect=fake_tpl
+            "applerum.engine.inference.apply_chat_template_text", side_effect=fake_tpl
         ):
             with pytest.raises(_Stop):
                 await generate_chat(
@@ -7777,7 +7804,7 @@ class TestGenerateChatFoldMediaOrder:
             raise _Stop
 
         with patch(
-            "olmlx.engine.inference._apply_chat_template_vlm", side_effect=fake_vlm
+            "applerum.engine.inference._apply_chat_template_vlm", side_effect=fake_vlm
         ):
             with pytest.raises(_Stop):
                 await generate_chat(

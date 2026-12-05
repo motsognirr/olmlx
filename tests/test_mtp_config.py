@@ -1,5 +1,5 @@
-from olmlx.engine.mtp.draft_model import MTPConfig
-from olmlx.engine.registry import _VALID_SPECULATIVE_STRATEGIES
+from applerum.engine.mtp.draft_model import MTPConfig
+from applerum.engine.registry import _VALID_SPECULATIVE_STRATEGIES
 
 
 def test_mtp_is_a_valid_strategy():

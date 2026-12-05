@@ -1,4 +1,4 @@
-"""Tests for olmlx.bench.api_bench — adapter request shapes and stream parsing."""
+"""Tests for applerum.bench.api_bench — adapter request shapes and stream parsing."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from olmlx.bench.api_bench import (
+from applerum.bench.api_bench import (
     ADAPTERS,
     AnthropicMessagesAdapter,
     OllamaChatAdapter,
@@ -19,7 +19,7 @@ from olmlx.bench.api_bench import (
     _pick_prompts,
     summarize,
 )
-from olmlx.bench.prompts import BenchPrompt
+from applerum.bench.prompts import BenchPrompt
 
 
 @pytest.fixture

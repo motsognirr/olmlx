@@ -11,7 +11,7 @@ against mocks (never a real model).  Here only the top-level ``tests/conftest``
 applies, which does not mock MLX.
 
 Skipped in CI via ``-m "not real_model"``.  Additionally skipped when the model
-is not already present in the local olmlx store, so it never triggers a
+is not already present in the local applerum store, so it never triggers a
 multi-GB download — run it on a machine where the model is downloaded.
 """
 
@@ -21,15 +21,15 @@ import json
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 # Capital "B" matches the on-disk store dir (mlx-community_gemma-4-26B-A4B-it-4bit).
 VLM_MODEL = "mlx-community/gemma-4-26B-A4B-it-4bit"
 
 
 def _model_present() -> bool:
-    """True when the model is already downloaded in the local olmlx store."""
-    from olmlx.models.store import _safe_dir_name
+    """True when the model is already downloaded in the local applerum store."""
+    from applerum.models.store import _safe_dir_name
 
     return (settings.models_dir / _safe_dir_name(VLM_MODEL) / "config.json").exists()
 
@@ -77,7 +77,7 @@ async def live_client(tmp_path, monkeypatch):
 
     Only the writable config (models.json / aliases.json) is redirected to a
     tmp dir so the auto-register-on-load does not mutate the developer's real
-    ``~/.olmlx/models.json``.  ``models_dir`` is left at the real location so
+    ``~/.applerum/models.json``.  ``models_dir`` is left at the real location so
     the already-downloaded model loads without a download.
     """
     models_config = tmp_path / "models.json"
@@ -85,12 +85,14 @@ async def live_client(tmp_path, monkeypatch):
     aliases_path = tmp_path / "aliases.json"
     aliases_path.write_text("{}")
 
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -99,7 +101,7 @@ async def live_client(tmp_path, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry

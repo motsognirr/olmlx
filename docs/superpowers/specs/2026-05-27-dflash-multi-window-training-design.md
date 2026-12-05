@@ -1,6 +1,6 @@
 # DFlash multi-window training
 
-Issue: [#382](https://github.com/motsognirr/olmlx/issues/382)
+Issue: [#382](https://github.com/motsognirr/applerum/issues/382)
 
 ## Problem
 
@@ -142,7 +142,7 @@ mean "optimizer updates", not "windows".
 
 ### CLI surface
 
-Add `--train-windows-per-step N` to `olmlx dflash prepare` in `cli.py`.
+Add `--train-windows-per-step N` to `applerum dflash prepare` in `cli.py`.
 Default `1` (legacy behaviour). Argument plumbed verbatim through
 `prepare_dflash_draft`.
 
@@ -241,10 +241,10 @@ synthetic K>1 tests cover the new code path.
 
 ## Files touched
 
-- `olmlx/engine/dflash/prepare.py` — replace `_select_pivot` with
+- `applerum/engine/dflash/prepare.py` — replace `_select_pivot` with
   `_select_pivots`, add `train_windows_per_step` parameter, restructure
   the per-step body around the new closure.
-- `olmlx/cli.py` — add `--train-windows-per-step` to the `dflash
+- `applerum/cli.py` — add `--train-windows-per-step` to the `dflash
   prepare` subcommand.
 - `tests/test_dflash_prepare.py` (or equivalent) — new tests per the
   plan above.

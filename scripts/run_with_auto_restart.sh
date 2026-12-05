@@ -1,5 +1,5 @@
 #!/bin/bash
-# Auto-restart loop for extended-bench. The olmlx serve subprocess sometimes
+# Auto-restart loop for extended-bench. The applerum serve subprocess sometimes
 # enters a 500-cascade state after finishing a model. When that happens,
 # the orchestrator burns through the rest of the queue with 500s and exits.
 # This wrapper detects un-graded models and re-launches with a fresh server.
@@ -21,7 +21,7 @@ while true; do
     fi
     echo "$(date) wrapper: starting bench attempt $ATTEMPTS" >> "$LOG"
     uv run python scripts/run_extended_bench.py \
-        --models-config ~/.olmlx/models.json \
+        --models-config ~/.applerum/models.json \
         --spawn-server \
         --enable-code-exec \
         --budget-hours 30 \
@@ -29,7 +29,7 @@ while true; do
 
     REMAINING=$(uv run python -c "
 import json, glob, re
-m = json.load(open('/Users/daniel/.olmlx/models.json'))
+m = json.load(open('/Users/daniel/.applerum/models.json'))
 def sanitize(s): return re.sub(r'[^a-zA-Z0-9_.-]', '_', s)
 done = {p.split('/')[-1].replace('.json','') for p in glob.glob('$OUTPUT_DIR/raw/*.json')}
 remaining = [k for k in m if sanitize(k) not in done]
@@ -41,6 +41,6 @@ print(len(remaining))
         break
     fi
     # Ensure the server is really down before restarting (pkill in case it lingers).
-    pkill -9 -f "olmlx serve" 2>/dev/null
+    pkill -9 -f "applerum serve" 2>/dev/null
     sleep 5
 done

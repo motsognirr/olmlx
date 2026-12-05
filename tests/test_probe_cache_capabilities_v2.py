@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from mlx_lm.models.cache import ArraysCache, KVCache, RotatingKVCache
 
-from olmlx.engine.model_manager import LoadedModel, ModelManager
+from applerum.engine.model_manager import LoadedModel, ModelManager
 
 
 def test_loaded_model_defaults_uses_checkpoint_persistence_off():

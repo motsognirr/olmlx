@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.routers.blobs.
+"""Regression coverage for applerum.routers.blobs.
 
 Targets the Ollama /api/blobs HEAD/POST endpoints: digest validation, the
 Content-Length and streamed-size 413 guards, digest-mismatch, the success
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.routers import blobs as blobs_mod
+from applerum.routers import blobs as blobs_mod
 
 
 def _digest(data: bytes) -> str:

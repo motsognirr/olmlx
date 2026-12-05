@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from olmlx.proxy_tuning_pipeline.verify import (
+from applerum.proxy_tuning_pipeline.verify import (
     _load_config_vocab_size,
     assert_serveable_pair,
 )

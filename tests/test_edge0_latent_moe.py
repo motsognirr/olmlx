@@ -1,12 +1,12 @@
-"""Tests for olmlx.engine.edge0.latent_moe: latent expert store + forward."""
+"""Tests for applerum.engine.edge0.latent_moe: latent expert store + forward."""
 
 import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import ggml_quants as gq
-from olmlx.engine.edge0 import latent_moe as lm
-from olmlx.engine.edge0.pack import Edge0Pack
+from applerum.engine.edge0 import ggml_quants as gq
+from applerum.engine.edge0 import latent_moe as lm
+from applerum.engine.edge0.pack import Edge0Pack
 from tests.edge0_factories import make_pack, random_blocks
 
 

@@ -1,10 +1,10 @@
-"""Tests for olmlx.bench.scenarios."""
+"""Tests for applerum.bench.scenarios."""
 
 import json
 
 import pytest
 
-from olmlx.bench.scenarios import (
+from applerum.bench.scenarios import (
     SCENARIOS,
     Scenario,
     _requires_flash_and_speculative_draft,
@@ -41,11 +41,11 @@ class TestScenariosList:
         names = [s.name for s in SCENARIOS]
         assert len(names) == len(set(names))
 
-    def test_env_keys_have_olmlx_prefix(self):
+    def test_env_keys_have_applerum_prefix(self):
         for s in SCENARIOS:
             for key in s.env_overrides:
-                assert key.startswith("OLMLX_"), (
-                    f"Scenario {s.name!r} has non-OLMLX env key {key!r}"
+                assert key.startswith("APPLERUM_"), (
+                    f"Scenario {s.name!r} has non-APPLERUM env key {key!r}"
                 )
 
     def test_baseline_has_no_overrides(self):
@@ -57,8 +57,8 @@ class TestScenariosList:
         names = {s.name: s for s in SCENARIOS}
         assert "dflash" in names, "dflash scenario must be present"
         dflash = names["dflash"]
-        assert dflash.env_overrides.get("OLMLX_SPECULATIVE") == "true"
-        assert dflash.env_overrides.get("OLMLX_SPECULATIVE_STRATEGY") == "dflash"
+        assert dflash.env_overrides.get("APPLERUM_SPECULATIVE") == "true"
+        assert dflash.env_overrides.get("APPLERUM_SPECULATIVE_STRATEGY") == "dflash"
 
     def test_flash_prefetch_and_speculative_scenarios_present(self):
         names = {s.name for s in SCENARIOS}
@@ -66,14 +66,15 @@ class TestScenariosList:
         assert "flash+spec" in names
 
         by_name = {s.name: s for s in SCENARIOS}
-        assert by_name["flash+prefetch"].env_overrides.get("OLMLX_FLASH") == "true"
+        assert by_name["flash+prefetch"].env_overrides.get("APPLERUM_FLASH") == "true"
         assert (
-            by_name["flash+prefetch"].env_overrides.get("OLMLX_FLASH_PREFETCH")
+            by_name["flash+prefetch"].env_overrides.get("APPLERUM_FLASH_PREFETCH")
             == "true"
         )
-        assert by_name["flash+spec"].env_overrides.get("OLMLX_FLASH") == "true"
+        assert by_name["flash+spec"].env_overrides.get("APPLERUM_FLASH") == "true"
         assert (
-            by_name["flash+spec"].env_overrides.get("OLMLX_FLASH_SPECULATIVE") == "true"
+            by_name["flash+spec"].env_overrides.get("APPLERUM_FLASH_SPECULATIVE")
+            == "true"
         )
 
 
@@ -164,51 +165,51 @@ class TestSkipChecks:
 
     def test_flash_and_spec_skips_without_flash_layout(self, tmp_path, monkeypatch):
         """No flash_layout.json — should skip (flash not prepared)."""
-        monkeypatch.delenv("OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.delenv("APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
         reason = _requires_flash_and_speculative_draft(tmp_path)
         assert reason is not None
         assert "flash" in reason.lower()
 
     def test_flash_and_spec_skips_without_draft_model(self, tmp_path, monkeypatch):
         """Flash is prepared but draft model env var and settings are unset — should skip."""
-        from olmlx.config import settings
+        from applerum.config import settings
 
         flash_dir = tmp_path / "flash"
         flash_dir.mkdir()
         (flash_dir / "flash_layout.json").write_text("{}")
-        monkeypatch.delenv("OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.delenv("APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
         monkeypatch.delenv(
-            "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False
+            "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False
         )
         monkeypatch.setattr(
             settings, "flash_speculative_draft_model", None, raising=True
         )
         reason = _requires_flash_and_speculative_draft(tmp_path)
         assert reason is not None
-        assert "OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL" in reason
+        assert "APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL" in reason
 
     def test_flash_and_spec_skips_with_only_legacy_draft_env(
         self, tmp_path, monkeypatch
     ):
-        """Legacy OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL is dead
+        """Legacy APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL is dead
         (warn-only, never forwarded into settings), so it must NOT satisfy
         the gate — otherwise the scenario runs against an unconfigured
         speculative pipeline and errors instead of skipping."""
-        from olmlx.config import settings
+        from applerum.config import settings
 
         flash_dir = tmp_path / "flash"
         flash_dir.mkdir()
         (flash_dir / "flash_layout.json").write_text("{}")
-        monkeypatch.delenv("OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.delenv("APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
         monkeypatch.setenv(
-            "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", "some/draft-model"
+            "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", "some/draft-model"
         )
         monkeypatch.setattr(
             settings, "flash_speculative_draft_model", None, raising=True
         )
         reason = _requires_flash_and_speculative_draft(tmp_path)
         assert reason is not None
-        assert "OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL" in reason
+        assert "APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL" in reason
 
     def test_flash_and_spec_runs_with_layout_and_draft_model(
         self, tmp_path, monkeypatch
@@ -217,19 +218,19 @@ class TestSkipChecks:
         flash_dir = tmp_path / "flash"
         flash_dir.mkdir()
         (flash_dir / "flash_layout.json").write_text("{}")
-        monkeypatch.setenv("OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL", "some/draft-model")
+        monkeypatch.setenv("APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL", "some/draft-model")
         assert _requires_flash_and_speculative_draft(tmp_path) is None
 
     def test_flash_and_spec_runs_with_settings_draft_model(self, tmp_path, monkeypatch):
         """Flash is prepared and settings.flash_speculative_draft_model is set — should not skip."""
-        from olmlx.config import settings
+        from applerum.config import settings
 
         flash_dir = tmp_path / "flash"
         flash_dir.mkdir()
         (flash_dir / "flash_layout.json").write_text("{}")
-        monkeypatch.delenv("OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.delenv("APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False)
         monkeypatch.delenv(
-            "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False
+            "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", raising=False
         )
         monkeypatch.setattr(
             settings, "flash_speculative_draft_model", "some/draft-model", raising=True
@@ -253,16 +254,16 @@ class TestDistributedScenarios:
 
     def test_distributed_has_env_overrides(self):
         dist = get_scenarios(["distributed"])[0]
-        assert dist.env_overrides.get("OLMLX_DISTRIBUTED") == "true"
+        assert dist.env_overrides.get("APPLERUM_DISTRIBUTED") == "true"
 
     def test_distributed_tq4_has_both_overrides(self):
         dist = get_scenarios(["distributed+tq4"])[0]
-        assert dist.env_overrides.get("OLMLX_DISTRIBUTED") == "true"
-        assert dist.env_overrides.get("OLMLX_KV_CACHE_QUANT") == "turboquant:4"
+        assert dist.env_overrides.get("APPLERUM_DISTRIBUTED") == "true"
+        assert dist.env_overrides.get("APPLERUM_KV_CACHE_QUANT") == "turboquant:4"
 
     def test_distributed_skips_without_hostfile(self, tmp_path, monkeypatch):
         monkeypatch.setattr(
-            "olmlx.bench.scenarios._DEFAULT_HOSTFILE", tmp_path / "nonexistent.json"
+            "applerum.bench.scenarios._DEFAULT_HOSTFILE", tmp_path / "nonexistent.json"
         )
         dist = get_scenarios(["distributed"])[0]
         reason = dist.should_skip(tmp_path)
@@ -272,21 +273,21 @@ class TestDistributedScenarios:
     def test_distributed_skips_with_too_few_hosts(self, tmp_path, monkeypatch):
         hostfile = tmp_path / "hostfile.json"
         hostfile.write_text(json.dumps({"hosts": ["192.168.1.1"], "model": "m"}))
-        monkeypatch.setattr("olmlx.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
+        monkeypatch.setattr("applerum.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
         dist = get_scenarios(["distributed"])[0]
         assert dist.should_skip(tmp_path)
 
     def test_distributed_skips_without_model_field(self, tmp_path, monkeypatch):
         hostfile = tmp_path / "hostfile.json"
         hostfile.write_text(json.dumps({"hosts": ["h1", "h2"]}))
-        monkeypatch.setattr("olmlx.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
+        monkeypatch.setattr("applerum.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
         dist = get_scenarios(["distributed"])[0]
         assert dist.should_skip(tmp_path)
 
     def test_distributed_skips_with_invalid_json(self, tmp_path, monkeypatch):
         hostfile = tmp_path / "hostfile.json"
         hostfile.write_text("not json")
-        monkeypatch.setattr("olmlx.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
+        monkeypatch.setattr("applerum.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
         dist = get_scenarios(["distributed"])[0]
         assert dist.should_skip(tmp_path)
 
@@ -295,7 +296,7 @@ class TestDistributedScenarios:
         hostfile.write_text(
             json.dumps({"hosts": ["192.168.1.1", "192.168.1.2"], "model": "some/model"})
         )
-        monkeypatch.setattr("olmlx.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
+        monkeypatch.setattr("applerum.bench.scenarios._DEFAULT_HOSTFILE", hostfile)
         dist = get_scenarios(["distributed"])[0]
         assert dist.should_skip(tmp_path) is None
 

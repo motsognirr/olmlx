@@ -4,7 +4,7 @@
 
 **Goal:** Add a token-prefix radix index over the existing per-`cache_id` `PromptCacheStore` so sibling continuations (same system prompt, different `cache_id`) reuse KV state via takeover instead of full prefill, and expose hit/miss metrics.
 
-**Architecture:** New `olmlx/engine/prompt_cache/` package holding the moved `CachedPromptState`/`PromptCacheStore`, a new `PrefixCacheIndex` trie, and `CacheMetrics`. `_setup_prompt_cache` in `inference.py` gains a single fallback block: on `cache_id` miss, walk the trie for the longest token-prefix match, then re-key the entry to the new `cache_id` and proceed through the existing trim+extend path unchanged.
+**Architecture:** New `applerum/engine/prompt_cache/` package holding the moved `CachedPromptState`/`PromptCacheStore`, a new `PrefixCacheIndex` trie, and `CacheMetrics`. `_setup_prompt_cache` in `inference.py` gains a single fallback block: on `cache_id` miss, walk the trie for the longest token-prefix match, then re-key the entry to the new `cache_id` and proceed through the existing trim+extend path unchanged.
 
 **Tech Stack:** Python 3.11+, mlx-lm `KVCache`, existing `OrderedDict` LRU. No new third-party dependencies.
 
@@ -16,16 +16,16 @@
 
 | File | Responsibility | Action |
 | --- | --- | --- |
-| `olmlx/engine/prompt_cache/__init__.py` | Re-exports `PromptCacheStore`, `CachedPromptState`, `CacheMetrics` | Create |
-| `olmlx/engine/prompt_cache/state.py` | `CachedPromptState` dataclass | Create (move from `model_manager.py`) |
-| `olmlx/engine/prompt_cache/radix.py` | `PrefixCacheIndex` trie + `_TrieNode` | Create |
-| `olmlx/engine/prompt_cache/metrics.py` | `CacheMetrics` counters dataclass | Create |
-| `olmlx/engine/prompt_cache/store.py` | `PromptCacheStore` with radix + metrics | Create (move from `model_manager.py`) |
-| `olmlx/engine/model_manager.py` | Re-export shim, delete moved classes | Modify |
-| `olmlx/engine/inference.py` | Add radix fallback to `_setup_prompt_cache` | Modify |
-| `olmlx/config.py` | Add `prompt_cache_radix*`, `prompt_cache_ram_budget_gb` settings | Modify |
-| `olmlx/routers/status.py` | Surface `cache_metrics` on `/api/ps` | Modify |
-| `olmlx/schemas/status.py` | Add `cache_metrics: dict` field on `RunningModel` | Modify |
+| `applerum/engine/prompt_cache/__init__.py` | Re-exports `PromptCacheStore`, `CachedPromptState`, `CacheMetrics` | Create |
+| `applerum/engine/prompt_cache/state.py` | `CachedPromptState` dataclass | Create (move from `model_manager.py`) |
+| `applerum/engine/prompt_cache/radix.py` | `PrefixCacheIndex` trie + `_TrieNode` | Create |
+| `applerum/engine/prompt_cache/metrics.py` | `CacheMetrics` counters dataclass | Create |
+| `applerum/engine/prompt_cache/store.py` | `PromptCacheStore` with radix + metrics | Create (move from `model_manager.py`) |
+| `applerum/engine/model_manager.py` | Re-export shim, delete moved classes | Modify |
+| `applerum/engine/inference.py` | Add radix fallback to `_setup_prompt_cache` | Modify |
+| `applerum/config.py` | Add `prompt_cache_radix*`, `prompt_cache_ram_budget_gb` settings | Modify |
+| `applerum/routers/status.py` | Surface `cache_metrics` on `/api/ps` | Modify |
+| `applerum/schemas/status.py` | Add `cache_metrics: dict` field on `RunningModel` | Modify |
 | `tests/test_prompt_cache_radix.py` | Unit + integration tests for new behaviour | Create |
 | `CLAUDE.md` | Update Prompt caching bullet | Modify |
 
@@ -34,19 +34,19 @@
 ## Task 1: Settings
 
 **Files:**
-- Modify: `olmlx/config.py:98-103` (insert after existing `prompt_cache_*` settings)
+- Modify: `applerum/config.py:98-103` (insert after existing `prompt_cache_*` settings)
 - Test: `tests/test_config.py` (verify no regression — existing test file)
 
 - [ ] **Step 1: Add settings**
 
-Edit `olmlx/config.py`, locate the block at lines 98–103:
+Edit `applerum/config.py`, locate the block at lines 98–103:
 
 ```python
     prompt_cache: bool = True
     prompt_cache_max_tokens: Annotated[int, Field(gt=0)] | None = 32768
     prompt_cache_max_slots: Annotated[int, Field(gt=0)] = 4
     prompt_cache_disk: bool = False
-    prompt_cache_disk_path: Path = Path.home() / ".olmlx" / "cache" / "kv"
+    prompt_cache_disk_path: Path = Path.home() / ".applerum" / "cache" / "kv"
     prompt_cache_disk_max_gb: Annotated[float, Field(gt=0)] = 10.0
 ```
 
@@ -68,14 +68,14 @@ Append after `prompt_cache_disk_max_gb`:
 
 - [ ] **Step 2: Verify the module imports cleanly**
 
-Run: `uv run python -c "from olmlx.config import settings; print(settings.prompt_cache_radix, settings.prompt_cache_ram_budget_gb, settings.prompt_cache_radix_min_prefix_tokens)"`
+Run: `uv run python -c "from applerum.config import settings; print(settings.prompt_cache_radix, settings.prompt_cache_ram_budget_gb, settings.prompt_cache_radix_min_prefix_tokens)"`
 
 Expected output: `True 8.0 256`
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add olmlx/config.py
+git add applerum/config.py
 git commit -m "feat(config): add prompt_cache_radix settings (#365)"
 ```
 
@@ -85,7 +85,7 @@ git commit -m "feat(config): add prompt_cache_radix settings (#365)"
 
 **Files:**
 - Test: `tests/test_prompt_cache_radix.py` (create)
-- Source target (not yet existing): `olmlx/engine/prompt_cache/radix.py`
+- Source target (not yet existing): `applerum/engine/prompt_cache/radix.py`
 
 - [ ] **Step 1: Write the failing trie tests**
 
@@ -94,7 +94,7 @@ Create `tests/test_prompt_cache_radix.py`:
 ```python
 """Tests for the cross-request radix prefix cache (issue #365)."""
 
-from olmlx.engine.prompt_cache.radix import PrefixCacheIndex
+from applerum.engine.prompt_cache.radix import PrefixCacheIndex
 
 
 class TestPrefixCacheIndexInsertLookup:
@@ -180,19 +180,19 @@ class TestPrefixCacheIndexRemove:
 
 Run: `uv run pytest tests/test_prompt_cache_radix.py -v`
 
-Expected: every test fails with `ModuleNotFoundError: No module named 'olmlx.engine.prompt_cache'`.
+Expected: every test fails with `ModuleNotFoundError: No module named 'applerum.engine.prompt_cache'`.
 
 ---
 
 ## Task 3: `PrefixCacheIndex` — implementation
 
 **Files:**
-- Create: `olmlx/engine/prompt_cache/__init__.py`
-- Create: `olmlx/engine/prompt_cache/radix.py`
+- Create: `applerum/engine/prompt_cache/__init__.py`
+- Create: `applerum/engine/prompt_cache/radix.py`
 
 - [ ] **Step 1: Create package init**
 
-Create `olmlx/engine/prompt_cache/__init__.py` (empty for now — we'll add re-exports in later tasks):
+Create `applerum/engine/prompt_cache/__init__.py` (empty for now — we'll add re-exports in later tasks):
 
 ```python
 """Cross-request prompt cache: RAM tier with radix prefix index + disk spill.
@@ -203,7 +203,7 @@ Issue #365.
 
 - [ ] **Step 2: Implement the trie**
 
-Create `olmlx/engine/prompt_cache/radix.py`:
+Create `applerum/engine/prompt_cache/radix.py`:
 
 ```python
 """Token-prefix trie for cross-request prompt cache lookup (issue #365)."""
@@ -299,7 +299,7 @@ Expected: all 11 trie tests pass.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/__init__.py olmlx/engine/prompt_cache/radix.py tests/test_prompt_cache_radix.py
+git add applerum/engine/prompt_cache/__init__.py applerum/engine/prompt_cache/radix.py tests/test_prompt_cache_radix.py
 git commit -m "feat(prompt_cache): add PrefixCacheIndex trie (#365)"
 ```
 
@@ -309,14 +309,14 @@ git commit -m "feat(prompt_cache): add PrefixCacheIndex trie (#365)"
 
 **Files:**
 - Test: `tests/test_prompt_cache_radix.py` (append)
-- Create: `olmlx/engine/prompt_cache/metrics.py`
+- Create: `applerum/engine/prompt_cache/metrics.py`
 
 - [ ] **Step 1: Write the failing tests**
 
 Append to `tests/test_prompt_cache_radix.py`:
 
 ```python
-from olmlx.engine.prompt_cache.metrics import CacheMetrics
+from applerum.engine.prompt_cache.metrics import CacheMetrics
 
 
 class TestCacheMetrics:
@@ -350,11 +350,11 @@ class TestCacheMetrics:
 
 Run: `uv run pytest tests/test_prompt_cache_radix.py::TestCacheMetrics -v`
 
-Expected: fail with `ModuleNotFoundError: No module named 'olmlx.engine.prompt_cache.metrics'`.
+Expected: fail with `ModuleNotFoundError: No module named 'applerum.engine.prompt_cache.metrics'`.
 
 - [ ] **Step 3: Implement metrics dataclass**
 
-Create `olmlx/engine/prompt_cache/metrics.py`:
+Create `applerum/engine/prompt_cache/metrics.py`:
 
 ```python
 """Per-store hit/miss/eviction counters for prompt cache (issue #365)."""
@@ -388,7 +388,7 @@ Expected: both metrics tests pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/metrics.py tests/test_prompt_cache_radix.py
+git add applerum/engine/prompt_cache/metrics.py tests/test_prompt_cache_radix.py
 git commit -m "feat(prompt_cache): add CacheMetrics dataclass (#365)"
 ```
 
@@ -399,13 +399,13 @@ git commit -m "feat(prompt_cache): add CacheMetrics dataclass (#365)"
 This is a pure refactor — no behaviour change. Existing tests must continue to pass.
 
 **Files:**
-- Create: `olmlx/engine/prompt_cache/state.py`
-- Modify: `olmlx/engine/model_manager.py:386-395`
-- Modify: `olmlx/engine/prompt_cache/__init__.py`
+- Create: `applerum/engine/prompt_cache/state.py`
+- Modify: `applerum/engine/model_manager.py:386-395`
+- Modify: `applerum/engine/prompt_cache/__init__.py`
 
 - [ ] **Step 1: Create state module**
 
-Create `olmlx/engine/prompt_cache/state.py`:
+Create `applerum/engine/prompt_cache/state.py`:
 
 ```python
 """KV cache state stored cross-request."""
@@ -426,7 +426,7 @@ class CachedPromptState:
 
 - [ ] **Step 2: Re-export from package**
 
-Edit `olmlx/engine/prompt_cache/__init__.py` — replace contents with:
+Edit `applerum/engine/prompt_cache/__init__.py` — replace contents with:
 
 ```python
 """Cross-request prompt cache: RAM tier with radix prefix index + disk spill.
@@ -434,14 +434,14 @@ Edit `olmlx/engine/prompt_cache/__init__.py` — replace contents with:
 Issue #365.
 """
 
-from olmlx.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.state import CachedPromptState
 
 __all__ = ["CachedPromptState"]
 ```
 
 - [ ] **Step 3: Replace definition in model_manager.py with import**
 
-In `olmlx/engine/model_manager.py`, find this block (around lines 386–395):
+In `applerum/engine/model_manager.py`, find this block (around lines 386–395):
 
 ```python
 @dataclass
@@ -452,10 +452,10 @@ class CachedPromptState:
     cache: list[Any]  # Per-layer KV cache objects (mutated in-place by generate_step)
 ```
 
-Delete that block. Add to the imports section at the top of the file (after the other `from olmlx.engine` imports around line 23):
+Delete that block. Add to the imports section at the top of the file (after the other `from applerum.engine` imports around line 23):
 
 ```python
-from olmlx.engine.prompt_cache import CachedPromptState
+from applerum.engine.prompt_cache import CachedPromptState
 ```
 
 - [ ] **Step 4: Run all prompt cache tests to verify no regression**
@@ -467,7 +467,7 @@ Expected: all existing tests pass; trie + metrics tests still pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/state.py olmlx/engine/prompt_cache/__init__.py olmlx/engine/model_manager.py
+git add applerum/engine/prompt_cache/state.py applerum/engine/prompt_cache/__init__.py applerum/engine/model_manager.py
 git commit -m "refactor(prompt_cache): move CachedPromptState to dedicated module (#365)"
 ```
 
@@ -478,13 +478,13 @@ git commit -m "refactor(prompt_cache): move CachedPromptState to dedicated modul
 Pure refactor. We move the existing 330-line class verbatim; no semantic changes.
 
 **Files:**
-- Create: `olmlx/engine/prompt_cache/store.py`
-- Modify: `olmlx/engine/model_manager.py` (delete `PromptCacheStore`, add re-export)
-- Modify: `olmlx/engine/prompt_cache/__init__.py`
+- Create: `applerum/engine/prompt_cache/store.py`
+- Modify: `applerum/engine/model_manager.py` (delete `PromptCacheStore`, add re-export)
+- Modify: `applerum/engine/prompt_cache/__init__.py`
 
 - [ ] **Step 1: Copy the class to store.py**
 
-Read `olmlx/engine/model_manager.py:397-735` (the entire `class PromptCacheStore` block). Create `olmlx/engine/prompt_cache/store.py` with:
+Read `applerum/engine/model_manager.py:397-735` (the entire `class PromptCacheStore` block). Create `applerum/engine/prompt_cache/store.py` with:
 
 ```python
 """Two-tier prompt cache store: in-memory LRU with optional disk spill.
@@ -504,7 +504,7 @@ import shutil
 from collections import OrderedDict
 from pathlib import Path
 
-from olmlx.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.state import CachedPromptState
 
 logger = logging.getLogger(__name__)
 
@@ -551,7 +551,7 @@ import shutil
 from collections import OrderedDict
 from pathlib import Path
 
-from olmlx.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.state import CachedPromptState
 
 logger = logging.getLogger(__name__)
 
@@ -592,14 +592,14 @@ class PromptCacheStore:
     # _read_from_disk, async_get, async_set, async_evict_all_to_disk,
     # _save_to_disk, _load_from_disk, _cleanup_disk, _disk_enabled,
     # _disk_dir, _disk_file_path, _set_in_memory, __len__ — go here.
-    # Copy them VERBATIM from olmlx/engine/model_manager.py lines 419-735.
+    # Copy them VERBATIM from applerum/engine/model_manager.py lines 419-735.
 
     # NOTE: _save_to_disk currently calls `_is_serializable_cache(state.cache)`.
     # That helper lives in model_manager.py. Import it lazily inside the
     # method to avoid a circular import at module load time. See step 2.
 ```
 
-Now do the actual copy: in your editor, copy lines 419–735 of `olmlx/engine/model_manager.py` (everything from `@property def _disk_enabled` through `def __len__`) into `store.py` after the `__init__` method shown above. Make ONE textual change while pasting: the line inside `_save_to_disk` that reads
+Now do the actual copy: in your editor, copy lines 419–735 of `applerum/engine/model_manager.py` (everything from `@property def _disk_enabled` through `def __len__`) into `store.py` after the `__init__` method shown above. Make ONE textual change while pasting: the line inside `_save_to_disk` that reads
 
 ```python
         if state.cache and not _is_serializable_cache(state.cache):
@@ -609,7 +609,7 @@ becomes:
 
 ```python
         if state.cache:
-            from olmlx.engine.model_manager import _is_serializable_cache
+            from applerum.engine.model_manager import _is_serializable_cache
             if not _is_serializable_cache(state.cache):
 ```
 
@@ -617,19 +617,19 @@ becomes:
 
 - [ ] **Step 2: Replace class with import in model_manager.py**
 
-In `olmlx/engine/model_manager.py`, delete the entire `class PromptCacheStore:` block (lines 397–735, ending at the blank line before `@dataclass class LoadedModel:`).
+In `applerum/engine/model_manager.py`, delete the entire `class PromptCacheStore:` block (lines 397–735, ending at the blank line before `@dataclass class LoadedModel:`).
 
 Then in the import block at the top (around line 23), update the existing prompt_cache import to:
 
 ```python
-from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore
+from applerum.engine.prompt_cache import CachedPromptState, PromptCacheStore
 ```
 
 (replacing the earlier single-symbol import from Task 5).
 
 - [ ] **Step 3: Re-export from the package**
 
-Edit `olmlx/engine/prompt_cache/__init__.py`:
+Edit `applerum/engine/prompt_cache/__init__.py`:
 
 ```python
 """Cross-request prompt cache: RAM tier with radix prefix index + disk spill.
@@ -637,8 +637,8 @@ Edit `olmlx/engine/prompt_cache/__init__.py`:
 Issue #365.
 """
 
-from olmlx.engine.prompt_cache.state import CachedPromptState
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 __all__ = ["CachedPromptState", "PromptCacheStore"]
 ```
@@ -652,7 +652,7 @@ Expected: all tests pass. If any fail with `ImportError`, fix the missing module
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/store.py olmlx/engine/prompt_cache/__init__.py olmlx/engine/model_manager.py
+git add applerum/engine/prompt_cache/store.py applerum/engine/prompt_cache/__init__.py applerum/engine/model_manager.py
 git commit -m "refactor(prompt_cache): move PromptCacheStore to dedicated module (#365)"
 ```
 
@@ -663,8 +663,8 @@ git commit -m "refactor(prompt_cache): move PromptCacheStore to dedicated module
 We now teach the moved `PromptCacheStore` to maintain its trie + metric counters in sync with `_entries`. Public method signatures unchanged.
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/store.py`
-- Modify: `olmlx/engine/prompt_cache/__init__.py`
+- Modify: `applerum/engine/prompt_cache/store.py`
+- Modify: `applerum/engine/prompt_cache/__init__.py`
 - Test: `tests/test_prompt_cache_radix.py` (append)
 
 - [ ] **Step 1: Write failing integration tests for the store**
@@ -672,7 +672,7 @@ We now teach the moved `PromptCacheStore` to maintain its trie + metric counters
 Append to `tests/test_prompt_cache_radix.py`:
 
 ```python
-from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore
+from applerum.engine.prompt_cache import CachedPromptState, PromptCacheStore
 
 
 def _make_state(tokens: list[int]) -> CachedPromptState:
@@ -757,12 +757,12 @@ Expected: every test fails — `PromptCacheStore` has no `find_by_prefix`, `take
 
 - [ ] **Step 3: Add radix + metrics to the store**
 
-Edit `olmlx/engine/prompt_cache/store.py`. First, update the top-of-file imports:
+Edit `applerum/engine/prompt_cache/store.py`. First, update the top-of-file imports:
 
 ```python
-from olmlx.engine.prompt_cache.metrics import CacheMetrics
-from olmlx.engine.prompt_cache.radix import PrefixCacheIndex
-from olmlx.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.metrics import CacheMetrics
+from applerum.engine.prompt_cache.radix import PrefixCacheIndex
+from applerum.engine.prompt_cache.state import CachedPromptState
 ```
 
 In `PromptCacheStore.__init__`, after the existing `self._evict_generation = 0` line, append:
@@ -946,7 +946,7 @@ Add the two new public methods at the end of the class (before `__len__`):
 
 - [ ] **Step 4: Re-export `CacheMetrics` from the package**
 
-Edit `olmlx/engine/prompt_cache/__init__.py`:
+Edit `applerum/engine/prompt_cache/__init__.py`:
 
 ```python
 """Cross-request prompt cache: RAM tier with radix prefix index + disk spill.
@@ -954,9 +954,9 @@ Edit `olmlx/engine/prompt_cache/__init__.py`:
 Issue #365.
 """
 
-from olmlx.engine.prompt_cache.metrics import CacheMetrics
-from olmlx.engine.prompt_cache.state import CachedPromptState
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.prompt_cache.metrics import CacheMetrics
+from applerum.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 __all__ = ["CacheMetrics", "CachedPromptState", "PromptCacheStore"]
 ```
@@ -970,7 +970,7 @@ Expected: all radix integration tests pass. Existing tests still pass.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/store.py olmlx/engine/prompt_cache/__init__.py tests/test_prompt_cache_radix.py
+git add applerum/engine/prompt_cache/store.py applerum/engine/prompt_cache/__init__.py tests/test_prompt_cache_radix.py
 git commit -m "feat(prompt_cache): radix index + metrics in PromptCacheStore (#365)"
 ```
 
@@ -981,7 +981,7 @@ git commit -m "feat(prompt_cache): radix index + metrics in PromptCacheStore (#3
 Single insertion point in `inference.py` after the existing `async_get` returns None.
 
 **Files:**
-- Modify: `olmlx/engine/inference.py:2167-2168`
+- Modify: `applerum/engine/inference.py:2167-2168`
 - Test: `tests/test_prompt_cache_radix.py` (append)
 
 - [ ] **Step 1: Write the failing integration test**
@@ -994,15 +994,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.engine.inference import _setup_prompt_cache
+from applerum.engine.inference import _setup_prompt_cache
 
 
 @pytest.fixture(autouse=True)
 def _safe_memory_defaults():
     """Mock memory utils so prompt cache tests aren't affected by real Metal state."""
     with (
-        patch("olmlx.utils.memory.mx.get_active_memory", return_value=0),
-        patch("olmlx.utils.memory.mx.get_cache_memory", return_value=0),
+        patch("applerum.utils.memory.mx.get_active_memory", return_value=0),
+        patch("applerum.utils.memory.mx.get_cache_memory", return_value=0),
     ):
         yield
 
@@ -1035,9 +1035,9 @@ class TestRadixFallbackInSetup:
         lm = _make_lm_for_radix(store)
 
         with patch(
-            "olmlx.engine.inference.trim_prompt_cache", return_value=3
+            "applerum.engine.inference.trim_prompt_cache", return_value=3
         ), patch(
-            "olmlx.engine.inference.make_prompt_cache", return_value=[MagicMock()]
+            "applerum.engine.inference.make_prompt_cache", return_value=[MagicMock()]
         ):
             result = await _setup_prompt_cache(
                 lm,
@@ -1061,10 +1061,10 @@ class TestRadixFallbackInSetup:
         lm = _make_lm_for_radix(store)
 
         with patch(
-            "olmlx.engine.inference.settings.prompt_cache_radix_min_prefix_tokens",
+            "applerum.engine.inference.settings.prompt_cache_radix_min_prefix_tokens",
             1000,
         ), patch(
-            "olmlx.engine.inference.make_prompt_cache", return_value=[MagicMock()]
+            "applerum.engine.inference.make_prompt_cache", return_value=[MagicMock()]
         ):
             result = await _setup_prompt_cache(
                 lm,
@@ -1084,9 +1084,9 @@ class TestRadixFallbackInSetup:
         lm = _make_lm_for_radix(store)
 
         with patch(
-            "olmlx.engine.inference.settings.prompt_cache_radix", False
+            "applerum.engine.inference.settings.prompt_cache_radix", False
         ), patch(
-            "olmlx.engine.inference.make_prompt_cache", return_value=[MagicMock()]
+            "applerum.engine.inference.make_prompt_cache", return_value=[MagicMock()]
         ):
             result = await _setup_prompt_cache(
                 lm,
@@ -1109,7 +1109,7 @@ Expected: tests fail — the radix fallback is not yet wired in. The sibling tes
 
 - [ ] **Step 3: Insert the radix fallback in `_setup_prompt_cache`**
 
-Open `olmlx/engine/inference.py`. Find the block at lines ~2163–2168:
+Open `applerum/engine/inference.py`. Find the block at lines ~2163–2168:
 
 ```python
     if not lm.supports_cache_persistence:
@@ -1149,7 +1149,7 @@ Replace with:
                 )
 ```
 
-Note: `settings` is already imported in `inference.py` (it's used elsewhere in `_setup_prompt_cache`); confirm by running `grep -n "from olmlx.config import settings" olmlx/engine/inference.py | head -1` — it should appear in the existing imports.
+Note: `settings` is already imported in `inference.py` (it's used elsewhere in `_setup_prompt_cache`); confirm by running `grep -n "from applerum.config import settings" applerum/engine/inference.py | head -1` — it should appear in the existing imports.
 
 - [ ] **Step 4: Run the integration tests**
 
@@ -1166,7 +1166,7 @@ Expected: no regressions.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_prompt_cache_radix.py
+git add applerum/engine/inference.py tests/test_prompt_cache_radix.py
 git commit -m "feat(inference): radix prefix fallback in _setup_prompt_cache (#365)"
 ```
 
@@ -1177,8 +1177,8 @@ git commit -m "feat(inference): radix prefix fallback in _setup_prompt_cache (#3
 Slot count is the existing hard cap. The spec promised a byte budget as the primary knob. Implement it as a *soft* trigger that runs additional LRU evictions until `bytes_in_ram ≤ budget`, evaluated after each `set`. Slot count remains the absolute backstop.
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/store.py`
-- Modify: `olmlx/engine/model_manager.py` (pass budget at construction)
+- Modify: `applerum/engine/prompt_cache/store.py`
+- Modify: `applerum/engine/model_manager.py` (pass budget at construction)
 - Test: `tests/test_prompt_cache_radix.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -1223,7 +1223,7 @@ Expected: fail — `PromptCacheStore.__init__` does not accept `ram_budget_bytes
 
 - [ ] **Step 3: Add budget parameter and enforcement**
 
-In `olmlx/engine/prompt_cache/store.py`, update `__init__`:
+In `applerum/engine/prompt_cache/store.py`, update `__init__`:
 
 ```python
     def __init__(
@@ -1302,7 +1302,7 @@ And at the end of `async_set`:
 
 - [ ] **Step 4: Wire the budget from settings in `LoadedModel.__post_init__`**
 
-Edit `olmlx/engine/model_manager.py`. Find `LoadedModel.__post_init__` (around line 783). Update the `PromptCacheStore` construction:
+Edit `applerum/engine/model_manager.py`. Find `LoadedModel.__post_init__` (around line 783). Update the `PromptCacheStore` construction:
 
 ```python
         if self.prompt_cache_store is None:
@@ -1335,7 +1335,7 @@ Expected: budget tests pass; existing tests still pass.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/store.py olmlx/engine/model_manager.py tests/test_prompt_cache_radix.py
+git add applerum/engine/prompt_cache/store.py applerum/engine/model_manager.py tests/test_prompt_cache_radix.py
 git commit -m "feat(prompt_cache): RAM byte budget soft-eviction (#365)"
 ```
 
@@ -1344,8 +1344,8 @@ git commit -m "feat(prompt_cache): RAM byte budget soft-eviction (#365)"
 ## Task 10: Expose `cache_metrics` on `/api/ps`
 
 **Files:**
-- Modify: `olmlx/schemas/status.py`
-- Modify: `olmlx/routers/status.py`
+- Modify: `applerum/schemas/status.py`
+- Modify: `applerum/routers/status.py`
 - Test: `tests/test_prompt_cache_radix.py` (append) or `tests/test_routers.py` if present
 
 - [ ] **Step 1: Check whether a router test for /api/ps exists**
@@ -1365,7 +1365,7 @@ from fastapi.testclient import TestClient
 def _build_test_app(loaded_models):
     """Minimal FastAPI app exposing the status router and a fake manager."""
     from fastapi import FastAPI
-    from olmlx.routers.status import router as status_router
+    from applerum.routers.status import router as status_router
 
     app = FastAPI()
     app.include_router(status_router)
@@ -1405,12 +1405,12 @@ Expected: fails with KeyError on `cache_metrics` (field not defined on `RunningM
 
 - [ ] **Step 4: Add field to schema**
 
-Edit `olmlx/schemas/status.py`:
+Edit `applerum/schemas/status.py`:
 
 ```python
 from pydantic import BaseModel
 
-from olmlx.schemas.models import ModelDetails
+from applerum.schemas.models import ModelDetails
 
 
 class RunningModel(BaseModel):
@@ -1435,7 +1435,7 @@ class VersionResponse(BaseModel):
 
 - [ ] **Step 5: Populate the field in the router**
 
-Edit `olmlx/routers/status.py`, in the `for lm in loaded:` loop, just before the `models.append(RunningModel(...))` call:
+Edit `applerum/routers/status.py`, in the `for lm in loaded:` loop, just before the `models.append(RunningModel(...))` call:
 
 ```python
         cache_metrics = {}
@@ -1482,7 +1482,7 @@ Expected: no regressions.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add olmlx/schemas/status.py olmlx/routers/status.py tests/test_prompt_cache_radix.py
+git add applerum/schemas/status.py applerum/routers/status.py tests/test_prompt_cache_radix.py
 git commit -m "feat(api/ps): expose prompt_cache metrics per loaded model (#365)"
 ```
 
@@ -1521,7 +1521,7 @@ Find the line in CLAUDE.md beginning `**Prompt caching**: KV cache reuse across 
 At the end of that bullet (after the existing sentence about within-request reuse still working for hybrid models), append:
 
 ```
- Cross-request radix prefix cache (issue #365): on a `cache_id` miss the store walks an in-memory token-prefix trie (`PrefixCacheIndex`) for the longest-prefix sibling, and on hit **takes over** the matched entry by re-keying it to the new `cache_id` (the old `cache_id` loses its entry — no KV copy). Catches the common Claude-Code-style branching workload where many sessions share the same large system prompt. Concurrent two-stream sibling branching is not supported in v1; the loser falls back to fresh prefill. Tunables: `OLMLX_PROMPT_CACHE_RADIX` (default `true`), `OLMLX_PROMPT_CACHE_RADIX_MIN_PREFIX_TOKENS` (default `256` — below this the takeover is skipped), `OLMLX_PROMPT_CACHE_RAM_BUDGET_GB` (default `8.0`, soft eviction trigger; `OLMLX_PROMPT_CACHE_MAX_SLOTS` remains the hard cap). Per-store metrics (`cache_id_hits`/`cache_id_misses`/`radix_hits`/`radix_misses`/`evictions_ram`/`evictions_disk`/`bytes_in_ram`/`bytes_on_disk`) surface on `/api/ps` under each model's `cache_metrics` field. Non-persistable caches (issues #284, #343) remain skipped — the radix fallback is gated on `supports_cache_persistence`.
+ Cross-request radix prefix cache (issue #365): on a `cache_id` miss the store walks an in-memory token-prefix trie (`PrefixCacheIndex`) for the longest-prefix sibling, and on hit **takes over** the matched entry by re-keying it to the new `cache_id` (the old `cache_id` loses its entry — no KV copy). Catches the common Claude-Code-style branching workload where many sessions share the same large system prompt. Concurrent two-stream sibling branching is not supported in v1; the loser falls back to fresh prefill. Tunables: `APPLERUM_PROMPT_CACHE_RADIX` (default `true`), `APPLERUM_PROMPT_CACHE_RADIX_MIN_PREFIX_TOKENS` (default `256` — below this the takeover is skipped), `APPLERUM_PROMPT_CACHE_RAM_BUDGET_GB` (default `8.0`, soft eviction trigger; `APPLERUM_PROMPT_CACHE_MAX_SLOTS` remains the hard cap). Per-store metrics (`cache_id_hits`/`cache_id_misses`/`radix_hits`/`radix_misses`/`evictions_ram`/`evictions_disk`/`bytes_in_ram`/`bytes_on_disk`) surface on `/api/ps` under each model's `cache_metrics` field. Non-persistable caches (issues #284, #343) remain skipped — the radix fallback is gated on `supports_cache_persistence`.
 ```
 
 - [ ] **Step 3: Commit**
@@ -1546,22 +1546,22 @@ Expected: all tests pass. If a test fails, fix the regression before proceeding.
 
 - [ ] **Step 2: Run ruff**
 
-Run: `uv run ruff check olmlx/ tests/ && uv run ruff format --check olmlx/ tests/`
+Run: `uv run ruff check applerum/ tests/ && uv run ruff format --check applerum/ tests/`
 
-Expected: no diagnostics. If `format --check` reports diffs, run `uv run ruff format olmlx/ tests/` and amend the most recent commit with the formatting changes.
+Expected: no diagnostics. If `format --check` reports diffs, run `uv run ruff format applerum/ tests/` and amend the most recent commit with the formatting changes.
 
 - [ ] **Step 3: Smoke test end-to-end**
 
-Run: `uv run olmlx --help`
+Run: `uv run applerum --help`
 
-Expected: CLI starts cleanly with no import errors. This catches missed `from olmlx.engine.model_manager import PromptCacheStore` callers.
+Expected: CLI starts cleanly with no import errors. This catches missed `from applerum.engine.model_manager import PromptCacheStore` callers.
 
 - [ ] **Step 4 (optional): Run inference smoke test if a model is locally available**
 
-If `~/.olmlx/models.json` has a configured model:
+If `~/.applerum/models.json` has a configured model:
 
 ```bash
-uv run olmlx serve &
+uv run applerum serve &
 SERVER_PID=$!
 sleep 5
 curl -s http://localhost:11434/api/ps | jq '.models[0].cache_metrics'

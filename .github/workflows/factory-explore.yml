@@ -2,7 +2,7 @@ name: Factory · Explore
 
 # Stage 0: the exploratory tester that feeds the factory.
 #
-# Nightly broad sweep on the inference runner: boot a real olmlx server,
+# Nightly broad sweep on the inference runner: boot a real applerum server,
 # exercise a matrix of use cases against real (tiny) models, and file a
 # deduplicated issue for every genuine problem found. Those issues flow into
 # Stage 1 (Plan), closing the loop.
@@ -53,21 +53,21 @@ jobs:
           # GitHub (there is no GitHub MCP server in agent mode).
           claude_args: --max-turns 120 --allowedTools "Bash,Edit,Write,Read,Grep,Glob"
           prompt: |
-            You are the EXPLORATORY TESTER for olmlx. Your job is to find real
+            You are the EXPLORATORY TESTER for applerum. Your job is to find real
             bugs by exercising the running server across its use cases, and to
             file a deduplicated GitHub issue for each genuine problem.
 
             Read CLAUDE.md first for the architecture and invariants.
 
             ENVIRONMENT
-            - Start the server yourself: `uv run olmlx` serves on
+            - Start the server yourself: `uv run applerum` serves on
               http://localhost:11434. Run it in the background, wait until
               `/api/version` responds, and tail its log so you can attach
               relevant output to any issue.
             - Use SMALL models so the sweep is fast (e.g.
               mlx-community/Qwen2.5-0.5B-Instruct-4bit,
               mlx-community/Qwen3-4B-4bit). Pull what you need via
-              `uv run olmlx models pull <repo>`; the runner caches HF blobs.
+              `uv run applerum models pull <repo>`; the runner caches HF blobs.
             - KNOWN NON-BUG: a clean run may SIGBUS at Metal teardown
               (exit 138) AFTER correct output. Do NOT file that — it's
               documented (#470).

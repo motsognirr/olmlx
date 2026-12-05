@@ -1,7 +1,7 @@
-"""Diffusers-layout (image) models in the olmlx ModelStore (#723).
+"""Diffusers-layout (image) models in the applerum ModelStore (#723).
 
 Image models are ordinary store models: downloaded by ``ensure_downloaded``
-into ``OLMLX_MODELS_DIR`` and loaded from there — never via the Hugging Face
+into ``APPLERUM_MODELS_DIR`` and loaded from there — never via the Hugging Face
 cache. Their repos have no top-level ``config.json``; the diffusers pipeline
 marker is ``model_index.json``.
 """
@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import pytest
 
-from olmlx.engine.registry import ModelRegistry
-from olmlx.models.store import ModelStore, _extract_metadata
+from applerum.engine.registry import ModelRegistry
+from applerum.models.store import ModelStore, _extract_metadata
 
 REPO = "Qwen/Qwen-Image-2.1"
 
@@ -22,8 +22,10 @@ def store(tmp_path, monkeypatch):
     cfg = {"qwen-image:2.1": {"type": "image", "hf_path": REPO}}
     path = tmp_path / "models.json"
     path.write_text(json.dumps(cfg))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", tmp_path / "models")
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
+    monkeypatch.setattr(
+        "applerum.models.store.settings.models_dir", tmp_path / "models"
+    )
     reg = ModelRegistry()
     reg.load()
     return ModelStore(reg)
@@ -100,14 +102,16 @@ async def test_pull_rejects_unsupported_image_repo_before_download(
     tmp_path, monkeypatch
 ):
     # The exact-match variant guard must cover pull too, not only load:
-    # otherwise `olmlx models pull` downloads tens of GB of an unsupported repo.
+    # otherwise `applerum models pull` downloads tens of GB of an unsupported repo.
     from tests.test_images_load import _stub_mflux
 
     cfg = {"flux:dev": {"type": "image", "hf_path": "black-forest-labs/FLUX.1-dev"}}
     path = tmp_path / "models.json"
     path.write_text(json.dumps(cfg))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", tmp_path / "models")
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
+    monkeypatch.setattr(
+        "applerum.models.store.settings.models_dir", tmp_path / "models"
+    )
     reg = ModelRegistry()
     reg.load()
     store = ModelStore(reg)
@@ -137,7 +141,7 @@ async def test_pull_variant_check_runs_off_the_event_loop(store, monkeypatch):
     # that must not stall the event loop.
     import threading
 
-    from olmlx.engine import image_gen
+    from applerum.engine import image_gen
 
     loop_thread = threading.get_ident()
     seen = []

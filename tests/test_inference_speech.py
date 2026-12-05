@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import numpy as np
 import pytest
 
-from olmlx.engine.inference import generate_speech
+from applerum.engine.inference import generate_speech
 
 
 class _Result:
@@ -94,7 +94,7 @@ async def test_generate_speech_wraps_backend_crash(monkeypatch):
     # failure, not bad client input (#703): it must surface as
     # TTSGenerationError (a RuntimeError -> HTTP 500), not as the raw
     # ValueError that the router maps to a 400.
-    from olmlx.engine.inference import TTSGenerationError
+    from applerum.engine.inference import TTSGenerationError
 
     lm = _fake_lm()
 
@@ -127,7 +127,7 @@ async def test_generate_speech_preserves_memory_error():
     # MemoryError already maps to 503 model_too_large in app.py. Wrapping it
     # into TTSGenerationError would downgrade that to a generic 500, losing
     # information rather than adding it.
-    from olmlx.engine.inference import TTSGenerationError
+    from applerum.engine.inference import TTSGenerationError
 
     lm = _fake_lm()
 
@@ -154,7 +154,7 @@ async def test_generate_speech_crash_keeps_worker_traceback():
     # travel with it — the formatted chain must still name the failing frame.
     import traceback
 
-    from olmlx.engine.inference import TTSGenerationError
+    from applerum.engine.inference import TTSGenerationError
 
     lm = _fake_lm()
 

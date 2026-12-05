@@ -12,13 +12,13 @@
 
 ## File Structure
 
-- **Create** `olmlx/routers/audio.py` — the endpoint, multipart handling, size cap, format serialization, srt/vtt helpers.
-- **Create** `olmlx/schemas/audio.py` — `TranscriptionResponse`, `TranscriptionSegment`, `VerboseTranscriptionResponse`.
-- **Modify** `olmlx/config.py` — add `audio_max_bytes` setting.
-- **Modify** `olmlx/engine/model_manager.py` — `"whisper"` kind detection, whisper load branch, `is_whisper` flag, probe/kv-quant guards.
-- **Modify** `olmlx/engine/inference.py` — add `generate_transcription()`.
-- **Modify** `olmlx/app.py` — register `audio.router`.
-- **Modify** `olmlx/cli.py` — seed whisper names in `DEFAULT_MODELS`.
+- **Create** `applerum/routers/audio.py` — the endpoint, multipart handling, size cap, format serialization, srt/vtt helpers.
+- **Create** `applerum/schemas/audio.py` — `TranscriptionResponse`, `TranscriptionSegment`, `VerboseTranscriptionResponse`.
+- **Modify** `applerum/config.py` — add `audio_max_bytes` setting.
+- **Modify** `applerum/engine/model_manager.py` — `"whisper"` kind detection, whisper load branch, `is_whisper` flag, probe/kv-quant guards.
+- **Modify** `applerum/engine/inference.py` — add `generate_transcription()`.
+- **Modify** `applerum/app.py` — register `audio.router`.
+- **Modify** `applerum/cli.py` — seed whisper names in `DEFAULT_MODELS`.
 - **Modify** `CLAUDE.md` — audio-transcription design bullet.
 - **Create** `tests/test_routers_audio.py`, `tests/test_audio_formats.py`; **extend** `tests/test_model_manager.py`, `tests/test_config.py`, `tests/test_inference.py` (or a new `tests/test_inference_transcription.py`), `tests/test_cli.py`.
 
@@ -29,7 +29,7 @@ Note: `pyproject.toml`/`uv.lock` already have `mlx-whisper` (added during spec p
 ## Task 1: Config — `audio_max_bytes`
 
 **Files:**
-- Modify: `olmlx/config.py`
+- Modify: `applerum/config.py`
 - Test: `tests/test_config.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -38,15 +38,15 @@ Add to `tests/test_config.py`:
 
 ```python
 def test_audio_max_bytes_default():
-    from olmlx.config import Settings
+    from applerum.config import Settings
 
     s = Settings()
     assert s.audio_max_bytes == 100 * 1024 * 1024
 
 
 def test_audio_max_bytes_env_override(monkeypatch):
-    monkeypatch.setenv("OLMLX_AUDIO_MAX_BYTES", "1048576")
-    from olmlx.config import Settings
+    monkeypatch.setenv("APPLERUM_AUDIO_MAX_BYTES", "1048576")
+    from applerum.config import Settings
 
     s = Settings()
     assert s.audio_max_bytes == 1048576
@@ -59,13 +59,13 @@ Expected: FAIL — `AttributeError: 'Settings' object has no attribute 'audio_ma
 
 - [ ] **Step 3: Implement**
 
-In `olmlx/config.py`, inside the `Settings` class, add a field near the other numeric limits (e.g. after `prompt_cache_*` fields). Use the `Field` import already present in the file:
+In `applerum/config.py`, inside the `Settings` class, add a field near the other numeric limits (e.g. after `prompt_cache_*` fields). Use the `Field` import already present in the file:
 
 ```python
     audio_max_bytes: int = Field(
         100 * 1024 * 1024,
         gt=0,
-        description="Max upload size for /v1/audio/transcriptions (OLMLX_AUDIO_MAX_BYTES).",
+        description="Max upload size for /v1/audio/transcriptions (APPLERUM_AUDIO_MAX_BYTES).",
     )
 ```
 
@@ -77,8 +77,8 @@ Expected: PASS (both tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/config.py tests/test_config.py
-git commit -m "feat(config): add OLMLX_AUDIO_MAX_BYTES setting (#366)"
+git add applerum/config.py tests/test_config.py
+git commit -m "feat(config): add APPLERUM_AUDIO_MAX_BYTES setting (#366)"
 ```
 
 ---
@@ -86,7 +86,7 @@ git commit -m "feat(config): add OLMLX_AUDIO_MAX_BYTES setting (#366)"
 ## Task 2: Whisper model-kind detection
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py:1654` (inside `_detect_model_kind`)
+- Modify: `applerum/engine/model_manager.py:1654` (inside `_detect_model_kind`)
 - Test: `tests/test_model_manager.py` (class `TestDetectModelKind`)
 
 - [ ] **Step 1: Write the failing tests**
@@ -139,7 +139,7 @@ Expected: FAIL — the dims test returns `"unknown"`, the model_type test return
 
 - [ ] **Step 3: Implement**
 
-In `olmlx/engine/model_manager.py`, locate (currently line 1654):
+In `applerum/engine/model_manager.py`, locate (currently line 1654):
 
 ```python
         model_type = config.get("model_type", "").lower()
@@ -174,7 +174,7 @@ Expected: PASS (all, including the new three and the pre-existing ones)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_model_manager.py
+git add applerum/engine/model_manager.py tests/test_model_manager.py
 git commit -m "feat(engine): detect whisper model kind (#366)"
 ```
 
@@ -183,7 +183,7 @@ git commit -m "feat(engine): detect whisper model kind (#366)"
 ## Task 3: Load whisper models through ModelManager
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py` — `LoadedModel.is_whisper` field (~line 740), `_load_model` whisper branch (~line 3098), `_probe_cache_capabilities` guard (~line 2008), kv-quant/spectral guard in `ensure_loaded` (~line 1203 / ~1457).
+- Modify: `applerum/engine/model_manager.py` — `LoadedModel.is_whisper` field (~line 740), `_load_model` whisper branch (~line 3098), `_probe_cache_capabilities` guard (~line 2008), kv-quant/spectral guard in `ensure_loaded` (~line 1203 / ~1457).
 - Test: `tests/test_model_manager.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -211,7 +211,7 @@ class TestWhisperLoad:
         mock_load.assert_called_once()
 
     def test_probe_cache_skipped_for_whisper(self, registry, mock_store):
-        from olmlx.engine.model_manager import LoadedModel
+        from applerum.engine.model_manager import LoadedModel
 
         manager = ModelManager(registry, mock_store)
         lm = LoadedModel(
@@ -238,7 +238,7 @@ Expected: FAIL — `LoadedModel` has no `is_whisper`; `_load_model` has no whisp
 
 - [ ] **Step 3a: Add the `is_whisper` field**
 
-In `olmlx/engine/model_manager.py`, in the `LoadedModel` dataclass, add after `is_flash_moe: bool = False` (near line 740):
+In `applerum/engine/model_manager.py`, in the `LoadedModel` dataclass, add after `is_flash_moe: bool = False` (near line 740):
 
 ```python
     is_whisper: bool = False
@@ -267,7 +267,7 @@ Immediately after the `logger.info(...)` line, insert:
             return model, None, False, TemplateCaps(), None
 ```
 
-(`TemplateCaps` is already imported in this module — confirm via `grep -n "TemplateCaps" olmlx/engine/model_manager.py`; it is used by other branches.)
+(`TemplateCaps` is already imported in this module — confirm via `grep -n "TemplateCaps" applerum/engine/model_manager.py`; it is used by other branches.)
 
 - [ ] **Step 3c: Guard `_probe_cache_capabilities`**
 
@@ -312,7 +312,7 @@ Expected: PASS (both)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_model_manager.py
+git add applerum/engine/model_manager.py tests/test_model_manager.py
 git commit -m "feat(engine): load whisper models via ModelManager (#366)"
 ```
 
@@ -321,7 +321,7 @@ git commit -m "feat(engine): load whisper models via ModelManager (#366)"
 ## Task 4: SRT/VTT/timestamp formatters
 
 **Files:**
-- Create: `olmlx/routers/audio.py` (formatter helpers first; the route is added in Task 7)
+- Create: `applerum/routers/audio.py` (formatter helpers first; the route is added in Task 7)
 - Test: `tests/test_audio_formats.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -329,9 +329,9 @@ git commit -m "feat(engine): load whisper models via ModelManager (#366)"
 Create `tests/test_audio_formats.py`:
 
 ```python
-"""Tests for srt/vtt formatting helpers in olmlx.routers.audio."""
+"""Tests for srt/vtt formatting helpers in applerum.routers.audio."""
 
-from olmlx.routers.audio import _format_timestamp, srt_from_segments, vtt_from_segments
+from applerum.routers.audio import _format_timestamp, srt_from_segments, vtt_from_segments
 
 SEGMENTS = [
     {"start": 0.0, "end": 2.5, "text": " Hello world"},
@@ -377,11 +377,11 @@ def test_empty_segments():
 - [ ] **Step 2: Run to verify failure**
 
 Run: `uv run pytest tests/test_audio_formats.py -v`
-Expected: FAIL — `ModuleNotFoundError: No module named 'olmlx.routers.audio'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'applerum.routers.audio'`
 
 - [ ] **Step 3: Implement the helpers**
 
-Create `olmlx/routers/audio.py` with (route added later in Task 7):
+Create `applerum/routers/audio.py` with (route added later in Task 7):
 
 ```python
 """OpenAI-compatible audio transcription route (/v1/audio/transcriptions).
@@ -438,7 +438,7 @@ Expected: PASS (all)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/audio.py tests/test_audio_formats.py
+git add applerum/routers/audio.py tests/test_audio_formats.py
 git commit -m "feat(audio): srt/vtt segment formatters (#366)"
 ```
 
@@ -447,12 +447,12 @@ git commit -m "feat(audio): srt/vtt segment formatters (#366)"
 ## Task 5: Schemas
 
 **Files:**
-- Create: `olmlx/schemas/audio.py`
+- Create: `applerum/schemas/audio.py`
 - Test: covered by Task 7 router tests (no standalone schema test needed — these are plain response models)
 
 - [ ] **Step 1: Implement the schemas**
 
-Create `olmlx/schemas/audio.py`:
+Create `applerum/schemas/audio.py`:
 
 ```python
 """Response schemas for /v1/audio/transcriptions."""
@@ -497,13 +497,13 @@ class VerboseTranscriptionResponse(BaseModel):
 
 - [ ] **Step 2: Verify it imports**
 
-Run: `uv run python -c "from olmlx.schemas.audio import VerboseTranscriptionResponse, TranscriptionResponse, TranscriptionSegment; print('ok')"`
+Run: `uv run python -c "from applerum.schemas.audio import VerboseTranscriptionResponse, TranscriptionResponse, TranscriptionSegment; print('ok')"`
 Expected: prints `ok`
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add olmlx/schemas/audio.py
+git add applerum/schemas/audio.py
 git commit -m "feat(audio): transcription response schemas (#366)"
 ```
 
@@ -512,7 +512,7 @@ git commit -m "feat(audio): transcription response schemas (#366)"
 ## Task 6: `generate_transcription` engine function
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (add function near `generate_embeddings`, ~line 3181)
+- Modify: `applerum/engine/inference.py` (add function near `generate_embeddings`, ~line 3181)
 - Test: Create `tests/test_inference_transcription.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -526,7 +526,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.engine.inference import generate_transcription
+from applerum.engine.inference import generate_transcription
 
 
 @pytest.mark.asyncio
@@ -586,7 +586,7 @@ Expected: FAIL — `ImportError: cannot import name 'generate_transcription'`
 
 - [ ] **Step 3: Implement**
 
-In `olmlx/engine/inference.py`, add after `generate_embeddings` (after its `return embeddings`, ~line 3253):
+In `applerum/engine/inference.py`, add after `generate_embeddings` (after its `return embeddings`, ~line 3253):
 
 ```python
 async def generate_transcription(
@@ -650,7 +650,7 @@ async def generate_transcription(
             return await asyncio.to_thread(_run)
 ```
 
-Confirm `asyncio` is already imported at the top of `inference.py` (it is — `_inference_lock = asyncio.Lock()` exists). Confirm `_inference_locked` and `_inference_ref` names: `grep -n "_inference_locked\|def _inference_ref\|_inference_ref(" olmlx/engine/inference.py` (used by `generate_embeddings`).
+Confirm `asyncio` is already imported at the top of `inference.py` (it is — `_inference_lock = asyncio.Lock()` exists). Confirm `_inference_locked` and `_inference_ref` names: `grep -n "_inference_locked\|def _inference_ref\|_inference_ref(" applerum/engine/inference.py` (used by `generate_embeddings`).
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -660,7 +660,7 @@ Expected: PASS (both)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_transcription.py
+git add applerum/engine/inference.py tests/test_inference_transcription.py
 git commit -m "feat(engine): generate_transcription via mlx-whisper (#366)"
 ```
 
@@ -669,8 +669,8 @@ git commit -m "feat(engine): generate_transcription via mlx-whisper (#366)"
 ## Task 7: The route + app registration
 
 **Files:**
-- Modify: `olmlx/routers/audio.py` (add router + endpoint to the formatter module from Task 4)
-- Modify: `olmlx/app.py:21` (import) and `olmlx/app.py:311` (include)
+- Modify: `applerum/routers/audio.py` (add router + endpoint to the formatter module from Task 4)
+- Modify: `applerum/app.py:21` (import) and `applerum/app.py:311` (include)
 - Test: Create `tests/test_routers_audio.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -678,7 +678,7 @@ git commit -m "feat(engine): generate_transcription via mlx-whisper (#366)"
 Create `tests/test_routers_audio.py`:
 
 ```python
-"""Tests for olmlx.routers.audio (/v1/audio/transcriptions)."""
+"""Tests for applerum.routers.audio (/v1/audio/transcriptions)."""
 
 from unittest.mock import AsyncMock, patch
 
@@ -711,7 +711,7 @@ def _file():
 @pytest.mark.asyncio
 async def test_transcription_json(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -727,7 +727,7 @@ async def test_transcription_json(app_client):
 @pytest.mark.asyncio
 async def test_transcription_verbose_json(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -749,7 +749,7 @@ async def test_transcription_verbose_json(app_client):
 @pytest.mark.asyncio
 async def test_transcription_text(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -766,7 +766,7 @@ async def test_transcription_text(app_client):
 @pytest.mark.asyncio
 async def test_transcription_srt(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -793,7 +793,7 @@ async def test_transcription_unknown_format(app_client):
 
 @pytest.mark.asyncio
 async def test_transcription_too_large(app_client, monkeypatch):
-    monkeypatch.setattr("olmlx.routers.audio.settings.audio_max_bytes", 4)
+    monkeypatch.setattr("applerum.routers.audio.settings.audio_max_bytes", 4)
     resp = await app_client.post(
         "/v1/audio/transcriptions",
         files={"file": ("clip.wav", b"way too many bytes", "audio/wav")},
@@ -805,7 +805,7 @@ async def test_transcription_too_large(app_client, monkeypatch):
 @pytest.mark.asyncio
 async def test_transcription_word_timestamps(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ) as mock_tx:
@@ -827,9 +827,9 @@ async def test_transcription_word_timestamps(app_client):
 Run: `uv run pytest tests/test_routers_audio.py -v`
 Expected: FAIL — route not registered (404) / import errors.
 
-- [ ] **Step 3a: Add the route to `olmlx/routers/audio.py`**
+- [ ] **Step 3a: Add the route to `applerum/routers/audio.py`**
 
-Append to `olmlx/routers/audio.py` (which currently holds only the formatter helpers and the module docstring/imports). Add these imports at the top of the file (below the existing `from __future__ import annotations`):
+Append to `applerum/routers/audio.py` (which currently holds only the formatter helpers and the module docstring/imports). Add these imports at the top of the file (below the existing `from __future__ import annotations`):
 
 ```python
 import os
@@ -838,9 +838,9 @@ import tempfile
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 
-from olmlx.config import settings
-from olmlx.engine.inference import generate_transcription
-from olmlx.schemas.audio import (
+from applerum.config import settings
+from applerum.engine.inference import generate_transcription
+from applerum.schemas.audio import (
     TranscriptionResponse,
     TranscriptionSegment,
     VerboseTranscriptionResponse,
@@ -894,7 +894,7 @@ async def create_transcription(
                 if received > max_bytes:
                     return PlainTextResponse(
                         f"Audio file exceeds the limit of {max_bytes} bytes "
-                        f"(OLMLX_AUDIO_MAX_BYTES).",
+                        f"(APPLERUM_AUDIO_MAX_BYTES).",
                         status_code=413,
                     )
                 tmp.write(chunk)
@@ -935,12 +935,12 @@ async def create_transcription(
 
 Note: returning a 413 `PlainTextResponse` from inside the handler short-circuits cleanly because the `finally` still unlinks the temp file. The `srt_from_segments`/`vtt_from_segments` helpers are defined earlier in this same module (Task 4).
 
-- [ ] **Step 3b: Register the router in `olmlx/app.py`**
+- [ ] **Step 3b: Register the router in `applerum/app.py`**
 
-Edit the import block at `olmlx/app.py:21`:
+Edit the import block at `applerum/app.py:21`:
 
 ```python
-from olmlx.routers import (
+from applerum.routers import (
     anthropic,
     audio,
     blobs,
@@ -968,7 +968,7 @@ Expected: PASS (all 7)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/audio.py olmlx/app.py tests/test_routers_audio.py
+git add applerum/routers/audio.py applerum/app.py tests/test_routers_audio.py
 git commit -m "feat(audio): /v1/audio/transcriptions route (#366)"
 ```
 
@@ -977,7 +977,7 @@ git commit -m "feat(audio): /v1/audio/transcriptions route (#366)"
 ## Task 8: Default whisper model names
 
 **Files:**
-- Modify: `olmlx/cli.py:30` (`DEFAULT_MODELS`)
+- Modify: `applerum/cli.py:30` (`DEFAULT_MODELS`)
 - Test: `tests/test_cli.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -986,7 +986,7 @@ Add to `tests/test_cli.py`:
 
 ```python
 def test_default_models_include_whisper():
-    from olmlx.cli import DEFAULT_MODELS
+    from applerum.cli import DEFAULT_MODELS
 
     assert DEFAULT_MODELS["whisper-turbo:latest"] == (
         "mlx-community/whisper-large-v3-turbo"
@@ -1001,7 +1001,7 @@ Expected: FAIL — KeyError.
 
 - [ ] **Step 3: Implement**
 
-In `olmlx/cli.py`, extend `DEFAULT_MODELS` (line 30):
+In `applerum/cli.py`, extend `DEFAULT_MODELS` (line 30):
 
 ```python
 DEFAULT_MODELS = {
@@ -1022,7 +1022,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/cli.py tests/test_cli.py
+git add applerum/cli.py tests/test_cli.py
 git commit -m "feat(cli): seed default whisper model names (#366)"
 ```
 
@@ -1038,7 +1038,7 @@ git commit -m "feat(cli): seed default whisper model names (#366)"
 In `CLAUDE.md`, under "## Key Design Decisions", add a new bullet:
 
 ```markdown
-- **Audio transcription** (`routers/audio.py`): OpenAI-compatible `POST /v1/audio/transcriptions` backed by `mlx-whisper`. Multipart upload (`file` + `model`, optional `language`/`prompt`/`response_format`/`temperature`/`timestamp_granularities[]`) is streamed to a temp file under `OLMLX_AUDIO_MAX_BYTES` (default 100 MB; 413 on overflow). Whisper models are a first-class `ModelManager` kind: `_detect_model_kind` returns `"whisper"` (via `model_type == "whisper"` or the presence of mlx whisper dims `n_mels`/`n_audio_state` — mlx-community repos ship a non-HF `config.json`), `_load_model` loads them with `mlx_whisper.load_models.load_model`, and `LoadedModel.is_whisper` guards the LLM-only prompt-cache probe and KV-quant/spectral paths. `engine/inference.py::generate_transcription` acquires the inference lock + active-ref, injects the managed model into `mlx_whisper.transcribe.ModelHolder` (the module-level singleton — race-free under the serialized lock) so `transcribe()` reuses it instead of loading its own, and runs the synchronous transcribe in a worker thread. Response formats: `json` (`{text}`), `verbose_json` (`{task, language, duration, text, segments[]}`), `text`, `srt`, `vtt` (srt/vtt rendered from segments by helpers in `routers/audio.py`). **Requires ffmpeg on PATH** (mlx-whisper decodes via ffmpeg); a missing/failed decode surfaces as HTTP 400. Convenience names `whisper-turbo`/`whisper-large` are seeded into `DEFAULT_MODELS`; direct HF paths auto-register as usual. Streaming transcription and diarization are out of scope.
+- **Audio transcription** (`routers/audio.py`): OpenAI-compatible `POST /v1/audio/transcriptions` backed by `mlx-whisper`. Multipart upload (`file` + `model`, optional `language`/`prompt`/`response_format`/`temperature`/`timestamp_granularities[]`) is streamed to a temp file under `APPLERUM_AUDIO_MAX_BYTES` (default 100 MB; 413 on overflow). Whisper models are a first-class `ModelManager` kind: `_detect_model_kind` returns `"whisper"` (via `model_type == "whisper"` or the presence of mlx whisper dims `n_mels`/`n_audio_state` — mlx-community repos ship a non-HF `config.json`), `_load_model` loads them with `mlx_whisper.load_models.load_model`, and `LoadedModel.is_whisper` guards the LLM-only prompt-cache probe and KV-quant/spectral paths. `engine/inference.py::generate_transcription` acquires the inference lock + active-ref, injects the managed model into `mlx_whisper.transcribe.ModelHolder` (the module-level singleton — race-free under the serialized lock) so `transcribe()` reuses it instead of loading its own, and runs the synchronous transcribe in a worker thread. Response formats: `json` (`{text}`), `verbose_json` (`{task, language, duration, text, segments[]}`), `text`, `srt`, `vtt` (srt/vtt rendered from segments by helpers in `routers/audio.py`). **Requires ffmpeg on PATH** (mlx-whisper decodes via ffmpeg); a missing/failed decode surfaces as HTTP 400. Convenience names `whisper-turbo`/`whisper-large` are seeded into `DEFAULT_MODELS`; direct HF paths auto-register as usual. Streaming transcription and diarization are out of scope.
 ```
 
 Also add to the structure tree under `routers/` and `schemas/`:
@@ -1080,8 +1080,8 @@ Expected: no new failures vs. baseline (pre-existing skips/xfails unchanged).
 
 Run:
 ```bash
-uv run ruff check olmlx tests
-uv run ruff format olmlx tests
+uv run ruff check applerum tests
+uv run ruff format applerum tests
 ```
 Expected: clean (or only formatting changes applied). Re-run `ruff check` after format. Commit any formatting changes:
 
@@ -1091,7 +1091,7 @@ git add -A && git commit -m "style: ruff format (#366)" || echo "nothing to form
 
 - [ ] **Step 4: Smoke-import the app**
 
-Run: `uv run python -c "from olmlx.app import create_app; create_app(); print('app ok')"`
+Run: `uv run python -c "from applerum.app import create_app; create_app(); print('app ok')"`
 Expected: prints `app ok` (route registration imports cleanly).
 
 ---

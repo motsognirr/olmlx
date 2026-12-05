@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.cli pure helpers and validation branches.
+"""Regression coverage for applerum.cli pure helpers and validation branches.
 
 Focus: argparse type validators, config/info printers, legacy-env mirroring,
 and the distributed/dflash/eagle validation guards that exit before any model
@@ -10,7 +10,7 @@ import logging
 
 import pytest
 
-from olmlx.cli import (
+from applerum.cli import (
     _flash_progress,
     _legacy_kv_cache_quant_in_dotenv,
     _non_empty_str,
@@ -93,7 +93,7 @@ class TestFlashProgress:
 
 class TestConfigShow:
     def test_shows_kv_and_flash_and_distributed_sections(self, monkeypatch, capsys):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         # Drive the conditional branches: KV quant + flash + distributed.
         monkeypatch.setattr(_settings, "kv_cache_quant", "turboquant:4")
@@ -114,7 +114,7 @@ class TestConfigShow:
         assert "Sideband port:" in out
 
     def test_omits_optional_sections_when_disabled(self, monkeypatch, capsys):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", None)
         monkeypatch.setattr(_settings, "flash", False)
@@ -190,19 +190,19 @@ class TestShowFlashInfo:
 class TestCmdFlashInfo:
     def test_reports_not_prepared(self, tmp_path, monkeypatch, capsys):
         """When neither flash nor flash_moe dir exists, prints the prep hint."""
-        from olmlx.cli import _create_store
+        from applerum.cli import _create_store
 
         store = _create_store()
         # local_path returns a dir with no flash artifacts.
         monkeypatch.setattr(store.registry, "resolve", lambda name: None)
         monkeypatch.setattr(store, "local_path", lambda hf: tmp_path / "model")
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: store)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: store)
 
         ns = type("NS", (), {"model": "missing/model"})()
         cmd_flash_info(ns)
         out = capsys.readouterr().out
         assert "has not been prepared for flash inference" in out
-        assert "olmlx flash prepare missing/model" in out
+        assert "applerum flash prepare missing/model" in out
 
 
 class TestDflashPrepareValidation:
@@ -277,17 +277,17 @@ class TestEaglePrepareValidation:
 
 class TestSurfaceLegacyDflashEnv:
     def test_forwards_enable_and_strategy(self, monkeypatch, caplog):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_strategy", "classic")
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
-        monkeypatch.delenv("OLMLX_SPECULATIVE", raising=False)
-        monkeypatch.delenv("OLMLX_SPECULATIVE_DRAFT_MODEL", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DFLASH", "true")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DFLASH_DRAFT_MODEL", "draft/dflash")
+        monkeypatch.delenv("APPLERUM_SPECULATIVE", raising=False)
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DFLASH", "true")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DFLASH_DRAFT_MODEL", "draft/dflash")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_dflash_env()
 
         assert _settings.speculative is True
@@ -296,18 +296,18 @@ class TestSurfaceLegacyDflashEnv:
         assert "Deprecated env vars detected" in caplog.text
 
     def test_noop_when_unset(self, monkeypatch, caplog):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_strategy", "classic")
         for v in (
-            "OLMLX_EXPERIMENTAL_DFLASH",
-            "OLMLX_EXPERIMENTAL_DFLASH_DRAFT_MODEL",
-            "OLMLX_EXPERIMENTAL_DFLASH_BLOCK_SIZE",
+            "APPLERUM_EXPERIMENTAL_DFLASH",
+            "APPLERUM_EXPERIMENTAL_DFLASH_DRAFT_MODEL",
+            "APPLERUM_EXPERIMENTAL_DFLASH_BLOCK_SIZE",
         ):
             monkeypatch.delenv(v, raising=False)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_dflash_env()
 
         assert _settings.speculative is False
@@ -315,12 +315,12 @@ class TestSurfaceLegacyDflashEnv:
         assert "Deprecated env vars detected" not in caplog.text
 
     def test_block_size_forwarded_as_int(self, monkeypatch):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_tokens", None)
-        monkeypatch.delenv("OLMLX_SPECULATIVE_TOKENS", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DFLASH_BLOCK_SIZE", "7")
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_TOKENS", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DFLASH_BLOCK_SIZE", "7")
 
         _surface_legacy_dflash_env()
         assert _settings.speculative_tokens == 7
@@ -328,17 +328,17 @@ class TestSurfaceLegacyDflashEnv:
 
 class TestSurfaceLegacyDistributedEnv:
     def test_forwards_bool_int_and_path(self, monkeypatch, caplog):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "distributed", False)
         monkeypatch.setattr(_settings, "distributed_port", 5555)
         # New names absent so legacy wins.
-        monkeypatch.delenv("OLMLX_DISTRIBUTED", raising=False)
-        monkeypatch.delenv("OLMLX_DISTRIBUTED_PORT", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DISTRIBUTED", "true")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DISTRIBUTED_PORT", "9001")
+        monkeypatch.delenv("APPLERUM_DISTRIBUTED", raising=False)
+        monkeypatch.delenv("APPLERUM_DISTRIBUTED_PORT", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DISTRIBUTED", "true")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DISTRIBUTED_PORT", "9001")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_distributed_env()
 
         assert _settings.distributed is True
@@ -346,24 +346,24 @@ class TestSurfaceLegacyDistributedEnv:
         assert "Forwarding legacy" in caplog.text
 
     def test_new_var_wins_over_legacy(self, monkeypatch):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "distributed", False)
-        monkeypatch.setenv("OLMLX_DISTRIBUTED", "false")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DISTRIBUTED", "true")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED", "false")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DISTRIBUTED", "true")
 
         _surface_legacy_distributed_env()
         # New (explicit) var present → legacy must not flip it on.
         assert _settings.distributed is False
 
     def test_invalid_int_logged_and_skipped(self, monkeypatch, caplog):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "distributed_port", 5555)
-        monkeypatch.delenv("OLMLX_DISTRIBUTED_PORT", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_DISTRIBUTED_PORT", "not-a-number")
+        monkeypatch.delenv("APPLERUM_DISTRIBUTED_PORT", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_DISTRIBUTED_PORT", "not-a-number")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_distributed_env()
 
         assert _settings.distributed_port == 5555
@@ -374,14 +374,14 @@ class TestLegacyKvCacheQuantDotenvComment:
     def test_strips_inline_comment_on_unquoted_value(self, monkeypatch, tmp_path):
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            "OLMLX_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:4  # comment\n"
+            "APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:4  # comment\n"
         )
         assert _legacy_kv_cache_quant_in_dotenv() == "turboquant:4"
 
     def test_export_prefix_stripped(self, monkeypatch, tmp_path):
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            'export OLMLX_EXPERIMENTAL_KV_CACHE_QUANT="spectral:2"\n'
+            'export APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT="spectral:2"\n'
         )
         assert _legacy_kv_cache_quant_in_dotenv() == "spectral:2"
 

@@ -1,4 +1,4 @@
-"""Opt-in dump of chat requests (OLMLX_DEBUG_DUMP_DIR).
+"""Opt-in dump of chat requests (APPLERUM_DEBUG_DUMP_DIR).
 
 When set, every generate_chat call writes one JSON file holding the prompt as
 the model saw it (after the chat template) and the model's raw output, before
@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
-from olmlx.context import request_id_var
-from olmlx.utils import debug_dump
+from applerum.context import request_id_var
+from applerum.utils import debug_dump
 
 
 def _only_dump(dir_):
@@ -65,17 +65,19 @@ class TestWriteDump:
         # A literal "~" would otherwise create ./~/dumps under the cwd.
         from pathlib import Path
 
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("HOME", "/tmp/olmlx-home")
-        monkeypatch.setenv("OLMLX_DEBUG_DUMP_DIR", "  ~/dumps  ")
-        assert Settings(_env_file=None).debug_dump_dir == Path("/tmp/olmlx-home/dumps")
+        monkeypatch.setenv("HOME", "/tmp/applerum-home")
+        monkeypatch.setenv("APPLERUM_DEBUG_DUMP_DIR", "  ~/dumps  ")
+        assert Settings(_env_file=None).debug_dump_dir == Path(
+            "/tmp/applerum-home/dumps"
+        )
 
     def test_empty_env_value_leaves_dumping_off(self, monkeypatch):
-        # OLMLX_DEBUG_DUMP_DIR= (commented-out style) must not become Path('.')
-        from olmlx.config import Settings
+        # APPLERUM_DEBUG_DUMP_DIR= (commented-out style) must not become Path('.')
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_DEBUG_DUMP_DIR", "")
+        monkeypatch.setenv("APPLERUM_DEBUG_DUMP_DIR", "")
         assert Settings(_env_file=None).debug_dump_dir is None
 
     def test_non_ascii_round_trips_as_utf8(self, tmp_path):
@@ -105,7 +107,7 @@ class TestGenerateChatDump:
     async def test_non_stream_dumps_prompt_and_raw_output(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
         raw = "<|tool_call>call:varmpump{timmar:4}<tool_call|>"
@@ -139,7 +141,7 @@ class TestGenerateChatDump:
     async def test_stream_dumps_accumulated_output(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 
@@ -170,7 +172,7 @@ class TestGenerateChatDump:
     ):
         # A client disconnect closes the stream early; the dump must not look
         # like a finished turn.
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 
@@ -200,7 +202,7 @@ class TestGenerateChatDump:
     ):
         # gpt-oss: the channel filter streams only visible text; tool calls
         # (commentary to=functions.X) arrive only in the done chunk's raw_text.
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
         raw = "<|channel|>commentary to=functions.read_file<|message|>{}<|call|>"
@@ -226,7 +228,7 @@ class TestGenerateChatDump:
     async def test_non_stream_prefers_unfiltered_raw_text(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
         raw = "<|channel|>analysis<|message|>hmm<|end|><|channel|>final<|message|>hi"
@@ -249,7 +251,7 @@ class TestGenerateChatDump:
     async def test_disabled_by_default_writes_nothing(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", None)
         before = set(tmp_path.rglob("*"))
@@ -271,7 +273,7 @@ class TestGenerateChatDump:
     async def test_dump_failure_does_not_fail_the_request(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         blocker = tmp_path / "file"
         blocker.write_text("x")
@@ -293,7 +295,7 @@ class TestGenerateChatDump:
     async def test_record_builder_failure_does_not_fail_the_request(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 
@@ -319,7 +321,7 @@ class TestGenerateChatDump:
     async def test_failed_non_stream_generation_is_dumped_with_the_error(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 
@@ -342,7 +344,7 @@ class TestGenerateChatDump:
     async def test_failed_stream_is_dumped_with_the_error(
         self, mock_manager, monkeypatch, tmp_path
     ):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 
@@ -371,7 +373,7 @@ class TestGenerateChatDump:
         # Like the engine's metrics, a cancellation is not a failed generation.
         import asyncio
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 
@@ -399,7 +401,7 @@ class TestGenerateChatDump:
     ):
         import asyncio
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "debug_dump_dir", tmp_path / "dumps")
 

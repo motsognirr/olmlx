@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.edge0.ggml_quants: vectorized ggml block decoders.
+"""Tests for applerum.engine.edge0.ggml_quants: vectorized ggml block decoders.
 
 Each decoder is checked against a scalar transliteration of ggml's reference
 ``dequantize_row_*`` on random blocks (every bit pattern is a valid block).
@@ -7,7 +7,7 @@ Each decoder is checked against a scalar transliteration of ggml's reference
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import ggml_quants as gq
+from applerum.engine.edge0 import ggml_quants as gq
 
 _KVALUES_IQ4NL = (
     -127,

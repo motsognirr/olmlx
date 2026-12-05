@@ -120,7 +120,7 @@ jobs:
           # for GitHub (there is no GitHub MCP server in agent mode).
           claude_args: --max-turns 80 --allowedTools "Bash,Edit,Write,Read,Grep,Glob"
           prompt: |
-            You are the BABYSIT agent for the olmlx software factory, driving
+            You are the BABYSIT agent for the applerum software factory, driving
             PR #${{ steps.resolve.outputs.pr }} to a decision: FIX or MERGE.
 
             Use the `gh` CLI (authenticated via $GH_TOKEN) for ALL GitHub

@@ -3,7 +3,7 @@
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.hqq.quantize import (
+from applerum.engine.hqq.quantize import (
     HQQConfig,
     hqq_quantize_weight,
     hqq_quantize_linear,
@@ -224,7 +224,7 @@ class TestQuantizeModel:
         cfg = HQQConfig(bits=4, group_size=64, skip_patterns=())
         quantize_model(model, cfg)
 
-        from olmlx.engine.hqq.quantize import HQQLinear
+        from applerum.engine.hqq.quantize import HQQLinear
 
         assert isinstance(model.block0.linear, HQQLinear)
         assert isinstance(model.block1, HQQLinear)
@@ -250,7 +250,7 @@ class TestQuantizeModel:
         cfg = HQQConfig(bits=4, group_size=64)
         quantize_model(model, cfg)
 
-        from olmlx.engine.hqq.quantize import HQQLinear
+        from applerum.engine.hqq.quantize import HQQLinear
 
         assert not isinstance(model.lm_head, HQQLinear)
         assert isinstance(model.ffn, HQQLinear)
@@ -276,7 +276,7 @@ class TestQuantizeModel:
         cfg = HQQConfig(bits=4, group_size=64, skip_patterns=())
         quantize_model(model, cfg)
 
-        from olmlx.engine.hqq.quantize import HQQLinear
+        from applerum.engine.hqq.quantize import HQQLinear
 
         for i, layer in enumerate(model.layers):
             assert isinstance(layer, HQQLinear), f"layers.{i} not replaced"

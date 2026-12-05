@@ -43,7 +43,7 @@ async def test_model_reused_on_second_request(integration_ctx, anthropic_request
 
 async def test_lru_eviction_at_capacity(integration_ctx, monkeypatch):
     """With max_loaded_models=1, loading model B evicts model A."""
-    monkeypatch.setattr("olmlx.config.settings.max_loaded_models", 1)
+    monkeypatch.setattr("applerum.config.settings.max_loaded_models", 1)
 
     # Add a second model mapping
     integration_ctx.registry.add_mapping("llama3", "mlx-community/Llama-3-8B")
@@ -73,7 +73,7 @@ async def test_lru_eviction_at_capacity(integration_ctx, monkeypatch):
 
 async def test_active_refs_prevents_eviction(integration_ctx, monkeypatch):
     """A model with active_refs > 0 cannot be evicted."""
-    monkeypatch.setattr("olmlx.config.settings.max_loaded_models", 1)
+    monkeypatch.setattr("applerum.config.settings.max_loaded_models", 1)
 
     integration_ctx.registry.add_mapping("llama3", "mlx-community/Llama-3-8B")
 
@@ -113,7 +113,7 @@ async def test_active_refs_prevents_eviction(integration_ctx, monkeypatch):
 
 async def test_keep_alive_expiry(integration_ctx, anthropic_request, monkeypatch):
     """Model expires after keep_alive duration."""
-    monkeypatch.setattr("olmlx.config.settings.default_keep_alive", "0")
+    monkeypatch.setattr("applerum.config.settings.default_keep_alive", "0")
 
     resp = await integration_ctx.client.post("/v1/messages", json=anthropic_request)
     assert resp.status_code == 200
@@ -149,7 +149,7 @@ async def test_memory_limit_rejects_oversized(integration_ctx, monkeypatch):
     """Model that exceeds memory limit returns 503."""
     # Make metal memory report exceed the limit after loading
     monkeypatch.setattr(
-        "olmlx.utils.memory.mx.get_active_memory",
+        "applerum.utils.memory.mx.get_active_memory",
         MagicMock(return_value=30 * 1024**3),  # 30 GB — exceeds 75% of 32 GB
     )
 

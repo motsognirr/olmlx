@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from olmlx.engine.model_manager import ModelManager
-from olmlx.engine.registry import ModelRegistry
-from olmlx.models.store import ModelStore
+from applerum.engine.model_manager import ModelManager
+from applerum.engine.registry import ModelRegistry
+from applerum.models.store import ModelStore
 
 
 # ---------------------------------------------------------------------------
@@ -173,11 +173,11 @@ def mock_mlx_primitives(request, monkeypatch):
         return p.start()
 
     # mx.synchronize / mx.clear_cache everywhere
-    _start("olmlx.engine.inference.mx.synchronize")
-    _start("olmlx.engine.inference.mx.clear_cache")
+    _start("applerum.engine.inference.mx.synchronize")
+    _start("applerum.engine.inference.mx.clear_cache")
 
-    _start("olmlx.engine.model_manager.mx.synchronize")
-    _start("olmlx.engine.model_manager.mx.clear_cache")
+    _start("applerum.engine.model_manager.mx.synchronize")
+    _start("applerum.engine.model_manager.mx.clear_cache")
 
     # mlx.core.synchronize (used by CancellableStream._run thread)
     _start("mlx.core.synchronize")
@@ -202,20 +202,20 @@ def mock_mlx_primitives(request, monkeypatch):
 
     # Prompt cache
     mock_make_cache = MagicMock(return_value=[MagicMock()])
-    _start("olmlx.engine.inference.make_prompt_cache", mock_make_cache)
+    _start("applerum.engine.inference.make_prompt_cache", mock_make_cache)
     # The load-time probe checks cache-layer class names against an allowlist;
     # MagicMock fails that check and would mark every test model non-trimmable,
     # silently disabling cache reuse in the integration tests.  Short-circuit
     # the probe so models behave like standard KVCache-only architectures.
     _start(
-        "olmlx.engine.model_manager._cache_supports_trim",
+        "applerum.engine.model_manager._cache_supports_trim",
         MagicMock(return_value=True),
     )
     # Successful trim returns the requested amount; without this, the
     # `trimmed != trim_amount` guard in _stream_completion would fire the
     # non-trimmable cache fallback and skip the suffix path.
     _start(
-        "olmlx.engine.inference.trim_prompt_cache",
+        "applerum.engine.inference.trim_prompt_cache",
         MagicMock(side_effect=lambda c, n: n),
     )
     # _find_common_prefix is pure Python — let it run unpatched
@@ -240,11 +240,12 @@ def mock_mlx_primitives(request, monkeypatch):
     # but patch get_system_memory_bytes directly to avoid @functools.cache poisoning
     # (patching os.sysconf has no effect after the first cached call).
     _start(
-        "olmlx.utils.memory.mx.get_active_memory", MagicMock(return_value=1 * 1024**3)
+        "applerum.utils.memory.mx.get_active_memory",
+        MagicMock(return_value=1 * 1024**3),
     )
-    _start("olmlx.utils.memory.mx.get_cache_memory", MagicMock(return_value=0))
+    _start("applerum.utils.memory.mx.get_cache_memory", MagicMock(return_value=0))
     _start(
-        "olmlx.utils.memory.get_system_memory_bytes",
+        "applerum.utils.memory.get_system_memory_bytes",
         MagicMock(return_value=32 * 1024**3),
     )
 
@@ -290,10 +291,12 @@ async def integration_ctx(tmp_path, mock_mlx_primitives, monkeypatch):
     models_dir = tmp_path / "models"
     models_dir.mkdir()
 
-    monkeypatch.setattr("olmlx.config.settings.models_dir", models_dir)
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.config.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
+    monkeypatch.setattr("applerum.models.store.settings.models_dir", models_dir)
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -303,7 +306,7 @@ async def integration_ctx(tmp_path, mock_mlx_primitives, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry
@@ -332,7 +335,7 @@ async def integration_ctx(tmp_path, mock_mlx_primitives, monkeypatch):
 async def check_inference_lock():
     """Assert _inference_lock is not held after each test."""
     yield
-    from olmlx.engine.inference import _inference_lock
+    from applerum.engine.inference import _inference_lock
 
     if _inference_lock.locked():
         # Force-release to not poison other tests, but fail this one

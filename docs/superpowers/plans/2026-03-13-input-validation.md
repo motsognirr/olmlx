@@ -15,7 +15,7 @@
 ## Task 1: OpenAI Schema Validation
 
 **Files:**
-- Modify: `olmlx/schemas/openai.py`
+- Modify: `applerum/schemas/openai.py`
 - Modify: `tests/test_schemas.py` (TestOpenAISchemas class)
 
 - [ ] **Step 1: Write failing tests for OpenAI chat request validation**
@@ -116,7 +116,7 @@ Expected: FAIL — no validation in place yet
 
 - [ ] **Step 3: Add Field constraints to OpenAI schemas**
 
-In `olmlx/schemas/openai.py`, add `Field` to the existing pydantic import (`from pydantic import BaseModel, Field`) and update both request classes:
+In `applerum/schemas/openai.py`, add `Field` to the existing pydantic import (`from pydantic import BaseModel, Field`) and update both request classes:
 
 ```python
 from pydantic import BaseModel, Field
@@ -161,7 +161,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/schemas/openai.py tests/test_schemas.py
+git add applerum/schemas/openai.py tests/test_schemas.py
 git commit -m "feat: add input validation to OpenAI schemas (#12)"
 ```
 
@@ -170,7 +170,7 @@ git commit -m "feat: add input validation to OpenAI schemas (#12)"
 ## Task 2: Anthropic Schema Validation
 
 **Files:**
-- Modify: `olmlx/schemas/anthropic.py`
+- Modify: `applerum/schemas/anthropic.py`
 - Modify: `tests/test_schemas.py` (TestAnthropicSchemas class)
 
 - [ ] **Step 1: Write failing tests for Anthropic request validation**
@@ -234,7 +234,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Add Field constraints to Anthropic schema**
 
-In `olmlx/schemas/anthropic.py`, add `Field` to the existing pydantic import (`from pydantic import BaseModel, Field`) and update `AnthropicMessagesRequest`:
+In `applerum/schemas/anthropic.py`, add `Field` to the existing pydantic import (`from pydantic import BaseModel, Field`) and update `AnthropicMessagesRequest`:
 
 ```python
 from pydantic import BaseModel, Field  # Field is new
@@ -265,7 +265,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/schemas/anthropic.py tests/test_schemas.py
+git add applerum/schemas/anthropic.py tests/test_schemas.py
 git commit -m "feat: add input validation to Anthropic schema (#12)"
 ```
 
@@ -274,7 +274,7 @@ git commit -m "feat: add input validation to Anthropic schema (#12)"
 ## Task 3: Ollama ModelOptions Validation
 
 **Files:**
-- Modify: `olmlx/schemas/common.py`
+- Modify: `applerum/schemas/common.py`
 - Modify: `tests/test_schemas.py` (TestCommonSchemas class)
 
 - [ ] **Step 1: Write failing tests for ModelOptions validation**
@@ -334,7 +334,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Add Field constraints to ModelOptions**
 
-In `olmlx/schemas/common.py`, add `Field` to the existing pydantic import:
+In `applerum/schemas/common.py`, add `Field` to the existing pydantic import:
 
 ```python
 from pydantic import BaseModel, ConfigDict, Field  # Field is new
@@ -382,7 +382,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/schemas/common.py tests/test_schemas.py
+git add applerum/schemas/common.py tests/test_schemas.py
 git commit -m "feat: add input validation to Ollama ModelOptions (#12)"
 ```
 
@@ -391,7 +391,7 @@ git commit -m "feat: add input validation to Ollama ModelOptions (#12)"
 ## Task 4: Config Port Validation
 
 **Files:**
-- Modify: `olmlx/config.py`
+- Modify: `applerum/config.py`
 - Modify: `tests/test_config.py`
 
 - [ ] **Step 1: Write failing tests for port validation**
@@ -400,26 +400,26 @@ Add to `tests/test_config.py` in `TestSettings`:
 
 ```python
 def test_port_rejects_zero(self, monkeypatch):
-    monkeypatch.setenv("OLMLX_PORT", "0")
+    monkeypatch.setenv("APPLERUM_PORT", "0")
     with pytest.raises(ValidationError):
         Settings()
 
 def test_port_rejects_negative(self, monkeypatch):
-    monkeypatch.setenv("OLMLX_PORT", "-1")
+    monkeypatch.setenv("APPLERUM_PORT", "-1")
     with pytest.raises(ValidationError):
         Settings()
 
 def test_port_rejects_above_65535(self, monkeypatch):
-    monkeypatch.setenv("OLMLX_PORT", "65536")
+    monkeypatch.setenv("APPLERUM_PORT", "65536")
     with pytest.raises(ValidationError):
         Settings()
 
 def test_port_accepts_boundary_values(self, monkeypatch):
-    monkeypatch.setenv("OLMLX_PORT", "1")
+    monkeypatch.setenv("APPLERUM_PORT", "1")
     s = Settings()
     assert s.port == 1
 
-    monkeypatch.setenv("OLMLX_PORT", "65535")
+    monkeypatch.setenv("APPLERUM_PORT", "65535")
     s = Settings()
     assert s.port == 65535
 ```
@@ -431,7 +431,7 @@ Expected: FAIL — port 0 and 65536 currently accepted
 
 - [ ] **Step 3: Add port validation to config**
 
-In `olmlx/config.py`, change the port field (`Field` is already imported):
+In `applerum/config.py`, change the port field (`Field` is already imported):
 
 ```python
 port: Annotated[int, Field(ge=1, le=65535)] = 11434
@@ -445,7 +445,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/config.py tests/test_config.py
+git add applerum/config.py tests/test_config.py
 git commit -m "feat: add port range validation to config (#12)"
 ```
 
@@ -454,7 +454,7 @@ git commit -m "feat: add port range validation to config (#12)"
 ## Task 5: Model Name Validation (Registry Level)
 
 **Files:**
-- Modify: `olmlx/engine/registry.py`
+- Modify: `applerum/engine/registry.py`
 - Modify: `tests/test_registry.py`
 
 - [ ] **Step 1: Write failing tests for model name validation**
@@ -463,40 +463,40 @@ Add to `tests/test_registry.py` in `TestModelRegistry`:
 
 ```python
 def test_validate_model_name_rejects_empty(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     with pytest.raises(ValueError, match="empty"):
         validate_model_name("")
 
 def test_validate_model_name_rejects_whitespace_only(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     with pytest.raises(ValueError, match="empty"):
         validate_model_name("   ")
 
 def test_validate_model_name_rejects_path_traversal(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     with pytest.raises(ValueError, match="path traversal"):
         validate_model_name("../etc/passwd")
 
 def test_validate_model_name_rejects_embedded_path_traversal(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     with pytest.raises(ValueError, match="path traversal"):
         validate_model_name("model/../secret")
 
 def test_validate_model_name_rejects_too_long(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     with pytest.raises(ValueError, match="256"):
         validate_model_name("a" * 257)
 
 def test_validate_model_name_accepts_ollama_style(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     validate_model_name("qwen3:8b")  # should not raise
 
 def test_validate_model_name_accepts_hf_style(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     validate_model_name("Qwen/Qwen3-8B")  # should not raise
 
 def test_validate_model_name_accepts_256_chars(self):
-    from olmlx.engine.registry import validate_model_name
+    from applerum.engine.registry import validate_model_name
     validate_model_name("a" * 256)  # should not raise
 
 def test_resolve_rejects_empty_name(self, registry):
@@ -519,7 +519,7 @@ Expected: FAIL — `validate_model_name` doesn't exist yet
 
 - [ ] **Step 3: Implement validate_model_name and wire it into resolve/add_mapping**
 
-In `olmlx/engine/registry.py`, add the function before the class:
+In `applerum/engine/registry.py`, add the function before the class:
 
 ```python
 def validate_model_name(name: str) -> None:
@@ -546,7 +546,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/registry.py tests/test_registry.py
+git add applerum/engine/registry.py tests/test_registry.py
 git commit -m "feat: add model name validation at registry level (#12)"
 ```
 

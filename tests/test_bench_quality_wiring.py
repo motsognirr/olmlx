@@ -7,11 +7,11 @@ tested in test_bench_quality.py.
 
 from __future__ import annotations
 
-from olmlx.bench.prompts import PROMPTS
-from olmlx.bench.results import PromptResult, RunResult, ScenarioResult
-from olmlx.bench.runner import _worker_timeout, apply_graders, build_prompts
-from olmlx.bench.quality import QualityResult
-from olmlx.bench.task_prompts import PROMPT_SETS
+from applerum.bench.prompts import PROMPTS
+from applerum.bench.results import PromptResult, RunResult, ScenarioResult
+from applerum.bench.runner import _worker_timeout, apply_graders, build_prompts
+from applerum.bench.quality import QualityResult
+from applerum.bench.task_prompts import PROMPT_SETS
 
 
 class TestBuildPrompts:
@@ -79,7 +79,7 @@ class TestBuildPrompts:
         # for the ``"quality"`` path too — not just ``"all"``.
         import pytest
 
-        from olmlx.bench.prompts import BenchPrompt
+        from applerum.bench.prompts import BenchPrompt
 
         a = BenchPrompt(
             name="dup",
@@ -96,7 +96,7 @@ class TestBuildPrompts:
             expected={"answer": 2},
         )
         monkeypatch.setattr(
-            "olmlx.bench.task_prompts.PROMPT_SETS", {"set_a": [a], "set_b": [b]}
+            "applerum.bench.task_prompts.PROMPT_SETS", {"set_a": [a], "set_b": [b]}
         )
         with pytest.raises(ValueError, match="Duplicate prompt names within quality"):
             build_prompts("quality")
@@ -104,8 +104,8 @@ class TestBuildPrompts:
     def test_all_set_raises_on_duplicate_names(self, monkeypatch):
         import pytest
 
-        from olmlx.bench.prompts import BenchPrompt
-        from olmlx.bench.task_prompts import PROMPT_SETS
+        from applerum.bench.prompts import BenchPrompt
+        from applerum.bench.task_prompts import PROMPT_SETS
 
         # Synthesize a collision: pick any real graded prompt name and add
         # a fake throughput probe with the same name. ``build_prompts`` must
@@ -117,7 +117,7 @@ class TestBuildPrompts:
             category="throughput",
             messages=[{"role": "user", "content": "hi"}],
         )
-        monkeypatch.setattr("olmlx.bench.runner.PROMPTS", (dup,))
+        monkeypatch.setattr("applerum.bench.runner.PROMPTS", (dup,))
         with pytest.raises(ValueError, match="Duplicate prompt names"):
             build_prompts("all")
 
@@ -177,7 +177,7 @@ class TestApplyGraders:
             called.append(args)
             return QualityResult("code_exec", True, 1.0, "")
 
-        monkeypatch.setattr("olmlx.bench.runner.grade", watch_grade)
+        monkeypatch.setattr("applerum.bench.runner.grade", watch_grade)
         results = [self._result("p1", "```python\ndef f():\n    return 1\n```")]
         prompts = [
             {
@@ -222,7 +222,7 @@ class TestApplyGraders:
     def test_returns_zero_excluded_when_code_exec_enabled(self, monkeypatch):
         # Stub grade() so we don't actually spawn a subprocess.
         monkeypatch.setattr(
-            "olmlx.bench.runner.grade",
+            "applerum.bench.runner.grade",
             lambda g, o, e: QualityResult(g, True, 1.0, ""),
         )
         prompts = [{"name": "p1", "grader": "code_exec", "expected": {}}]
@@ -237,10 +237,10 @@ class TestApplyGraders:
         def boom(grader_name, output, expected):
             raise RuntimeError("simulated grader regression")
 
-        monkeypatch.setattr("olmlx.bench.runner.grade", boom)
+        monkeypatch.setattr("applerum.bench.runner.grade", boom)
         prompts = [{"name": "p1", "grader": "numeric", "expected": {"answer": 1}}]
         results = [self._result("p1", "#### 1")]
-        with caplog.at_level("WARNING", logger="olmlx.bench.runner"):
+        with caplog.at_level("WARNING", logger="applerum.bench.runner"):
             apply_graders(results, prompts, enable_code_exec=False)
         assert results[0].grader == "numeric"
         assert results[0].quality is not None
@@ -260,7 +260,7 @@ class TestApplyGraders:
             captured["expected"] = expected
             return QualityResult(grader=grader_name, passed=True, score=1.0, detail="")
 
-        monkeypatch.setattr("olmlx.bench.runner.grade", fake_grade)
+        monkeypatch.setattr("applerum.bench.runner.grade", fake_grade)
 
         results = [self._result("p1", "irrelevant")]
         original_expected = {
@@ -384,9 +384,9 @@ class TestRunResultMetadata:
         assert RunResult.from_dict(run.to_dict()).prompt_set == "quality"
 
     def test_bench_env_round_trips(self):
-        run = self._empty_run(bench_env={"OLMLX_BENCH_THINK": "true"})
+        run = self._empty_run(bench_env={"APPLERUM_BENCH_THINK": "true"})
         restored = RunResult.from_dict(run.to_dict())
-        assert restored.bench_env == {"OLMLX_BENCH_THINK": "true"}
+        assert restored.bench_env == {"APPLERUM_BENCH_THINK": "true"}
 
     def test_legacy_run_without_new_fields_loads(self):
         # Old run JSONs (pre-this-PR) have no prompt_set or bench_env.
@@ -409,16 +409,16 @@ class TestBenchEnvCapture:
     how to interpret an A/B result."""
 
     def test_think_is_captured(self, monkeypatch):
-        from olmlx.bench.runner import _capture_bench_env
+        from applerum.bench.runner import _capture_bench_env
 
-        monkeypatch.setenv("OLMLX_BENCH_THINK", "true")
-        assert _capture_bench_env() == {"OLMLX_BENCH_THINK": "true"}
+        monkeypatch.setenv("APPLERUM_BENCH_THINK", "true")
+        assert _capture_bench_env() == {"APPLERUM_BENCH_THINK": "true"}
 
     def test_worker_timeout_is_not_captured(self, monkeypatch):
-        from olmlx.bench.runner import _capture_bench_env
+        from applerum.bench.runner import _capture_bench_env
 
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "1800")
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "1800")
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         # Operational knob, intentionally excluded from the experiment record.
         assert _capture_bench_env() == {}
 
@@ -427,53 +427,53 @@ class TestBenchEnvCapture:
         # the worker. Recording it in bench_env would imply think was
         # toggled when the run actually used engine default — defeats the
         # self-describing-A/B purpose.
-        from olmlx.bench.runner import _capture_bench_env
+        from applerum.bench.runner import _capture_bench_env
 
-        monkeypatch.setenv("OLMLX_BENCH_THINK", "tru")
+        monkeypatch.setenv("APPLERUM_BENCH_THINK", "tru")
         assert _capture_bench_env() == {}
 
     def test_recognized_think_is_captured_verbatim(self, monkeypatch):
-        from olmlx.bench.runner import _capture_bench_env
+        from applerum.bench.runner import _capture_bench_env
 
-        monkeypatch.setenv("OLMLX_BENCH_THINK", "False")
-        assert _capture_bench_env() == {"OLMLX_BENCH_THINK": "False"}
+        monkeypatch.setenv("APPLERUM_BENCH_THINK", "False")
+        assert _capture_bench_env() == {"APPLERUM_BENCH_THINK": "False"}
 
 
 class TestWorkerTimeout:
-    """`OLMLX_BENCH_WORKER_TIMEOUT` must never silently disable the kill
+    """`APPLERUM_BENCH_WORKER_TIMEOUT` must never silently disable the kill
     switch (e.g. via ``inf``) and never silently swallow a typo'd value.
     """
 
     def test_unset_returns_default(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_WORKER_TIMEOUT", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_WORKER_TIMEOUT", raising=False)
         assert _worker_timeout() == 1800.0
 
     def test_positive_value_used(self, monkeypatch):
         # Distinct from the 1800s default so this proves the override is honored.
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "2400")
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "2400")
         assert _worker_timeout() == 2400.0
 
     def test_inf_rejected(self, monkeypatch, caplog):
         # `communicate(timeout=inf)` waits forever — must never get there.
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "inf")
-        with caplog.at_level("WARNING", logger="olmlx.bench.runner"):
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "inf")
+        with caplog.at_level("WARNING", logger="applerum.bench.runner"):
             assert _worker_timeout() == 1800.0
         assert any("inf" in rec.getMessage().lower() for rec in caplog.records)
 
     def test_nan_rejected(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "nan")
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "nan")
         assert _worker_timeout() == 1800.0
 
     def test_zero_rejected(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "0")
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "0")
         assert _worker_timeout() == 1800.0
 
     def test_negative_rejected(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "-5")
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "-5")
         assert _worker_timeout() == 1800.0
 
     def test_unparseable_warns(self, monkeypatch, caplog):
-        monkeypatch.setenv("OLMLX_BENCH_WORKER_TIMEOUT", "abc")
-        with caplog.at_level("WARNING", logger="olmlx.bench.runner"):
+        monkeypatch.setenv("APPLERUM_BENCH_WORKER_TIMEOUT", "abc")
+        with caplog.at_level("WARNING", logger="applerum.bench.runner"):
             assert _worker_timeout() == 1800.0
         assert any("abc" in rec.getMessage() for rec in caplog.records)

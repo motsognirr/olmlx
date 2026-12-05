@@ -4,14 +4,14 @@
 
 **Goal:** Add an `mtp` speculative-decoding strategy that loads Qwen3.6's pretrained, shipped multi-token-prediction head (`model_type: qwen3_5_mtp`) as the draft for a matching Qwen3.6 target (27B dense + 35B-A3B MoE).
 
-**Architecture:** A new `olmlx/engine/mtp/` module with `MTPDraftModel` (one full-attention Qwen3.6 layer reusing mlx-lm's `qwen3_5`/`qwen3_next` blocks, plus the MTP front-end: `pre_fc_norm_hidden`/`pre_fc_norm_embedding` → `fc` projection of `concat[hidden; embed]`, and a final `norm`; `embed_tokens`/`lm_head` borrowed from the target) and `MTPDecoder` (prefill/step/reset, structurally a sibling of `EagleDecoder`, composing the already-shared `_patch_model` hidden-capture, `GDNStateCapture` rejection-rollback, and `verify_draft_greedy`). No training step — the head is pretrained. No changes to `olmlx/engine/eagle/*`.
+**Architecture:** A new `applerum/engine/mtp/` module with `MTPDraftModel` (one full-attention Qwen3.6 layer reusing mlx-lm's `qwen3_5`/`qwen3_next` blocks, plus the MTP front-end: `pre_fc_norm_hidden`/`pre_fc_norm_embedding` → `fc` projection of `concat[hidden; embed]`, and a final `norm`; `embed_tokens`/`lm_head` borrowed from the target) and `MTPDecoder` (prefill/step/reset, structurally a sibling of `EagleDecoder`, composing the already-shared `_patch_model` hidden-capture, `GDNStateCapture` rejection-rollback, and `verify_draft_greedy`). No training step — the head is pretrained. No changes to `applerum/engine/eagle/*`.
 
 **Tech Stack:** Python, MLX, mlx-lm (`qwen3_5`, `qwen3_next`, `cache`, `base`), pytest.
 
 **Reference (read before starting):**
 - Spec: `docs/superpowers/specs/2026-06-04-mtp-draft-support-design.md`
-- EAGLE draft model: `olmlx/engine/eagle/draft_model.py` (the `bind()`/`_find_embed`/`_find_lm_head` pattern to copy; **note MTP differs**: it chains the *pre-final-norm* hidden, not `norm(x)`)
-- EAGLE decoder: `olmlx/engine/eagle/decoder.py` (prefill/step/reset to mirror almost verbatim)
+- EAGLE draft model: `applerum/engine/eagle/draft_model.py` (the `bind()`/`_find_embed`/`_find_lm_head` pattern to copy; **note MTP differs**: it chains the *pre-final-norm* hidden, not `norm(x)`)
+- EAGLE decoder: `applerum/engine/eagle/decoder.py` (prefill/step/reset to mirror almost verbatim)
 - mlx-lm blocks: `.venv/lib/python3.11/site-packages/mlx_lm/models/qwen3_5.py` (`TextModelArgs`, `DecoderLayer`) and `qwen3_next.py` (`Qwen3NextAttention`, `Qwen3NextMLP`, `Qwen3NextSparseMoeBlock`)
 
 **Key facts already established (do not re-derive):**
@@ -28,12 +28,12 @@
 
 ## File Structure
 
-- Create: `olmlx/engine/mtp/__init__.py` — module marker + public exports
-- Create: `olmlx/engine/mtp/draft_model.py` — `MTPConfig`, `MTPDraftModel`, `load_mtp_draft(path, ...)`
-- Create: `olmlx/engine/mtp/decoder.py` — `MTPDecoder`
-- Modify: `olmlx/engine/registry.py:17-20` — add `"mtp"` to strategy literal + valid set
-- Modify: `olmlx/engine/model_manager.py` — `_load_mtp_decoder` + dispatch branch + `_FLASH_MOE_INCOMPATIBLE_STRATEGIES` constant (extends the two existing flash_moe guards)
-- Modify: `olmlx/utils/metrics.py:172` — add `"MTPDecoder": "mtp"` to `_STRATEGY_BY_CLASS`
+- Create: `applerum/engine/mtp/__init__.py` — module marker + public exports
+- Create: `applerum/engine/mtp/draft_model.py` — `MTPConfig`, `MTPDraftModel`, `load_mtp_draft(path, ...)`
+- Create: `applerum/engine/mtp/decoder.py` — `MTPDecoder`
+- Modify: `applerum/engine/registry.py:17-20` — add `"mtp"` to strategy literal + valid set
+- Modify: `applerum/engine/model_manager.py` — `_load_mtp_decoder` + dispatch branch + `_FLASH_MOE_INCOMPATIBLE_STRATEGIES` constant (extends the two existing flash_moe guards)
+- Modify: `applerum/utils/metrics.py:172` — add `"MTPDecoder": "mtp"` to `_STRATEGY_BY_CLASS`
 - Create: `tests/test_mtp_config.py`
 - Create: `tests/test_mtp_draft_model.py`
 - Create: `tests/test_mtp_loader.py`
@@ -46,15 +46,15 @@
 ## Task 1: Register the `mtp` strategy + module scaffold
 
 **Files:**
-- Modify: `olmlx/engine/registry.py:17-20`
-- Create: `olmlx/engine/mtp/__init__.py`
+- Modify: `applerum/engine/registry.py:17-20`
+- Create: `applerum/engine/mtp/__init__.py`
 - Test: `tests/test_mtp_config.py` (registry portion)
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 # tests/test_mtp_config.py
-from olmlx.engine.registry import _VALID_SPECULATIVE_STRATEGIES
+from applerum.engine.registry import _VALID_SPECULATIVE_STRATEGIES
 
 
 def test_mtp_is_a_valid_strategy():
@@ -68,7 +68,7 @@ Expected: FAIL — `"mtp"` not in the frozenset.
 
 - [ ] **Step 3: Edit the registry**
 
-In `olmlx/engine/registry.py`, change the strategy literal and valid set (currently lines 17-20):
+In `applerum/engine/registry.py`, change the strategy literal and valid set (currently lines 17-20):
 
 ```python
 SpeculativeStrategy = Literal[
@@ -82,7 +82,7 @@ _VALID_SPECULATIVE_STRATEGIES: frozenset[str] = frozenset(
 - [ ] **Step 4: Create the module marker**
 
 ```python
-# olmlx/engine/mtp/__init__.py
+# applerum/engine/mtp/__init__.py
 """MTP (multi-token-prediction) speculative draft head.
 
 Loads Qwen3.6's pretrained ``qwen3_5_mtp`` head as the speculative draft
@@ -101,7 +101,7 @@ Expected: PASS
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/registry.py olmlx/engine/mtp/__init__.py tests/
+git add applerum/engine/registry.py applerum/engine/mtp/__init__.py tests/
 git commit -m "feat(mtp): register mtp speculative strategy + module scaffold"
 ```
 
@@ -110,14 +110,14 @@ git commit -m "feat(mtp): register mtp speculative strategy + module scaffold"
 ## Task 2: `MTPConfig` — parse a `qwen3_5_mtp` config
 
 **Files:**
-- Create: `olmlx/engine/mtp/draft_model.py`
+- Create: `applerum/engine/mtp/draft_model.py`
 - Test: `tests/test_mtp_config.py`
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 # tests/test_mtp_config.py (append)
-from olmlx.engine.mtp.draft_model import MTPConfig
+from applerum.engine.mtp.draft_model import MTPConfig
 
 _DENSE_CFG = {
     "block_size": 3,
@@ -185,7 +185,7 @@ Expected: FAIL — `MTPConfig` not defined.
 - [ ] **Step 3: Implement `MTPConfig`**
 
 ```python
-# olmlx/engine/mtp/draft_model.py
+# applerum/engine/mtp/draft_model.py
 """MTP draft head: one full-attention Qwen3.6 layer + MTP front-end.
 
 The head consumes ``(token_{i+1}, h_i)`` where ``h_i`` is the target's
@@ -312,7 +312,7 @@ Expected: PASS (all 3 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/mtp/draft_model.py tests/test_mtp_config.py
+git add applerum/engine/mtp/draft_model.py tests/test_mtp_config.py
 git commit -m "feat(mtp): MTPConfig parser for qwen3_5_mtp configs"
 ```
 
@@ -321,7 +321,7 @@ git commit -m "feat(mtp): MTPConfig parser for qwen3_5_mtp configs"
 ## Task 3: `MTPDraftModel` — build + forward (dense)
 
 **Files:**
-- Modify: `olmlx/engine/mtp/draft_model.py`
+- Modify: `applerum/engine/mtp/draft_model.py`
 - Test: `tests/test_mtp_draft_model.py`
 
 The single layer is reused from mlx-lm: instantiate `_Qwen35DecoderLayer(args, layer_idx=full_attention_interval-1)` so it is the full-attention variant. Its submodule names are `self_attn.*`, `input_layernorm`, `post_attention_layernorm`, `mlp.*` — exactly the MTP weight keys under `layers.0.`. Borrow `embed_tokens`/`lm_head` exactly like EAGLE (copy `_find_embed`/`_find_lm_head`/`bind`/`unbind`/`bind_via_modules` from `eagle/draft_model.py` verbatim).
@@ -339,7 +339,7 @@ Make the concat order configurable via a module attribute `self.concat_hidden_fi
 import mlx.core as mx
 import mlx.nn as nn
 
-from olmlx.engine.mtp.draft_model import MTPConfig, MTPDraftModel
+from applerum.engine.mtp.draft_model import MTPConfig, MTPDraftModel
 from tests.test_mtp_config import _DENSE_CFG
 
 
@@ -388,7 +388,7 @@ Expected: FAIL — `MTPDraftModel` not defined.
 
 - [ ] **Step 3: Implement `MTPDraftModel`**
 
-Append to `olmlx/engine/mtp/draft_model.py`:
+Append to `applerum/engine/mtp/draft_model.py`:
 
 ```python
 class MTPDraftModel(nn.Module):
@@ -527,7 +527,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/mtp/draft_model.py tests/test_mtp_draft_model.py
+git add applerum/engine/mtp/draft_model.py tests/test_mtp_draft_model.py
 git commit -m "feat(mtp): MTPDraftModel (dense) build + forward"
 ```
 
@@ -536,7 +536,7 @@ git commit -m "feat(mtp): MTPDraftModel (dense) build + forward"
 ## Task 4: `load_mtp_draft` — quantize + strict weight load (dense)
 
 **Files:**
-- Modify: `olmlx/engine/mtp/draft_model.py`
+- Modify: `applerum/engine/mtp/draft_model.py`
 - Test: `tests/test_mtp_loader.py`
 
 The shipped head is quantized. Pattern: build `MTPDraftModel`, `nn.quantize(model, group_size, bits)` when the config declares quantization, then `model.load_weights(list(weights.items()), strict=True)`. Do **not** shift norms (already standard form). The borrowed embed/lm_head are not part of the draft, so they are absent from the head's weight file — `strict=True` over the draft's own params must leave **no** missing/unexpected keys.
@@ -550,7 +550,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.engine.mtp.draft_model import MTPConfig, MTPDraftModel, load_mtp_draft
+from applerum.engine.mtp.draft_model import MTPConfig, MTPDraftModel, load_mtp_draft
 
 _HEAD = "mlx-community/Qwen3.6-27B-MTP-4bit"
 
@@ -582,7 +582,7 @@ Expected: FAIL — `load_mtp_draft` not defined (or SKIP if offline; ensure the 
 
 - [ ] **Step 3: Implement `load_mtp_draft`**
 
-Append to `olmlx/engine/mtp/draft_model.py`:
+Append to `applerum/engine/mtp/draft_model.py`:
 
 ```python
 def load_mtp_draft(path: Any, cfg: MTPConfig) -> MTPDraftModel:
@@ -619,7 +619,7 @@ Expected: PASS. If it fails on a key mismatch, print `set(weights) ^ set(dict(tr
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/mtp/draft_model.py tests/test_mtp_loader.py
+git add applerum/engine/mtp/draft_model.py tests/test_mtp_loader.py
 git commit -m "feat(mtp): load_mtp_draft quantize + strict weight load (dense)"
 ```
 
@@ -628,7 +628,7 @@ git commit -m "feat(mtp): load_mtp_draft quantize + strict weight load (dense)"
 ## Task 5: MoE MLP variant (35B-A3B head)
 
 **Files:**
-- Modify: `olmlx/engine/mtp/draft_model.py` (only if needed)
+- Modify: `applerum/engine/mtp/draft_model.py` (only if needed)
 - Test: `tests/test_mtp_loader.py` (append)
 
 `_Qwen35DecoderLayer` already builds `SparseMoeBlock(args)` when `args.num_experts > 0` (qwen3_5.py:223-226), so the dense build path should also produce the correct MoE layer for the 35B config — no model code change expected. The risk is quantization of the MoE expert `SwitchLinear` weights: plain `nn.quantize` may not cover them the way the head stored them. If the strict load fails, reuse mlx-lm's MoE quant predicate (the `TextModel.quant_predicate` property in qwen3_5.py:333).
@@ -696,7 +696,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/mtp/draft_model.py tests/test_mtp_loader.py
+git add applerum/engine/mtp/draft_model.py tests/test_mtp_loader.py
 git commit -m "feat(mtp): support MoE MTP head (35B-A3B) weight load"
 ```
 
@@ -705,11 +705,11 @@ git commit -m "feat(mtp): support MoE MTP head (35B-A3B) weight load"
 ## Task 6: `MTPDecoder` — prefill/step/reset
 
 **Files:**
-- Create: `olmlx/engine/mtp/decoder.py`
+- Create: `applerum/engine/mtp/decoder.py`
 - Test: `tests/test_mtp_decoder.py`
 
 Mirror `EagleDecoder` almost verbatim (copy the imports, `__init__`, `close`/`reset`/`__del__`, `stats_summary`, `prefill`, `step`/`_step_impl`). **Three differences only:**
-1. Type the draft as `MTPDraftModel` (import from `olmlx.engine.mtp.draft_model`).
+1. Type the draft as `MTPDraftModel` (import from `applerum.engine.mtp.draft_model`).
 2. The draft `__call__` already returns the pre-norm chained hidden, so the seed/rotation logic is unchanged — `self._seed_hidden` is the target's captured layer output (pre `model.norm`), which matches the head's expected input space.
 3. `stats_summary()` keeps the same keys; the strategy label for metrics is `"mtp"` (see Task 7 — the metrics layer reads the decoder type).
 
@@ -726,8 +726,8 @@ import inspect
 import mlx.core as mx
 import mlx.nn as nn
 
-from olmlx.engine.mtp.decoder import MTPDecoder
-from olmlx.engine.mtp.draft_model import MTPConfig, MTPDraftModel
+from applerum.engine.mtp.decoder import MTPDecoder
+from applerum.engine.mtp.draft_model import MTPConfig, MTPDraftModel
 
 # Copy _SimpleAttn, _SimpleLayer, _Inner, _SyntheticTarget verbatim from
 # tests/test_eagle.py (lines ~284-347). They have no EAGLE dependency.
@@ -803,9 +803,9 @@ Expected: FAIL — `MTPDecoder` not defined.
 
 - [ ] **Step 3: Implement `MTPDecoder`**
 
-Create `olmlx/engine/mtp/decoder.py` by copying `olmlx/engine/eagle/decoder.py` wholesale and applying these edits:
+Create `applerum/engine/mtp/decoder.py` by copying `applerum/engine/eagle/decoder.py` wholesale and applying these edits:
 - Module docstring: replace "EAGLE" with "MTP"; note the chained hidden is pre-final-norm.
-- Imports: replace `from olmlx.engine.eagle.draft_model import EagleDraftModel` with `from olmlx.engine.mtp.draft_model import MTPDraftModel`.
+- Imports: replace `from applerum.engine.eagle.draft_model import EagleDraftModel` with `from applerum.engine.mtp.draft_model import MTPDraftModel`.
 - Class name `EagleDecoder` → `MTPDecoder`; type hint `draft_model: EagleDraftModel` → `MTPDraftModel`.
 - Keep `block_size` default at `3` (the head's shipped `block_size`) instead of `4`.
 - No other logic changes.
@@ -820,7 +820,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/mtp/decoder.py tests/test_mtp_decoder.py
+git add applerum/engine/mtp/decoder.py tests/test_mtp_decoder.py
 git commit -m "feat(mtp): MTPDecoder prefill/step/reset (mirrors EagleDecoder)"
 ```
 
@@ -829,8 +829,8 @@ git commit -m "feat(mtp): MTPDecoder prefill/step/reset (mirrors EagleDecoder)"
 ## Task 7: `_load_mtp_decoder` + dispatch + flash_moe guard + metrics label
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py` — add `_load_mtp_decoder` (near `_load_eagle_decoder` ~line 2630); add the `mtp` dispatch branch (~line 3515); add `"mtp"` to the flash_moe-incompatibility guards (~lines 3330, 3461)
-- Modify: `olmlx/utils/metrics.py:172` — add `"MTPDecoder": "mtp"` to `_STRATEGY_BY_CLASS`
+- Modify: `applerum/engine/model_manager.py` — add `_load_mtp_decoder` (near `_load_eagle_decoder` ~line 2630); add the `mtp` dispatch branch (~line 3515); add `"mtp"` to the flash_moe-incompatibility guards (~lines 3330, 3461)
+- Modify: `applerum/utils/metrics.py:172` — add `"MTPDecoder": "mtp"` to `_STRATEGY_BY_CLASS`
 - Test: `tests/test_mtp_loader.py` (append)
 
 **How flash_moe exclusivity is already enforced:** the load flow rejects `dflash`/`eagle` under flash_moe at two sites (currently `if spec_config.strategy in ("dflash", "eagle"): raise ...` around lines 3330 and 3461), then the non-flash_moe dispatch (3515) builds the decoder. We extend both guard tuples to include `"mtp"` via a shared constant (DRY), and add the `mtp` dispatch branch.
@@ -841,7 +841,7 @@ git commit -m "feat(mtp): MTPDecoder prefill/step/reset (mirrors EagleDecoder)"
 # tests/test_mtp_loader.py (append)
 def test_mtp_in_flash_moe_incompatible_set():
     """MTP must be rejected under flash_moe, like eagle/dflash."""
-    from olmlx.engine.model_manager import _FLASH_MOE_INCOMPATIBLE_STRATEGIES
+    from applerum.engine.model_manager import _FLASH_MOE_INCOMPATIBLE_STRATEGIES
 
     assert "mtp" in _FLASH_MOE_INCOMPATIBLE_STRATEGIES
     assert {"dflash", "eagle"} <= _FLASH_MOE_INCOMPATIBLE_STRATEGIES
@@ -851,7 +851,7 @@ def test_mtp_loader_rejects_wrong_model_type(tmp_path, monkeypatch):
     """_load_mtp_decoder rejects a draft repo that isn't a qwen3_5_mtp head."""
     import json
 
-    from olmlx.engine import model_manager as mm
+    from applerum.engine import model_manager as mm
 
     (tmp_path / "config.json").write_text(json.dumps({"model_type": "qwen3_5"}))
     mgr = mm.ModelManager.__new__(mm.ModelManager)
@@ -877,7 +877,7 @@ Expected: FAIL — `_FLASH_MOE_INCOMPATIBLE_STRATEGIES` / `_load_mtp_decoder` no
 
 - [ ] **Step 3: Add the shared constant + extend the two guards**
 
-Near the top of `olmlx/engine/model_manager.py` (module level, after imports), add:
+Near the top of `applerum/engine/model_manager.py` (module level, after imports), add:
 
 ```python
 # Speculative strategies that consume target hidden states / run a
@@ -918,8 +918,8 @@ Add the method near `_load_eagle_decoder`. No per-method flash_moe check is need
         """
         import json
 
-        from olmlx.engine.mtp.decoder import MTPDecoder
-        from olmlx.engine.mtp.draft_model import MTPConfig, load_mtp_draft
+        from applerum.engine.mtp.decoder import MTPDecoder
+        from applerum.engine.mtp.draft_model import MTPConfig, load_mtp_draft
 
         if not spec_config.enabled:
             raise RuntimeError(
@@ -956,7 +956,7 @@ Add the method near `_load_eagle_decoder`. No per-method flash_moe check is need
 
 - [ ] **Step 5: Add the metrics strategy label**
 
-In `olmlx/utils/metrics.py`, add the entry to `_STRATEGY_BY_CLASS` (line 172) so `_strategy_label`/metrics report `mtp`:
+In `applerum/utils/metrics.py`, add the entry to `_STRATEGY_BY_CLASS` (line 172) so `_strategy_label`/metrics report `mtp`:
 
 ```python
 _STRATEGY_BY_CLASS = {
@@ -978,7 +978,7 @@ Expected: PASS (config, draft, loader-dense, decoder, flash_moe-set, wrong-model
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py olmlx/utils/metrics.py tests/test_mtp_loader.py
+git add applerum/engine/model_manager.py applerum/utils/metrics.py tests/test_mtp_loader.py
 git commit -m "feat(mtp): _load_mtp_decoder dispatch, flash_moe exclusivity, metrics label"
 ```
 
@@ -988,7 +988,7 @@ git commit -m "feat(mtp): _load_mtp_decoder dispatch, flash_moe exclusivity, met
 
 **Files:**
 - Create: `tests/test_mtp_integration.py`
-- Possibly modify: `olmlx/engine/mtp/draft_model.py` (flip `concat_hidden_first` if the probe says so)
+- Possibly modify: `applerum/engine/mtp/draft_model.py` (flip `concat_hidden_first` if the probe says so)
 
 This is where "generates correctly" is proven: output **token-identical** to non-speculative greedy **and acceptance > 0.66**. The decoder is exactness-preserving, so the real signal is acceptance. If acceptance is ~0, the wiring is wrong on one of the two remaining unknowns: **concat order** (`concat_hidden_first`) and the **chained-hidden space** (we default to pre-`norm`). The probe resolves them.
 
@@ -1004,8 +1004,8 @@ TARGET = "unsloth/Qwen3.6-27B-MLX-8bit"
 HEAD = "mlx-community/Qwen3.6-27B-MTP-4bit"
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("OLMLX_RUN_MTP_INTEGRATION") != "1",
-    reason="set OLMLX_RUN_MTP_INTEGRATION=1 to run the heavy MTP acceptance test",
+    os.environ.get("APPLERUM_RUN_MTP_INTEGRATION") != "1",
+    reason="set APPLERUM_RUN_MTP_INTEGRATION=1 to run the heavy MTP acceptance test",
 )
 
 
@@ -1034,7 +1034,7 @@ Wire `_generate` to the existing real-model speculative harness — grep `tests/
 
 ```bash
 uv run python -c "from huggingface_hub import snapshot_download as d; d('mlx-community/Qwen3.6-27B-MTP-4bit')"
-OLMLX_RUN_MTP_INTEGRATION=1 uv run pytest tests/test_mtp_integration.py::test_mtp_matches_greedy_and_beats_4b -v -s
+APPLERUM_RUN_MTP_INTEGRATION=1 uv run pytest tests/test_mtp_integration.py::test_mtp_matches_greedy_and_beats_4b -v -s
 ```
 
 Expected (first run): output equals greedy (exactness holds regardless of wiring). Acceptance is the discriminator.
@@ -1052,13 +1052,13 @@ The correct combination jumps to ~0.7–0.85; the others sit near random (<0.1).
 
 - [ ] **Step 4: Re-run to confirm the gate passes**
 
-Run: `OLMLX_RUN_MTP_INTEGRATION=1 uv run pytest tests/test_mtp_integration.py -v -s`
+Run: `APPLERUM_RUN_MTP_INTEGRATION=1 uv run pytest tests/test_mtp_integration.py -v -s`
 Expected: PASS — output == greedy and acceptance > 0.66. Record the measured acceptance in the commit message.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/mtp/draft_model.py tests/test_mtp_integration.py
+git add applerum/engine/mtp/draft_model.py tests/test_mtp_integration.py
 git commit -m "test(mtp): 27B acceptance gate (output==greedy, accept=<MEASURED>)"
 ```
 
@@ -1090,7 +1090,7 @@ Extend `_generate` to accept a `target` argument (default `TARGET`). Ensure the 
 
 ```bash
 uv run python -c "from huggingface_hub import snapshot_download as d; [d(x) for x in ('mlx-community/Qwen3.6-35B-A3B-4bit','mlx-community/Qwen3.6-35B-A3B-MTP-4bit')]"
-OLMLX_RUN_MTP_INTEGRATION=1 uv run pytest tests/test_mtp_integration.py::test_mtp_moe_matches_greedy -v -s
+APPLERUM_RUN_MTP_INTEGRATION=1 uv run pytest tests/test_mtp_integration.py::test_mtp_moe_matches_greedy -v -s
 ```
 
 Expected: PASS — output == greedy; acceptance clearly non-trivial. (The 35B at 4-bit ~18 GB fits in 64 GB with the small MoE head.)
@@ -1111,7 +1111,7 @@ git commit -m "test(mtp): 35B-A3B MoE acceptance (flash_moe off)"
 
 - [ ] **Step 1: Add an `mtp` bullet to the speculative-decoding strategy list**
 
-Under the `OLMLX_SPECULATIVE_STRATEGY` strategies in `CLAUDE.md`, add:
+Under the `APPLERUM_SPECULATIVE_STRATEGY` strategies in `CLAUDE.md`, add:
 
 ```markdown
   - `mtp`: Qwen3.6's **native** multi-token-prediction head (`model_type:
@@ -1133,7 +1133,7 @@ Replace `<MEASURED>` with the Task 8 number.
 
 - [ ] **Step 2: Run the full test suite (no regressions)**
 
-Run: `uv run pytest tests/test_mtp_*.py tests/test_eagle.py tests/test_speculative.py tests/test_registry.py -q` and `uv run ruff check olmlx/engine/mtp olmlx/engine/registry.py olmlx/engine/model_manager.py olmlx/utils/metrics.py && uv run ruff format --check olmlx/engine/mtp`
+Run: `uv run pytest tests/test_mtp_*.py tests/test_eagle.py tests/test_speculative.py tests/test_registry.py -q` and `uv run ruff check applerum/engine/mtp applerum/engine/registry.py applerum/engine/model_manager.py applerum/utils/metrics.py && uv run ruff format --check applerum/engine/mtp`
 Expected: PASS / clean (per the "run ruff before pushing" memory).
 
 - [ ] **Step 3: Commit**

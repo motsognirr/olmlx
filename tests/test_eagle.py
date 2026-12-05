@@ -23,7 +23,7 @@ class TestEagleConfig:
     """Field-by-field validation for the draft config dataclass."""
 
     def test_minimal_fields_construct_cleanly(self):
-        from olmlx.engine.eagle.draft_model import EagleConfig
+        from applerum.engine.eagle.draft_model import EagleConfig
 
         cfg = EagleConfig(
             hidden_size=64,
@@ -43,7 +43,7 @@ class TestEagleConfig:
         assert cfg.block_size == 4
 
     def test_block_size_must_be_positive(self):
-        from olmlx.engine.eagle.draft_model import EagleConfig
+        from applerum.engine.eagle.draft_model import EagleConfig
 
         with pytest.raises(ValueError, match="block_size"):
             EagleConfig(
@@ -63,7 +63,7 @@ class TestEagleConfig:
     def test_kv_head_count_must_divide_attention_heads(self):
         # GQA invariant: num_attention_heads must be a multiple of
         # num_key_value_heads. Same constraint mlx-lm enforces.
-        from olmlx.engine.eagle.draft_model import EagleConfig
+        from applerum.engine.eagle.draft_model import EagleConfig
 
         with pytest.raises(ValueError, match="num_key_value_heads"):
             EagleConfig(
@@ -87,7 +87,7 @@ class TestEagleDraftModelConstruction:
     class."""
 
     def _cfg(self, **overrides):
-        from olmlx.engine.eagle.draft_model import EagleConfig
+        from applerum.engine.eagle.draft_model import EagleConfig
 
         defaults = dict(
             hidden_size=64,
@@ -108,14 +108,14 @@ class TestEagleDraftModelConstruction:
     def test_input_projection_shape(self):
         # The projection takes ``concat([h_target, embed(token)])`` of
         # size ``2 * hidden_size`` and produces ``hidden_size``.
-        from olmlx.engine.eagle.draft_model import EagleDraftModel
+        from applerum.engine.eagle.draft_model import EagleDraftModel
 
         m = EagleDraftModel(self._cfg(hidden_size=64))
         # mlx.nn.Linear stores weights as (out_features, in_features).
         assert m.input_proj.weight.shape == (64, 128)
 
     def test_one_decoder_layer_by_default(self):
-        from olmlx.engine.eagle.draft_model import EagleDraftModel
+        from applerum.engine.eagle.draft_model import EagleDraftModel
 
         m = EagleDraftModel(self._cfg(num_hidden_layers=1))
         assert len(m.layers) == 1
@@ -123,13 +123,13 @@ class TestEagleDraftModelConstruction:
     def test_supports_two_layer_drafts(self):
         # EAGLE-2 uses two layers; the code must support num_layers > 1
         # without architecture changes.
-        from olmlx.engine.eagle.draft_model import EagleDraftModel
+        from applerum.engine.eagle.draft_model import EagleDraftModel
 
         m = EagleDraftModel(self._cfg(num_hidden_layers=2))
         assert len(m.layers) == 2
 
     def test_norm_layer_present(self):
-        from olmlx.engine.eagle.draft_model import EagleDraftModel
+        from applerum.engine.eagle.draft_model import EagleDraftModel
 
         m = EagleDraftModel(self._cfg())
         assert isinstance(m.norm, nn.RMSNorm)
@@ -139,7 +139,7 @@ class TestEagleDraftModelForward:
     """Forward pass shape and value checks against a synthetic target."""
 
     def _cfg_and_model(self, **overrides):
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
         defaults = dict(
             hidden_size=32,
@@ -351,8 +351,8 @@ class _SyntheticTarget(nn.Module):
 
 def _make_decoder(vocab=64, hidden=32, num_layers=3, block_size=2):
     """Construct (decoder, target, draft) with bound weights."""
-    from olmlx.engine.eagle.decoder import EagleDecoder
-    from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+    from applerum.engine.eagle.decoder import EagleDecoder
+    from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
     target = _SyntheticTarget(vocab=vocab, hidden=hidden, num_layers=num_layers)
     cfg = EagleConfig(
@@ -382,8 +382,8 @@ class TestEagleDecoderLifecycle:
         assert decoder._target_layer_id == 3
 
     def test_construction_rejects_zero_block_size(self):
-        from olmlx.engine.eagle.decoder import EagleDecoder
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.decoder import EagleDecoder
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
         target = _SyntheticTarget()
         cfg = EagleConfig(
@@ -509,7 +509,7 @@ class TestEagleDecoderPrefillStep:
         wrapper forces a clean tear-down so the caller has to
         re-``prefill`` to recover.
         """
-        from olmlx.engine.dflash.decoder import _LayerHook, _get_layers
+        from applerum.engine.dflash.decoder import _LayerHook, _get_layers
 
         decoder, target, _ = _make_decoder(block_size=2)
         decoder.prefill(mx.array([[1, 2, 3]], dtype=mx.int32))
@@ -551,7 +551,7 @@ class TestEagleDecoderPrefillStep:
         the instance and Python's descriptor protocol would still
         resolve through the class — this is a more reliable hook.
         """
-        from olmlx.engine.dflash.decoder import _LayerHook, _get_layers
+        from applerum.engine.dflash.decoder import _LayerHook, _get_layers
 
         decoder, target, _ = _make_decoder()
         orig_embed = target.model.embed_tokens
@@ -579,10 +579,10 @@ class TestEagleDecoderPrefillStep:
         would surface this as an ``IndexError`` at the first prefill,
         far from the load site. Reject up front in the constructor.
         """
-        from olmlx.engine.eagle.decoder import EagleDecoder
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.decoder import EagleDecoder
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
-        from olmlx.engine.dflash.decoder import _get_layers
+        from applerum.engine.dflash.decoder import _get_layers
 
         # Real target from ``_make_decoder`` helper; ask it for the
         # layer count rather than hardcoding (the helper may change).
@@ -734,7 +734,7 @@ class TestEagleDecoderGDNPath:
         this; it's a forward-compatibility guard for future cache
         types that might not.
         """
-        from olmlx.engine.eagle import decoder as decoder_mod
+        from applerum.engine.eagle import decoder as decoder_mod
 
         monkeypatch.setattr(decoder_mod, "can_trim_prompt_cache", lambda _: False)
         monkeypatch.setattr(decoder_mod, "_HAS_GDN", True)
@@ -747,8 +747,8 @@ class TestEagleDecoderGDNPath:
             decoder.prefill(mx.array([[1, 2, 3]], dtype=mx.int32))
 
     def test_prefill_installs_capture_when_cache_is_non_trimmable(self, monkeypatch):
-        from olmlx.engine import spec_decoder_base as base_mod
-        from olmlx.engine.eagle import decoder as decoder_mod
+        from applerum.engine import spec_decoder_base as base_mod
+        from applerum.engine.eagle import decoder as decoder_mod
 
         # Fake ``can_trim_prompt_cache`` to claim the cache is non-
         # trim-able.
@@ -807,8 +807,8 @@ class TestEagleDecoderGDNPath:
         # ``buffer.clear()`` before the verify forward and
         # ``capture.rollback_single(...)`` instead of
         # ``trim_prompt_cache`` for the target cache.
-        from olmlx.engine import spec_decoder_base as base_mod
-        from olmlx.engine.eagle import decoder as decoder_mod
+        from applerum.engine import spec_decoder_base as base_mod
+        from applerum.engine.eagle import decoder as decoder_mod
 
         monkeypatch.setattr(decoder_mod, "can_trim_prompt_cache", lambda _: False)
         monkeypatch.setattr(decoder_mod, "_HAS_GDN", True)
@@ -905,7 +905,7 @@ class TestEagleDecoderChunkedPrefill:
     on long agentic prompts."""
 
     def test_prefill_subchunks_long_prefix(self, monkeypatch):
-        from olmlx.engine import speculative
+        from applerum.engine import speculative
 
         monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 4)
 
@@ -933,7 +933,7 @@ class TestEagleDecoderChunkedPrefill:
     def test_prefill_honors_cancel_event(self):
         """A cancel_event set before prefill aborts with PrefillCancelled
         and leaves the decoder reset (caches dropped, target un-patched)."""
-        from olmlx.engine.speculative import PrefillCancelled
+        from applerum.engine.speculative import PrefillCancelled
 
         decoder, _, _ = _make_decoder()
         cancel = threading.Event()

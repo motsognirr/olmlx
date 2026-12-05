@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.chat.builtin_tools import BuiltinToolManager, _resolve_path
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
-from olmlx.chat.tool_safety import ToolPolicy
-from olmlx.config import Settings
-from olmlx.engine.agent.orchestrator import AgentContext
-from olmlx.engine.agent.service import AgentService
-from olmlx.engine.agent.store import AgentStore
+from applerum.chat.builtin_tools import BuiltinToolManager, _resolve_path
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
+from applerum.chat.tool_safety import ToolPolicy
+from applerum.config import Settings
+from applerum.engine.agent.orchestrator import AgentContext
+from applerum.engine.agent.service import AgentService
+from applerum.engine.agent.store import AgentStore
 
 
 # --------------------------------------------------------------------------
@@ -235,7 +235,7 @@ class TestToolSafetyJudge:
         svc = _service(store, tmp_path)
         judge = svc._make_tool_safety_judge("m", "goal")
         monkeypatch.setattr(
-            "olmlx.engine.inference.generate_chat", _fake_generate_chat("ALLOW")
+            "applerum.engine.inference.generate_chat", _fake_generate_chat("ALLOW")
         )
         assert await judge("bash", {"command": "ls"}, None) is True
 
@@ -244,7 +244,7 @@ class TestToolSafetyJudge:
         svc = _service(store, tmp_path)
         judge = svc._make_tool_safety_judge("m", "goal")
         monkeypatch.setattr(
-            "olmlx.engine.inference.generate_chat", _fake_generate_chat("DENY")
+            "applerum.engine.inference.generate_chat", _fake_generate_chat("DENY")
         )
         assert await judge("bash", {"command": "rm -rf /"}, None) is False
 
@@ -263,7 +263,7 @@ class TestToolSafetyJudge:
 
             return gen()
 
-        monkeypatch.setattr("olmlx.engine.inference.generate_chat", fake)
+        monkeypatch.setattr("applerum.engine.inference.generate_chat", fake)
         assert await judge("bash", {"command": "rm -rf /"}, None) is False
 
     @pytest.mark.asyncio
@@ -271,7 +271,7 @@ class TestToolSafetyJudge:
         svc = _service(store, tmp_path)
         judge = svc._make_tool_safety_judge("m", "goal")
         monkeypatch.setattr(
-            "olmlx.engine.inference.generate_chat", _fake_generate_chat("maybe?")
+            "applerum.engine.inference.generate_chat", _fake_generate_chat("maybe?")
         )
         assert await judge("bash", {"command": "ls"}, None) is False
 
@@ -280,7 +280,7 @@ class TestToolSafetyJudge:
         svc = _service(store, tmp_path)
         judge = svc._make_tool_safety_judge("m", "goal")
         monkeypatch.setattr(
-            "olmlx.engine.inference.generate_chat",
+            "applerum.engine.inference.generate_chat",
             _fake_generate_chat("ALLOW", raise_exc=True),
         )
         assert await judge("bash", {"command": "ls"}, None) is False

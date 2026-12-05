@@ -1,4 +1,4 @@
-# olmlx agentic software factory
+# applerum agentic software factory
 
 A mostly-autonomous loop that turns problems into merged fixes. The **only**
 routine manual step is approving a plan.

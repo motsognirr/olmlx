@@ -37,14 +37,14 @@ Scenario(
     name="dflash",
     description="DFlash block-diffusion speculative decoding",
     env_overrides={
-        "OLMLX_SPECULATIVE": "true",
-        "OLMLX_SPECULATIVE_STRATEGY": "dflash",
+        "APPLERUM_SPECULATIVE": "true",
+        "APPLERUM_SPECULATIVE_STRATEGY": "dflash",
     },
     should_skip=_requires_speculative_draft,
 ),
 ```
 
-The existing `speculative` scenario sets `OLMLX_SPECULATIVE=true` but inherits `OLMLX_SPECULATIVE_STRATEGY` from the environment (defaulting to `classic`). The new scenario pins the strategy, making bench results unambiguous and enabling targeted `--scenarios dflash` runs for any future DFlash target.
+The existing `speculative` scenario sets `APPLERUM_SPECULATIVE=true` but inherits `APPLERUM_SPECULATIVE_STRATEGY` from the environment (defaulting to `classic`). The new scenario pins the strategy, making bench results unambiguous and enabling targeted `--scenarios dflash` runs for any future DFlash target.
 
 ---
 
@@ -53,7 +53,7 @@ The existing `speculative` scenario sets `OLMLX_SPECULATIVE=true` but inherits `
 After the bug fixes, train with `--self-generate` (the upstream recipe; empirically decisive for acceptance vs ground-truth training):
 
 ```bash
-uv run olmlx dflash prepare mlx-community/gemma-4-31b-it-4bit \
+uv run applerum dflash prepare mlx-community/gemma-4-31b-it-4bit \
   --self-generate \
   --selfgen-seqs 1500 \
   --selfgen-max-new 640 \
@@ -64,7 +64,7 @@ uv run olmlx dflash prepare mlx-community/gemma-4-31b-it-4bit \
 
 Default values kept for `--num-hidden-layers 5`, `--num-target-layers 5`, `--lr 5e-4` (paper values). `--distill` is incompatible with `--self-generate` and is omitted.
 
-**Output:** `~/.olmlx/models/mlx-community_gemma-4-31b-it-4bit/dflash/`  
+**Output:** `~/.applerum/models/mlx-community_gemma-4-31b-it-4bit/dflash/`  
 **Estimated time:** ~1–2 hrs on M4 Pro (1500-seq self-generate phase + 2000 training steps)
 
 ---
@@ -84,13 +84,13 @@ After training, wire the draft via `models.json`:
 Run both scenarios in sequence:
 
 ```bash
-uv run olmlx bench run mlx-community/gemma-4-31b-it-4bit --scenarios baseline,dflash
+uv run applerum bench run mlx-community/gemma-4-31b-it-4bit --scenarios baseline,dflash
 ```
 
 Then compare:
 
 ```bash
-uv run olmlx bench compare <baseline-timestamp> <dflash-timestamp>
+uv run applerum bench compare <baseline-timestamp> <dflash-timestamp>
 ```
 
 The bench worker inherits the models.json config, so the draft wires up automatically. Success metrics: tok/s speedup (target ≥ 1.5×), TTFT overhead acceptable (< 20% increase).
@@ -101,7 +101,7 @@ The bench worker inherits the models.json config, so the draft wires up automati
 
 | File | Change |
 |------|--------|
-| `olmlx/engine/dflash/prepare.py` | Fix `rope_theta` extraction for per-attention-type `rope_parameters`; propagate `final_logit_softcapping` to `DraftConfig` |
-| `olmlx/bench/scenarios.py` | Add `dflash` scenario after `speculative` |
+| `applerum/engine/dflash/prepare.py` | Fix `rope_theta` extraction for per-attention-type `rope_parameters`; propagate `final_logit_softcapping` to `DraftConfig` |
+| `applerum/bench/scenarios.py` | Add `dflash` scenario after `speculative` |
 
 No new tests needed: the existing `test_build_draft_config_*` suite covers `_build_draft_config`; adding a Gemma4-shaped fixture case pins the fix. The `dflash` scenario is covered by the existing `test_bench_scenarios.py` pattern.

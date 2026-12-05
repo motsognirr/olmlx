@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.model_manager."""
+"""Tests for applerum.engine.model_manager."""
 
 import asyncio
 import json
@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.config import FlashMoeConfig
-from olmlx.engine.model_manager import (
+from applerum.config import FlashMoeConfig
+from applerum.engine.model_manager import (
     LoadedModel,
     ModelLoadTimeoutError,
     ModelManager,
@@ -20,8 +20,8 @@ from olmlx.engine.model_manager import (
     _ensure_tokenizer_eos_in_stops,
     parse_keep_alive,
 )
-from olmlx.engine.registry import ModelConfig, SpeculativeConfig
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.engine.registry import ModelConfig, SpeculativeConfig
+from applerum.engine.template_caps import TemplateCaps
 
 
 class TestParseKeepAlive:
@@ -51,7 +51,7 @@ class TestParseKeepAlive:
 
     @pytest.mark.parametrize("value", ["invalid", "1d", "abc123", ""])
     def test_invalid_format_warns_and_defaults(self, value, caplog):
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.loaded_model"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.loaded_model"):
             assert parse_keep_alive(value) == 300.0  # default
         assert "Invalid keep_alive format" in caplog.text
 
@@ -114,7 +114,7 @@ class TestCloseLoadedModelGrammarDrop:
         """
         drop_calls: list[Any] = []
         monkeypatch.setattr(
-            "olmlx.engine.grammar.drop_for_tokenizer", drop_calls.append
+            "applerum.engine.grammar.drop_for_tokenizer", drop_calls.append
         )
         vlm_store = MagicMock()
         vlm_store.clear.side_effect = RuntimeError("vlm clear boom")
@@ -137,7 +137,7 @@ class TestCloseLoadedModelGrammarDrop:
         """Defense in depth: even if all guarded steps fail, the drop runs."""
         drop_calls: list[Any] = []
         monkeypatch.setattr(
-            "olmlx.engine.grammar.drop_for_tokenizer", drop_calls.append
+            "applerum.engine.grammar.drop_for_tokenizer", drop_calls.append
         )
         weight_store = MagicMock()
         weight_store.close.side_effect = RuntimeError("ws boom")
@@ -187,7 +187,7 @@ class TestModelManager:
 
     @pytest.mark.asyncio
     async def test_unload_active_refs_raises(self, mock_manager):
-        from olmlx.engine.model_manager import ActiveRequestsError
+        from applerum.engine.model_manager import ActiveRequestsError
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.active_refs = 1
@@ -239,7 +239,7 @@ class TestModelManager:
             return await original_to_thread(fn, *args, **kwargs)
 
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.asyncio.to_thread", _tracking_to_thread
+            "applerum.engine.model_manager.asyncio.to_thread", _tracking_to_thread
         )
 
         result = await mock_manager.unload("qwen3")
@@ -314,9 +314,11 @@ class TestModelManager:
         the already-registered model with fully-configured cache flags."""
         import asyncio
 
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 10)
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.mx.metal.is_available", lambda: True
+            "applerum.engine.model_manager.settings.max_loaded_models", 10
+        )
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.mx.metal.is_available", lambda: True
         )
         manager = ModelManager(registry, mock_store)
 
@@ -347,18 +349,18 @@ class TestModelManager:
             ),
             patch.object(manager, "_flush_metal", new_callable=AsyncMock),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.gc.collect"),
         ):
             task1 = asyncio.ensure_future(manager.ensure_loaded("qwen3"))
 
@@ -394,11 +396,13 @@ class TestModelManager:
         active_refs == 0 check in unload() rejects the close."""
         import asyncio
 
-        from olmlx.engine.model_manager import ActiveRequestsError
+        from applerum.engine.model_manager import ActiveRequestsError
 
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 10)
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.mx.metal.is_available", lambda: True
+            "applerum.engine.model_manager.settings.max_loaded_models", 10
+        )
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.mx.metal.is_available", lambda: True
         )
         manager = ModelManager(registry, mock_store)
 
@@ -428,18 +432,18 @@ class TestModelManager:
             patch.object(manager, "_flush_metal", new_callable=AsyncMock),
             patch.object(manager, "_close_loaded_model"),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * 1024**3,
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.gc.collect"),
         ):
             # Caller asks for a pin.
             load_task = asyncio.ensure_future(manager.ensure_loaded("qwen3", pin=True))
@@ -487,7 +491,9 @@ class TestModelManager:
 
     @pytest.mark.asyncio
     async def test_ensure_loaded_evicts_lru(self, registry, mock_store, monkeypatch):
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
 
         # Pre-load a model
@@ -536,7 +542,9 @@ class TestModelManager:
     ):
         """When eviction pops some victims then fails (all remaining models in
         use), the already-popped victims must be closed, not leaked (#626)."""
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
         closed: list[str] = []
         manager._close_loaded_model = lambda lm: closed.append(lm.name)  # type: ignore[assignment]
@@ -595,8 +603,8 @@ class TestModelManager:
 class TestResolveDraftPath:
     """``_resolve_draft_path`` accepts both HF repo ids and local paths.
 
-    Operators training drafts via ``olmlx dflash prepare`` end up with a
-    directory under ``~/.olmlx/models/<target>/dflash/`` and configure
+    Operators training drafts via ``applerum dflash prepare`` end up with a
+    directory under ``~/.applerum/models/<target>/dflash/`` and configure
     ``--speculative-draft-model /abs/path/to/dflash``. Without
     short-circuiting local paths, the resolver passes the absolute path
     into ``store.ensure_downloaded`` → ``huggingface_hub.HfApi`` →
@@ -970,7 +978,7 @@ class TestDetectModelKind:
         module mlx-lm doesn't ship (e.g. Qwen3.6's ``qwen3_5_moe_text``),
         but the top-level ``model_type`` does (``qwen3_5_moe``). The
         discriminator should fall back to the top-level type instead of
-        raising — otherwise olmlx serve refuses to load any
+        raising — otherwise applerum serve refuses to load any
         ``_text``-suffixed hybrid VLM, even though ``mlx_lm.load()`` (which
         the rest of the engine actually uses) handles them via the
         top-level type without issue.
@@ -1160,18 +1168,18 @@ class TestGemma4UnifiedTextLoader:
         (d / "config.json").write_text(json.dumps(cfg))
 
     def test_dispatch_missing_config(self, tmp_path):
-        from olmlx.engine.model_manager import _maybe_load_gemma4_unified_text
+        from applerum.engine.model_manager import _maybe_load_gemma4_unified_text
 
         assert _maybe_load_gemma4_unified_text(str(tmp_path)) is None
 
     def test_dispatch_skips_non_unified(self, tmp_path):
-        from olmlx.engine.model_manager import _maybe_load_gemma4_unified_text
+        from applerum.engine.model_manager import _maybe_load_gemma4_unified_text
 
         self._write_config(tmp_path, {"model_type": "gemma4", "vision_config": {}})
         assert _maybe_load_gemma4_unified_text(str(tmp_path)) is None
 
     def test_dispatch_skips_unified_non_text(self, tmp_path):
-        from olmlx.engine.model_manager import _maybe_load_gemma4_unified_text
+        from applerum.engine.model_manager import _maybe_load_gemma4_unified_text
 
         self._write_config(
             tmp_path,
@@ -1183,7 +1191,7 @@ class TestGemma4UnifiedTextLoader:
         assert _maybe_load_gemma4_unified_text(str(tmp_path)) is None
 
     def test_dispatch_invokes_loader_for_unified_text(self, tmp_path, monkeypatch):
-        import olmlx.engine.model_manager as mm
+        import applerum.engine.model_manager as mm
 
         self._write_config(
             tmp_path,
@@ -1200,7 +1208,7 @@ class TestGemma4UnifiedTextLoader:
             called["cfg"] = cfg
             return sentinel
 
-        import olmlx.engine.model_load_utils as mlu
+        import applerum.engine.model_load_utils as mlu
 
         monkeypatch.setattr(mlu, "_load_gemma4_unified_text", fake_loader)
         result = mm._maybe_load_gemma4_unified_text(str(tmp_path))
@@ -1225,7 +1233,7 @@ class TestQuantizeLanguageTower:
         import mlx.nn as nn
         from mlx.utils import tree_flatten
 
-        from olmlx.engine.model_manager import _quantize_language_tower
+        from applerum.engine.model_manager import _quantize_language_tower
 
         class Tower(nn.Module):
             def __init__(self):
@@ -1269,7 +1277,7 @@ class TestQuantizeLanguageTower:
         import mlx.nn as nn
         from mlx.utils import tree_flatten
 
-        from olmlx.engine.model_manager import _quantize_language_tower
+        from applerum.engine.model_manager import _quantize_language_tower
 
         class Tower(nn.Module):
             def __init__(self):
@@ -1300,7 +1308,7 @@ class TestProbeCacheCapabilities:
     promoted to WARNING + non-persistable default in issue #284."""
 
     def _make_lm(self):
-        from olmlx.engine.model_manager import LoadedModel
+        from applerum.engine.model_manager import LoadedModel
 
         lm = LoadedModel(
             name="probe-test:latest",
@@ -1487,7 +1495,7 @@ class TestProbeCacheCapabilities:
                 "mlx_lm.models.cache.make_prompt_cache",
                 return_value=[_FakeRotating(), _FakeRotating()],
             ),
-            caplog.at_level(logging.INFO, logger="olmlx.engine.model_manager"),
+            caplog.at_level(logging.INFO, logger="applerum.engine.model_manager"),
             patch.object(manager, "_flush_metal", new_callable=AsyncMock) as mock_flush,
         ):
             await manager._probe_cache_capabilities(lm)
@@ -1525,7 +1533,7 @@ class TestProbeCacheCapabilities:
                 "mlx_lm.models.cache.make_prompt_cache",
                 return_value=[_FakeArrays(), _FakeArrays()],
             ),
-            caplog.at_level(logging.INFO, logger="olmlx.engine.model_manager"),
+            caplog.at_level(logging.INFO, logger="applerum.engine.model_manager"),
             patch.object(manager, "_flush_metal", new_callable=AsyncMock) as mock_flush,
         ):
             await manager._probe_cache_capabilities(lm)
@@ -1619,7 +1627,7 @@ class TestProbeCacheCapabilities:
                 "mlx_lm.models.cache.make_prompt_cache",
                 side_effect=RuntimeError("simulated probe failure"),
             ),
-            caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"),
+            caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"),
             patch.object(manager, "_flush_metal", new_callable=AsyncMock) as mock_flush,
         ):
             await manager._probe_cache_capabilities(lm)
@@ -2205,7 +2213,7 @@ class TestLoadModel:
             mock_mlx_lm.load.return_value = (mock_model, mock_tokenizer)
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                    "applerum.engine.model_manager.fuse_switch_glu_layers",
                     return_value=0,
                 ) as mock_fuse:
                     manager._load_model("test/path", **load_kwargs)
@@ -2235,7 +2243,7 @@ class TestLoadModel:
                 mock_mlx_lm.load.return_value = (MagicMock(), mock_tokenizer)
                 with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                     with patch(
-                        "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                        "applerum.engine.model_manager.fuse_switch_glu_layers",
                         side_effect=lambda m, **_kw: order.append("fuse") or 0,
                     ):
                         manager._load_model("test/path", weight_quant_str="hqq:4")
@@ -2260,11 +2268,11 @@ class TestLoadModel:
             mock_mlx_lm.load.return_value = (MagicMock(), mock_tokenizer)
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                    "applerum.engine.model_manager.fuse_switch_glu_layers",
                     side_effect=fake_fuse,
                 ):
                     with patch(
-                        "olmlx.engine.model_manager.mx.clear_cache",
+                        "applerum.engine.model_manager.mx.clear_cache",
                         side_effect=lambda: lock_held.append(
                             manager._flush_thread_lock.locked()
                         ),
@@ -2284,7 +2292,7 @@ class TestLoadModel:
             mock_mlx_lm.load.return_value = (mock_model, mock_tokenizer)
             with patch.dict("sys.modules", {"mlx_lm": mock_mlx_lm}):
                 with patch(
-                    "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                    "applerum.engine.model_manager.fuse_switch_glu_layers",
                     side_effect=RuntimeError("concat failed"),
                 ):
                     with caplog.at_level("WARNING"):
@@ -2299,7 +2307,7 @@ class TestLoadModel:
         tok.chat_template = None
         with patch.object(manager, "_detect_model_kind", return_value="vlm"):
             with patch(
-                "olmlx.engine.vlm_load.load_vlm", return_value=(MagicMock(), tok)
+                "applerum.engine.vlm_load.load_vlm", return_value=(MagicMock(), tok)
             ) as load_vlm:
                 with patch.object(
                     manager,
@@ -2307,7 +2315,7 @@ class TestLoadModel:
                     return_value=(MagicMock(), tok, lm_result_is_vlm, TemplateCaps()),
                 ) as text_load:
                     with patch(
-                        "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                        "applerum.engine.model_manager.fuse_switch_glu_layers",
                         return_value=0,
                     ):
                         _, _, is_vlm, _, _ = manager._load_model(
@@ -2365,7 +2373,7 @@ class TestLoadModel:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.model_load_timeout", None
         )
         manager = self._make_manager(registry, mock_store)
         manager.registry.resolve = MagicMock(  # type: ignore[method-assign]
@@ -2391,7 +2399,7 @@ class TestLoadModel:
         self, registry, mock_store, monkeypatch, per_model
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.moe_gate_up_fusion", not per_model
+            "applerum.engine.model_manager.settings.moe_gate_up_fusion", not per_model
         )
         manager = self._make_manager(registry, mock_store)
         _, mock_fuse = self._load_text_capturing_fusion(
@@ -2414,7 +2422,7 @@ class TestLoadModel:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.model_load_timeout", None
         )
         manager = self._make_manager(registry, mock_store)
         manager.registry.resolve = MagicMock(  # type: ignore[method-assign]
@@ -2439,7 +2447,7 @@ class TestLoadModel:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.moe_gate_up_fusion", False
+            "applerum.engine.model_manager.settings.moe_gate_up_fusion", False
         )
         manager = self._make_manager(registry, mock_store)
         _, mock_fuse = self._load_text_capturing_fusion(manager, mock_store)
@@ -2462,7 +2470,7 @@ class TestLoadModel:
                 return_value=(MagicMock(), MagicMock(), True, TemplateCaps()),
             ):
                 with patch(
-                    "olmlx.engine.model_manager.fuse_switch_glu_layers",
+                    "applerum.engine.model_manager.fuse_switch_glu_layers",
                     return_value=0,
                 ) as mock_fuse:
                     manager._load_model("test/path")
@@ -2530,15 +2538,15 @@ class TestFlashMoeVlmFallback:
             "sys.modules", {"mlx_lm": mock_mlx_lm, "mlx_vlm": mock_mlx_vlm}
         ):
             with patch(
-                "olmlx.engine.model_manager._load_with_model_type_fallback",
+                "applerum.engine.model_manager._load_with_model_type_fallback",
                 side_effect=ValueError("Model type gemma4 not supported."),
             ):
                 with patch(
-                    "olmlx.engine.flash.flash_moe_model.FlashMoeModelWrapper",
+                    "applerum.engine.flash.flash_moe_model.FlashMoeModelWrapper",
                     return_value=mock_wrapped,
                 ):
                     with patch(
-                        "olmlx.engine.flash.moe_weight_store.FlashMoeWeightStore"
+                        "applerum.engine.flash.moe_weight_store.FlashMoeWeightStore"
                     ):
                         model, tokenizer, is_vlm, caps = manager._load_flash_moe_model(
                             "test/moe-vlm",
@@ -2583,15 +2591,15 @@ class TestFlashMoeVlmFallback:
 
         with patch.dict("sys.modules", {"mlx_vlm": mock_mlx_vlm}):
             with patch(
-                "olmlx.engine.model_manager._load_with_model_type_fallback",
+                "applerum.engine.model_manager._load_with_model_type_fallback",
                 side_effect=ValueError("Model type gemma4 not supported."),
             ):
                 with patch(
-                    "olmlx.engine.flash.flash_moe_model.FlashMoeModelWrapper",
+                    "applerum.engine.flash.flash_moe_model.FlashMoeModelWrapper",
                     side_effect=capture_wrapper,
                 ):
                     with patch(
-                        "olmlx.engine.flash.moe_weight_store.FlashMoeWeightStore"
+                        "applerum.engine.flash.moe_weight_store.FlashMoeWeightStore"
                     ):
                         _, tokenizer, is_vlm, _ = manager._load_flash_moe_model(
                             "test/moe-vlm2",
@@ -2619,14 +2627,16 @@ class TestFlashMoeVlmFallback:
         mock_tokenizer.chat_template = None
 
         with patch(
-            "olmlx.engine.model_manager._load_with_model_type_fallback",
+            "applerum.engine.model_manager._load_with_model_type_fallback",
             return_value=(mock_model, mock_tokenizer),
         ):
             with patch(
-                "olmlx.engine.flash.flash_moe_model.FlashMoeModelWrapper",
+                "applerum.engine.flash.flash_moe_model.FlashMoeModelWrapper",
                 return_value=MagicMock(),
             ):
-                with patch("olmlx.engine.flash.moe_weight_store.FlashMoeWeightStore"):
+                with patch(
+                    "applerum.engine.flash.moe_weight_store.FlashMoeWeightStore"
+                ):
                     model, tokenizer, is_vlm, caps = manager._load_flash_moe_model(
                         "test/moe-text",
                         str(mock_store.local_path("test/moe-text")),
@@ -2646,7 +2656,7 @@ class TestModelLoadTimeout:
     async def test_timeout_fires_on_slow_load(self, registry, mock_store, monkeypatch):
         """When _load_model takes longer than the timeout, raise TimeoutError."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2657,25 +2667,27 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_load),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
-            with pytest.raises(ModelLoadTimeoutError, match="OLMLX_MODEL_LOAD_TIMEOUT"):
+            with pytest.raises(
+                ModelLoadTimeoutError, match="APPLERUM_MODEL_LOAD_TIMEOUT"
+            ):
                 await manager.ensure_loaded("qwen3")
 
     @pytest.mark.asyncio
     async def test_no_timeout_by_default(self, registry, mock_store, monkeypatch):
         """With default None timeout, fast loads succeed normally."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.model_load_timeout", None
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2692,20 +2704,20 @@ class TestModelLoadTimeout:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, int(total_ram * 0.50)],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -2715,7 +2727,7 @@ class TestModelLoadTimeout:
     async def test_timeout_allows_fast_loads(self, registry, mock_store, monkeypatch):
         """With a generous timeout, fast loads succeed."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 10.0
+            "applerum.engine.model_manager.settings.model_load_timeout", 10.0
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2732,20 +2744,20 @@ class TestModelLoadTimeout:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, int(total_ram * 0.50)],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -2755,7 +2767,7 @@ class TestModelLoadTimeout:
     async def test_cleanup_on_timeout(self, registry, mock_store, monkeypatch):
         """On timeout, gc.collect and mx.clear_cache are called, model not in _loaded."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2766,16 +2778,16 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_load),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect") as mock_gc,
-            patch("olmlx.engine.model_manager.mx.clear_cache") as mock_clear,
-            patch("olmlx.engine.model_manager.mx.synchronize") as mock_sync,
+            patch("applerum.engine.model_manager.gc.collect") as mock_gc,
+            patch("applerum.engine.model_manager.mx.clear_cache") as mock_clear,
+            patch("applerum.engine.model_manager.mx.synchronize") as mock_sync,
         ):
             with pytest.raises(TimeoutError):
                 await manager.ensure_loaded("qwen3")
@@ -2793,7 +2805,7 @@ class TestModelLoadTimeout:
     ):
         """After timeout, a deferred task cleans up GPU memory when the thread finishes."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2804,16 +2816,16 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_load),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect") as mock_gc,
-            patch("olmlx.engine.model_manager.mx.clear_cache") as mock_clear,
-            patch("olmlx.engine.model_manager.mx.synchronize") as mock_sync,
+            patch("applerum.engine.model_manager.gc.collect") as mock_gc,
+            patch("applerum.engine.model_manager.mx.clear_cache") as mock_clear,
+            patch("applerum.engine.model_manager.mx.synchronize") as mock_sync,
         ):
             with pytest.raises(TimeoutError):
                 await manager.ensure_loaded("qwen3")
@@ -2839,7 +2851,7 @@ class TestModelLoadTimeout:
     ):
         """Retrying after timeout waits for deferred cleanup before starting new load."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2857,20 +2869,20 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_then_fast),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, 1 * self.GB, int(total_ram * 0.50)],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             # First call times out
             with pytest.raises(TimeoutError):
@@ -2881,7 +2893,7 @@ class TestModelLoadTimeout:
 
             # Retry — should wait for cleanup to finish, then load fresh
             monkeypatch.setattr(
-                "olmlx.engine.model_manager.settings.model_load_timeout", None
+                "applerum.engine.model_manager.settings.model_load_timeout", None
             )
             lm = await manager.ensure_loaded("qwen3")
             assert lm.name == "qwen3:latest"
@@ -2900,9 +2912,11 @@ class TestModelLoadTimeout:
         by checking completion order (no timing dependency).
         """
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 2)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 2
+        )
         manager = ModelManager(registry, mock_store)
 
         call_count = 0
@@ -2923,27 +2937,27 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_then_fast),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_before, mem_after, mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             # Timeout on qwen3 — orphaned thread runs for ~0.5s
             with pytest.raises(TimeoutError):
                 await manager.ensure_loaded("qwen3")
 
             monkeypatch.setattr(
-                "olmlx.engine.model_manager.settings.model_load_timeout", None
+                "applerum.engine.model_manager.settings.model_load_timeout", None
             )
 
             # Launch qwen3 retry (waits for cleanup) AND llama3 load
@@ -2971,7 +2985,7 @@ class TestModelLoadTimeout:
     ):
         """If gc.collect raises inside _cleanup, _pending_cleanups is still cleared."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -2991,19 +3005,19 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_load),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
             patch(
-                "olmlx.engine.model_manager.gc.collect",
+                "applerum.engine.model_manager.gc.collect",
                 side_effect=gc_collect_that_fails_second_time,
             ),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(ModelLoadTimeoutError):
                 await manager.ensure_loaded("qwen3")
@@ -3024,7 +3038,7 @@ class TestModelLoadTimeout:
     async def test_stop_cancels_load_task(self, registry, mock_store, monkeypatch):
         """stop() cancels the underlying load_task when cancelling cleanup tasks."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -3035,16 +3049,16 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=very_slow_load),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(ModelLoadTimeoutError):
                 await manager.ensure_loaded("qwen3")
@@ -3063,7 +3077,7 @@ class TestModelLoadTimeout:
     ):
         """Timeout raises ModelLoadTimeoutError (not plain TimeoutError)."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.1
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.1
         )
         manager = ModelManager(registry, mock_store)
 
@@ -3074,16 +3088,16 @@ class TestModelLoadTimeout:
         with (
             patch.object(manager, "_load_model", side_effect=slow_load),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(ModelLoadTimeoutError):
                 await manager.ensure_loaded("qwen3")
@@ -3099,7 +3113,7 @@ class TestModelLoadTimeout:
         are actually reclaimable.
         """
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 10.0
+            "applerum.engine.model_manager.settings.model_load_timeout", 10.0
         )
         manager = ModelManager(registry, mock_store)
 
@@ -3118,20 +3132,20 @@ class TestModelLoadTimeout:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect") as mock_gc,
-            patch("olmlx.engine.model_manager.mx.clear_cache") as mock_clear,
-            patch("olmlx.engine.model_manager.mx.synchronize") as mock_sync,
+            patch("applerum.engine.model_manager.gc.collect") as mock_gc,
+            patch("applerum.engine.model_manager.mx.clear_cache") as mock_clear,
+            patch("applerum.engine.model_manager.mx.synchronize") as mock_sync,
         ):
             with pytest.raises(MemoryError):
                 await manager.ensure_loaded("qwen3")
@@ -3280,7 +3294,9 @@ class TestEnsureTokenizerEosInStops:
         # Scope caplog to our logger to avoid spurious failures from unrelated
         # WARNING-level emissions (e.g. deprecation notices from pytest plugins).
         tok = _FakeTokenizerWrapper(inner_eos=None, stops={151643})
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_load_utils"):
+        with caplog.at_level(
+            logging.WARNING, logger="applerum.engine.model_load_utils"
+        ):
             _ensure_tokenizer_eos_in_stops(tok)
         assert tok.eos_token_ids == {151643}
         assert not caplog.records, f"unexpected warnings: {caplog.records}"
@@ -3298,7 +3314,7 @@ class TestEnsureTokenizerEosInStops:
         # also DEBUG-log so a future mlx-lm change of the stop-set type is
         # discoverable rather than silently disabling the workaround.
         tok = _FakeTokenizerWrapper(inner_eos=151645, stops=None)
-        with caplog.at_level(logging.DEBUG, logger="olmlx.engine.model_load_utils"):
+        with caplog.at_level(logging.DEBUG, logger="applerum.engine.model_load_utils"):
             _ensure_tokenizer_eos_in_stops(tok)
         assert tok.eos_token_ids is None
         assert any("not set" in r.message for r in caplog.records)
@@ -3309,7 +3325,7 @@ class TestEnsureTokenizerEosInStops:
         # discoverable without spamming WARNING for deliberate variants.
         tok = _FakeTokenizerWrapper(inner_eos=151645, stops={151643})
         del tok._tokenizer
-        with caplog.at_level(logging.DEBUG, logger="olmlx.engine.model_load_utils"):
+        with caplog.at_level(logging.DEBUG, logger="applerum.engine.model_load_utils"):
             _ensure_tokenizer_eos_in_stops(tok)
         assert tok.eos_token_ids == {151643}
         assert any("not accessible" in r.message for r in caplog.records)
@@ -3319,7 +3335,9 @@ class TestEnsureTokenizerEosInStops:
         # branch or promotes/demotes its log level.
         tok = _FakeTokenizerWrapper(inner_eos=None, stops={151643})
         tok._tokenizer.eos_token_id = 3.14  # float: not int, list, or None
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_load_utils"):
+        with caplog.at_level(
+            logging.WARNING, logger="applerum.engine.model_load_utils"
+        ):
             _ensure_tokenizer_eos_in_stops(tok)
         assert tok.eos_token_ids == {151643}  # unchanged
         assert any("unexpected type" in r.message for r in caplog.records)
@@ -3335,7 +3353,7 @@ class TestLoadWithModelTypeFallbackEosFix:
     """Issue #308: _load_with_model_type_fallback must augment stop tokens."""
 
     def test_main_path_augments_stops(self, tmp_path):
-        from olmlx.engine.model_manager import _load_with_model_type_fallback
+        from applerum.engine.model_manager import _load_with_model_type_fallback
 
         (tmp_path / "config.json").write_text("{}")
 
@@ -3352,7 +3370,7 @@ class TestLoadWithModelTypeFallbackEosFix:
         # When mlx_lm.load raises "parameters not in model", flash/prepare's
         # strict-fallback branch reloads via load_model + load_tokenizer; the
         # EOS augmentation must still run after that branch.
-        from olmlx.engine.flash.prepare import (
+        from applerum.engine.flash.prepare import (
             _STRICT_LOAD_ERROR,
             load_model_with_strict_fallback,
         )
@@ -3376,7 +3394,7 @@ class TestLoadWithModelTypeFallbackEosFix:
         # mlx_lm.load() directly via load_model_with_strict_fallback. That
         # path must also apply the EOS workaround — otherwise Flash-mode
         # Qwen2.5-Coder-1.5B-Instruct would still leak <|im_end|>.
-        from olmlx.engine.flash.prepare import load_model_with_strict_fallback
+        from applerum.engine.flash.prepare import load_model_with_strict_fallback
 
         tok = _FakeTokenizerWrapper(inner_eos=151645, stops={151643})
         mock_mlx_lm = MagicMock()
@@ -3398,7 +3416,7 @@ class TestLoadWithModelTypeFallbackEosFix:
         # exercising the fallback.
         import transformers.models.auto.configuration_auto as auto_cfg
 
-        from olmlx.engine.model_manager import _load_with_model_type_fallback
+        from applerum.engine.model_manager import _load_with_model_type_fallback
 
         original_cfg = {"model_type": "fakemodel2", "eos_token_id": 151643}
         (tmp_path / "config.json").write_text(json.dumps(original_cfg))
@@ -3433,11 +3451,11 @@ class TestFlashLoadFailureCleanup:
     def test_wrapper_build_failure_closes_weight_store(self, tmp_path, monkeypatch):
         from types import SimpleNamespace
 
-        import olmlx.engine.flash.flash_model as fm
-        import olmlx.engine.flash.predictor as fp
-        import olmlx.engine.flash.prepare as fprep
-        import olmlx.engine.flash.weight_store as ws
-        import olmlx.engine.model_manager as mm
+        import applerum.engine.flash.flash_model as fm
+        import applerum.engine.flash.predictor as fp
+        import applerum.engine.flash.prepare as fprep
+        import applerum.engine.flash.weight_store as ws
+        import applerum.engine.model_manager as mm
 
         closed = {"store": 0}
 
@@ -3477,7 +3495,7 @@ class TestFlashLoadFailureCleanup:
             )
         )
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         model_exp = ExperimentalSettings(_env_file=None)
         flash_config = SimpleNamespace(
@@ -3510,11 +3528,11 @@ class TestFlashLoadFailureCleanup:
         back to the pool — otherwise the draft leaks until GC (#624)."""
         from types import SimpleNamespace
 
-        import olmlx.engine.flash.flash_model as fm
-        import olmlx.engine.flash.predictor as fp
-        import olmlx.engine.flash.prepare as fprep
-        import olmlx.engine.flash.weight_store as ws
-        import olmlx.engine.model_manager as mm
+        import applerum.engine.flash.flash_model as fm
+        import applerum.engine.flash.predictor as fp
+        import applerum.engine.flash.prepare as fprep
+        import applerum.engine.flash.weight_store as ws
+        import applerum.engine.model_manager as mm
 
         closed = {"store": 0, "clear_cache": 0}
 
@@ -3567,7 +3585,7 @@ class TestFlashLoadFailureCleanup:
             )
         )
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         model_exp = ExperimentalSettings(_env_file=None)
         flash_config = SimpleNamespace(
@@ -3582,7 +3600,7 @@ class TestFlashLoadFailureCleanup:
         )
 
         store = MagicMock()
-        # #760: the draft goes through the olmlx model store, never a raw
+        # #760: the draft goes through the applerum model store, never a raw
         # repo id that a library would fetch into the HF cache.
         store.ensure_downloaded.return_value = "/store/draft_x"
         manager = ModelManager(MagicMock(), store)
@@ -3687,7 +3705,7 @@ class TestExpiryChecker:
         manager._loaded["b"] = b
         manager._loaded["c"] = c
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.model_manager"):
             await manager._expire_stale()  # must not raise
 
         assert "a" not in manager._loaded
@@ -3736,8 +3754,10 @@ class TestExpiryChecker:
         def _fake_gc():
             weakref_alive_at_gc.append(ref_holder["wr"]() is not None)
 
-        monkeypatch.setattr("olmlx.engine.model_manager.gc.collect", _fake_gc)
-        monkeypatch.setattr("olmlx.engine.model_manager.mx.clear_cache", lambda: None)
+        monkeypatch.setattr("applerum.engine.model_manager.gc.collect", _fake_gc)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.mx.clear_cache", lambda: None
+        )
 
         lm = LoadedModel(
             name="expired:latest",
@@ -3777,7 +3797,7 @@ class TestExpiryChecker:
             return await original_to_thread(fn, *args, **kwargs)
 
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.asyncio.to_thread", _tracking_to_thread
+            "applerum.engine.model_manager.asyncio.to_thread", _tracking_to_thread
         )
 
         lm = LoadedModel(
@@ -3844,7 +3864,7 @@ class TestExpiryChecker:
             if sleep_calls["n"] >= 2:
                 raise asyncio.CancelledError()
 
-        monkeypatch.setattr("olmlx.engine.model_manager.asyncio.sleep", _fake_sleep)
+        monkeypatch.setattr("applerum.engine.model_manager.asyncio.sleep", _fake_sleep)
         call_count = {"n": 0}
 
         async def _raising_expire():
@@ -3853,7 +3873,7 @@ class TestExpiryChecker:
 
         manager._expire_stale = _raising_expire  # type: ignore[method-assign]
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.model_manager"):
             with pytest.raises(asyncio.CancelledError):
                 await manager._check_expiry_loop()
 
@@ -3987,20 +4007,20 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(MemoryError, match="memory limit"):
                 await manager.ensure_loaded("qwen3")
@@ -4030,20 +4050,20 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -4056,7 +4076,7 @@ class TestMemoryCheck:
     ):
         """Configurable memory_limit_fraction is respected."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.memory_limit_fraction", 0.90
+            "applerum.engine.model_manager.settings.memory_limit_fraction", 0.90
         )
         manager = ModelManager(registry, mock_store)
 
@@ -4076,20 +4096,20 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -4108,10 +4128,10 @@ class TestMemoryCheck:
         decode because the KV cache allocates on top of the weights.
         """
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.memory_limit_fraction", 0.75
+            "applerum.engine.model_manager.settings.memory_limit_fraction", 0.75
         )
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.inference_headroom_fraction",
+            "applerum.engine.model_manager.settings.inference_headroom_fraction",
             0.30,
             raising=False,
         )
@@ -4132,20 +4152,20 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(MemoryError, match="memory limit"):
                 await manager.ensure_loaded("qwen3")
@@ -4164,19 +4184,21 @@ class TestMemoryCheck:
                 return_value=(MagicMock(), MagicMock(), False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, int(total_ram * 0.40)],
             ),
-            patch("olmlx.utils.memory.get_system_memory_bytes", return_value=total_ram),
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=False),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch(
+                "applerum.utils.memory.get_system_memory_bytes", return_value=total_ram
+            ),
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=False),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3", pin=True)
         assert lm.active_refs == 1
         # Re-ensuring the already-loaded model with pin=True pins again.
-        with patch("olmlx.utils.memory.is_memory_pressure_high", return_value=False):
+        with patch("applerum.utils.memory.is_memory_pressure_high", return_value=False):
             lm2 = await manager.ensure_loaded("qwen3", pin=True)
         assert lm2 is lm
         assert lm.active_refs == 2
@@ -4193,14 +4215,16 @@ class TestMemoryCheck:
                 return_value=(MagicMock(), MagicMock(), False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, int(total_ram * 0.40)],
             ),
-            patch("olmlx.utils.memory.get_system_memory_bytes", return_value=total_ram),
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=False),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch(
+                "applerum.utils.memory.get_system_memory_bytes", return_value=total_ram
+            ),
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=False),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
         assert lm.active_refs == 0
@@ -4215,7 +4239,7 @@ class TestMemoryCheck:
         knob is opt-in and must not narrow the limit when left at its default.
         """
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.memory_limit_fraction", 0.75
+            "applerum.engine.model_manager.settings.memory_limit_fraction", 0.75
         )
         manager = ModelManager(registry, mock_store)
 
@@ -4234,20 +4258,20 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -4273,26 +4297,26 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(MemoryError) as exc_info:
                 await manager.ensure_loaded("qwen3")
 
         msg = str(exc_info.value)
-        assert "OLMLX_MEMORY_LIMIT_FRACTION" in msg
+        assert "APPLERUM_MEMORY_LIMIT_FRACTION" in msg
         assert "smaller" in msg or "quantized" in msg
 
     @pytest.mark.asyncio
@@ -4316,15 +4340,15 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
             patch.object(manager, "_flush_metal", new_callable=AsyncMock) as mock_flush,
@@ -4340,7 +4364,9 @@ class TestMemoryCheck:
         self, registry, mock_store, monkeypatch
     ):
         """After LRU eviction, Metal cache is flushed before measuring mem_before."""
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
 
         mock_model = MagicMock()
@@ -4387,20 +4413,24 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=track_get_metal,
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect", side_effect=track_gc),
-            patch("olmlx.engine.model_manager.mx.clear_cache", side_effect=track_clear),
-            patch("olmlx.engine.model_manager.mx.synchronize", side_effect=track_sync),
+            patch("applerum.engine.model_manager.gc.collect", side_effect=track_gc),
+            patch(
+                "applerum.engine.model_manager.mx.clear_cache", side_effect=track_clear
+            ),
+            patch(
+                "applerum.engine.model_manager.mx.synchronize", side_effect=track_sync
+            ),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -4437,20 +4467,20 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             with pytest.raises(MemoryError) as exc_info:
                 await manager.ensure_loaded("qwen3")
@@ -4481,16 +4511,16 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, OSError("Metal query failed")],
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect") as mock_gc,
-            patch("olmlx.engine.model_manager.mx.clear_cache") as mock_clear,
-            patch("olmlx.engine.model_manager.mx.synchronize") as mock_sync,
+            patch("applerum.engine.model_manager.gc.collect") as mock_gc,
+            patch("applerum.engine.model_manager.mx.clear_cache") as mock_clear,
+            patch("applerum.engine.model_manager.mx.synchronize") as mock_sync,
         ):
             with pytest.raises(OSError, match="Metal query failed"):
                 await manager.ensure_loaded("qwen3")
@@ -4518,15 +4548,15 @@ class TestMemoryCheck:
                 return_value=(mock_model, mock_tokenizer, False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[1 * self.GB, 2 * self.GB],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=0,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
         ):
@@ -4546,16 +4576,16 @@ class TestMemoryCheck:
                 side_effect=RuntimeError("Metal OOM during mlx_lm.load"),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 return_value=1 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect") as mock_gc,
-            patch("olmlx.engine.model_manager.mx.clear_cache") as mock_clear,
-            patch("olmlx.engine.model_manager.mx.synchronize") as mock_sync,
+            patch("applerum.engine.model_manager.gc.collect") as mock_gc,
+            patch("applerum.engine.model_manager.mx.clear_cache") as mock_clear,
+            patch("applerum.engine.model_manager.mx.synchronize") as mock_sync,
         ):
             with pytest.raises(RuntimeError, match="Metal OOM"):
                 await manager.ensure_loaded("qwen3")
@@ -4581,7 +4611,9 @@ class TestPreloadIdleModelEviction:
         self, registry, mock_store, monkeypatch
     ):
         """Prompt-cache flush isn't enough → evict the idle resident model."""
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 2)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 2
+        )
         manager = ModelManager(registry, mock_store)
 
         # An idle model already resident, loaded earlier (clear LRU victim).
@@ -4605,23 +4637,23 @@ class TestPreloadIdleModelEviction:
                 return_value=(MagicMock(), MagicMock(), False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             # Pressure persists through the prompt-cache flush, then clears
             # once the idle model is evicted: outer guard, loop entry, then
             # loop re-check / final check both report cleared.
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 side_effect=[True, True, False, False],
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -4635,7 +4667,9 @@ class TestPreloadIdleModelEviction:
         self, registry, mock_store, monkeypatch
     ):
         """A model serving requests (active_refs > 0) must not be evicted."""
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 2)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 2
+        )
         manager = ModelManager(registry, mock_store)
 
         resident = LoadedModel(
@@ -4659,22 +4693,22 @@ class TestPreloadIdleModelEviction:
                 return_value=(MagicMock(), MagicMock(), False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
             # Pressure stays high throughout — but the only resident model is
             # active, so eviction can't help; the load proceeds anyway.
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=True,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             lm = await manager.ensure_loaded("qwen3")
 
@@ -4697,10 +4731,10 @@ class TestPreloadIdleModelEviction:
         idle model first would have made it fit.
         """
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.memory_limit_fraction", 0.75
+            "applerum.engine.model_manager.settings.memory_limit_fraction", 0.75
         )
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.inference_headroom_fraction", 0.30
+            "applerum.engine.model_manager.settings.inference_headroom_fraction", 0.30
         )
         manager = ModelManager(registry, mock_store)
 
@@ -4717,17 +4751,17 @@ class TestPreloadIdleModelEviction:
                 return_value=(MagicMock(), MagicMock(), False, TemplateCaps(), None),
             ),
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=[mem_before, mem_after],
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=total_ram,
             ),
-            patch("olmlx.utils.memory.is_memory_pressure_high", mock_pressure),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.utils.memory.is_memory_pressure_high", mock_pressure),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         ):
             await manager.ensure_loaded("qwen3")
 
@@ -4753,7 +4787,9 @@ class TestEnsureLoadedNotFoundSuggestions:
         self, registry, mock_store, monkeypatch
     ):
         """Requesting a non-existent model must not evict already-loaded models."""
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
 
         existing = LoadedModel(
@@ -4813,8 +4849,8 @@ class TestPerModelConfig:
         self, tmp_path, monkeypatch
     ):
         """Per-model keep_alive is used when request doesn't specify one."""
-        from olmlx.engine.registry import ModelRegistry
-        from olmlx.models.store import ModelStore
+        from applerum.engine.registry import ModelRegistry
+        from applerum.models.store import ModelStore
 
         config = {
             "qwen3:latest": {
@@ -4824,9 +4860,11 @@ class TestPerModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
         monkeypatch.setattr(
-            "olmlx.models.store.settings.models_dir", tmp_path / "models"
+            "applerum.engine.registry.settings.models_config", config_path
+        )
+        monkeypatch.setattr(
+            "applerum.models.store.settings.models_dir", tmp_path / "models"
         )
 
         reg = ModelRegistry()
@@ -4853,8 +4891,8 @@ class TestPerModelConfig:
     @pytest.mark.asyncio
     async def test_ensure_loaded_request_keep_alive_wins(self, tmp_path, monkeypatch):
         """Request keep_alive takes priority over per-model keep_alive."""
-        from olmlx.engine.registry import ModelRegistry
-        from olmlx.models.store import ModelStore
+        from applerum.engine.registry import ModelRegistry
+        from applerum.models.store import ModelStore
 
         config = {
             "qwen3:latest": {
@@ -4864,9 +4902,11 @@ class TestPerModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
         monkeypatch.setattr(
-            "olmlx.models.store.settings.models_dir", tmp_path / "models"
+            "applerum.engine.registry.settings.models_config", config_path
+        )
+        monkeypatch.setattr(
+            "applerum.models.store.settings.models_dir", tmp_path / "models"
         )
 
         reg = ModelRegistry()
@@ -4890,7 +4930,7 @@ class TestPerModelConfig:
         assert lm.expires_at < time.time() + 70  # ~1 minute
 
     def test_find_spectral_dir_returns_path_when_calibration_exists(self, tmp_path):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         spectral_path = tmp_path / "spectral"
@@ -4909,7 +4949,7 @@ class TestPerModelConfig:
         """Returns path when calibration exists with matching avg_bits."""
         import json as _json
 
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         spectral_path = tmp_path / "spectral"
@@ -4927,7 +4967,7 @@ class TestPerModelConfig:
         assert result == spectral_path
 
     def test_find_spectral_dir_returns_none_for_turboquant(self):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         manager.store = MagicMock()
@@ -4936,7 +4976,7 @@ class TestPerModelConfig:
         assert result is None
 
     def test_find_spectral_dir_returns_none_when_none(self):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         manager.store = MagicMock()
@@ -4947,13 +4987,13 @@ class TestPerModelConfig:
     def test_find_spectral_dir_raises_when_calibration_missing(
         self, tmp_path, monkeypatch
     ):
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             ModelManager,
             SpectralCalibrationMissingError,
         )
 
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.kv_cache_auto_calibrate", False
+            "applerum.engine.model_manager.settings.kv_cache_auto_calibrate", False
         )
         manager = ModelManager(MagicMock(), MagicMock())
         spectral_path = tmp_path / "spectral"
@@ -4967,23 +5007,23 @@ class TestPerModelConfig:
         with pytest.raises(SpectralCalibrationMissingError) as exc_info:
             manager._find_spectral_dir("test/model", "spectral:4")
         msg = str(exc_info.value)
-        assert "olmlx spectral prepare" in msg
+        assert "applerum spectral prepare" in msg
         assert "test/model" in msg
         assert "C4" in msg
         assert "256" in msg
         assert "8192" in msg
         assert "--avg-bits 2" in msg
-        assert "olmlx spectral prepare test/model" in msg
+        assert "applerum spectral prepare test/model" in msg
         assert str(spectral_path) in msg
 
     def test_find_spectral_dir_raises_when_dir_missing(self, tmp_path, monkeypatch):
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             ModelManager,
             SpectralCalibrationMissingError,
         )
 
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.kv_cache_auto_calibrate", False
+            "applerum.engine.model_manager.settings.kv_cache_auto_calibrate", False
         )
         manager = ModelManager(MagicMock(), MagicMock())
         mock_store = MagicMock()
@@ -4995,13 +5035,13 @@ class TestPerModelConfig:
         with pytest.raises(SpectralCalibrationMissingError) as exc_info:
             manager._find_spectral_dir("test/model", "spectral:2")
         msg = str(exc_info.value)
-        assert "olmlx spectral prepare" in msg
+        assert "applerum spectral prepare" in msg
         assert "test/model" in msg
         assert "--avg-bits 2" in msg
         assert "--avg-bits 4" in msg
 
     def test_find_spectral_dir_raises_valueerror_for_malformed_config(self):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         manager.store = MagicMock()
@@ -5010,7 +5050,7 @@ class TestPerModelConfig:
             manager._find_spectral_dir("test/model", "spectral:abc")
 
     def test_find_spectral_dir_raises_valueerror_for_missing_colon(self):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         manager.store = MagicMock()
@@ -5019,7 +5059,7 @@ class TestPerModelConfig:
             manager._find_spectral_dir("test/model", "spectral:")
 
     def test_find_spectral_dir_raises_valueerror_for_bad_bit_width(self):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         manager.store = MagicMock()
@@ -5029,7 +5069,7 @@ class TestPerModelConfig:
 
     def test_find_spectral_dir_validates_bits_before_early_return(self, tmp_path):
         """Bit-width validation fires even when calibration data exists."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         manager = ModelManager(MagicMock(), MagicMock())
         spectral_path = tmp_path / "spectral"
@@ -5048,7 +5088,7 @@ class TestPerModelConfig:
         """Raises when calibration exists but at a different bit width."""
         import json as _json
 
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             ModelManager,
             SpectralCalibrationMissingError,
         )
@@ -5070,11 +5110,11 @@ class TestPerModelConfig:
         msg = str(exc_info.value)
         assert "--avg-bits 2" in msg
         assert "generated with --avg-bits 4" in msg
-        assert "OLMLX_KV_CACHE_QUANT=spectral:4" in msg
+        assert "APPLERUM_KV_CACHE_QUANT=spectral:4" in msg
 
     def test_find_spectral_dir_raises_for_corrupt_config(self, tmp_path):
         """Raises SpectralCalibrationMissingError when config file is not valid JSON."""
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             ModelManager,
             SpectralCalibrationMissingError,
         )
@@ -5093,7 +5133,7 @@ class TestPerModelConfig:
             manager._find_spectral_dir("test/model", "spectral:4")
         msg = str(exc_info.value)
         assert "unreadable" in msg
-        assert "olmlx spectral prepare test/model" in msg
+        assert "applerum spectral prepare test/model" in msg
 
 
 class TestEvictLruIfNeeded:
@@ -5107,7 +5147,9 @@ class TestEvictLruIfNeeded:
     """
 
     def test_no_eviction_below_capacity(self, registry, mock_store, monkeypatch):
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 3)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 3
+        )
         manager = ModelManager(registry, mock_store)
         lm = LoadedModel(
             name="a", hf_path="a/a", model=MagicMock(), tokenizer=MagicMock()
@@ -5117,7 +5159,9 @@ class TestEvictLruIfNeeded:
         assert "a" in manager._loaded
 
     def test_evicts_oldest_inactive(self, registry, mock_store, monkeypatch):
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
         old = LoadedModel(
             name="old",
@@ -5132,7 +5176,9 @@ class TestEvictLruIfNeeded:
         assert "old" not in manager._loaded
 
     def test_raises_when_all_active(self, registry, mock_store, monkeypatch):
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
         active = LoadedModel(
             name="active",
@@ -5227,9 +5273,9 @@ class TestEvictLruIfNeeded:
             tokenizer=MagicMock(),
         )
         with (
-            patch("olmlx.engine.model_manager.gc.collect") as mock_gc,
-            patch("olmlx.engine.model_manager.mx.clear_cache") as mock_clear,
-            patch("olmlx.engine.model_manager.mx.synchronize") as mock_sync,
+            patch("applerum.engine.model_manager.gc.collect") as mock_gc,
+            patch("applerum.engine.model_manager.mx.clear_cache") as mock_clear,
+            patch("applerum.engine.model_manager.mx.synchronize") as mock_sync,
         ):
             await manager._close_evictees([old])
             mock_gc.assert_not_called()
@@ -5506,7 +5552,7 @@ class TestEvictLruIfNeeded:
             is_flash=True,
         )
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.model_manager"):
             await manager._close_evictees([old])  # must not raise
 
         # _close_loaded_model logs per-resource; close site absorbs silently.
@@ -5568,7 +5614,7 @@ class TestEvictLruIfNeeded:
             return await original_to_thread(fn, *args, **kwargs)
 
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.asyncio.to_thread", _tracking_to_thread
+            "applerum.engine.model_manager.asyncio.to_thread", _tracking_to_thread
         )
 
         old = LoadedModel(
@@ -5656,7 +5702,7 @@ class TestEvictLruIfNeeded:
             for i in range(3)
         ]
         with patch(
-            "olmlx.engine.model_manager.asyncio.to_thread", _cancelling_to_thread
+            "applerum.engine.model_manager.asyncio.to_thread", _cancelling_to_thread
         ):
             with pytest.raises(asyncio.CancelledError):
                 await manager._close_evictees(evictees)
@@ -5713,7 +5759,9 @@ class TestEvictLruIfNeeded:
         model is stalled for the duration of an unrelated Flash close
         — the regression Claude raised on the first round of #315.
         """
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
         lock_held_during_close: list[bool] = []
 
@@ -5751,7 +5799,9 @@ class TestEvictLruIfNeeded:
                 return await real_to_thread(func, *a, **kw)
             raise RuntimeError("stop before load")
 
-        monkeypatch.setattr("olmlx.engine.model_manager.asyncio.to_thread", _abort_load)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.asyncio.to_thread", _abort_load
+        )
 
         with pytest.raises(RuntimeError, match="stop before load"):
             await manager.ensure_loaded("new")
@@ -5770,12 +5820,14 @@ class TestEvictLruIfNeeded:
         OUTSIDE _lock (Bug 1) and use async_evict_all_to_disk() to offload
         disk I/O to a worker thread.
         """
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 2)
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.max_loaded_models", 2
         )
         monkeypatch.setattr(
-            "olmlx.utils.memory.is_memory_pressure_high",
+            "applerum.engine.model_manager.settings.model_load_timeout", None
+        )
+        monkeypatch.setattr(
+            "applerum.utils.memory.is_memory_pressure_high",
             lambda _fraction, threshold=0.9: True,
         )
         manager = ModelManager(registry, mock_store)
@@ -5823,9 +5875,11 @@ class TestEvictLruIfNeeded:
         load path (e.g. accidentally clearing load state) would go undetected
         until a real bench sweep.
         """
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 2)
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.max_loaded_models", 2
+        )
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.model_load_timeout", None
         )
         # First call (pre-load hygiene check): pressure high → flush.
         # Second call (post-hygiene check): pressure resolved → proceed.
@@ -5833,7 +5887,9 @@ class TestEvictLruIfNeeded:
         # — making unexpected extra pressure checks immediately visible
         # rather than silently swallowed by itertools.repeat.
         mock_pressure = MagicMock(side_effect=[True, False])
-        monkeypatch.setattr("olmlx.utils.memory.is_memory_pressure_high", mock_pressure)
+        monkeypatch.setattr(
+            "applerum.utils.memory.is_memory_pressure_high", mock_pressure
+        )
         manager = ModelManager(registry, mock_store)
 
         cache_store = MagicMock()
@@ -5874,8 +5930,8 @@ class TestSpeculativeLoading:
 
     def test_load_model_creates_speculative_decoder(self, monkeypatch):
         """When speculative is enabled, _load_model should return a SpeculativeDecoder."""
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.speculative import SpeculativeDecoder
 
         target_model = MagicMock()
         target_model.args.vocab_size = 32000
@@ -5916,7 +5972,7 @@ class TestSpeculativeLoading:
 
     def test_load_model_rejects_vocab_mismatch(self, monkeypatch):
         """Should raise ValueError when draft/target vocab sizes differ."""
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         target_model = MagicMock()
         target_model.args.vocab_size = 32000
@@ -5965,7 +6021,7 @@ class TestSpeculativeLoading:
 
     def test_load_model_requires_draft_model_path(self, monkeypatch):
         """Should raise ValueError when speculative is enabled but no draft model."""
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -5995,7 +6051,7 @@ class TestSpeculativeLoading:
         log a warning so the user notices the redirect to flash_speculative."""
         import logging
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -6017,7 +6073,7 @@ class TestSpeculativeLoading:
         model_exp = ExperimentalSettings(_env_file=None)
         spec_config = SpeculativeConfig(True, "test/draft", 4)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             result = manager._load_model(
                 "test/flash-model", model_exp=model_exp, spec_config=spec_config
             )
@@ -6025,7 +6081,7 @@ class TestSpeculativeLoading:
         # added a conditional decoder swap, so identity is no longer
         # preserved — value equality is the meaningful contract here).
         assert result == sentinel
-        assert "OLMLX_SPECULATIVE" in caplog.text
+        assert "APPLERUM_SPECULATIVE" in caplog.text
         assert "Flash" in caplog.text
 
     def test_flash_path_warns_that_text_only_is_not_applied(self, monkeypatch, caplog):
@@ -6033,7 +6089,7 @@ class TestSpeculativeLoading:
         instead of silently serving the checkpoint as a VLM."""
         import logging
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -6052,7 +6108,7 @@ class TestSpeculativeLoading:
             lambda hf_path, load_path, flash_dir, *, model_exp, flash_config: sentinel,
         )
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             result = manager._load_model(
                 "test/flash-model",
                 model_exp=ExperimentalSettings(_env_file=None),
@@ -6068,7 +6124,7 @@ class TestSpeculativeLoading:
     ):
         import logging
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -6088,7 +6144,7 @@ class TestSpeculativeLoading:
             ),
         )
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             model, tokenizer, is_vlm, caps, decoder = manager._load_model(
                 "test/moe-model",
                 model_exp=ExperimentalSettings(_env_file=None),
@@ -6105,12 +6161,12 @@ class TestSpeculativeLoading:
     def test_flash_path_swaps_in_pld_decoder(self, monkeypatch, caplog):
         """Flash (non-MoE) + PLD should swap the flash-returned decoder
         for a PLD decoder — PLD doesn't conflict with the flash forward
-        wrapper, so we honour OLMLX_SPECULATIVE_STRATEGY=pld instead of
+        wrapper, so we honour APPLERUM_SPECULATIVE_STRATEGY=pld instead of
         warning + dropping it (which is what classic/dflash/eagle hit)."""
         import logging
 
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.registry import ResolvedFlashConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.registry import ResolvedFlashConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6151,7 +6207,7 @@ class TestSpeculativeLoading:
         model_exp = ExperimentalSettings(_env_file=None)
         spec_config = SpeculativeConfig(True, None, 10, strategy="pld")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             model, tok, is_vlm, caps, decoder = manager._load_model(
                 "test/flash-model",
                 model_exp=model_exp,
@@ -6162,20 +6218,20 @@ class TestSpeculativeLoading:
         assert tok is flash_tok
         assert decoder is sentinel_pld
         # PLD is honoured, so the warn-and-ignore message must NOT fire.
-        assert "OLMLX_SPECULATIVE" not in caplog.text
+        assert "APPLERUM_SPECULATIVE" not in caplog.text
 
     def test_flash_path_warns_when_classic_spec_set_with_flash_speculative(
         self, monkeypatch, caplog
     ):
-        """Flash + flash_speculative=True + OLMLX_SPECULATIVE=true (classic)
+        """Flash + flash_speculative=True + APPLERUM_SPECULATIVE=true (classic)
         must still log the warn-and-ignore message. The user's classic
         spec setting is ignored either way — flash_speculative being on
         doesn't change that, so suppressing the warning would hide a
         misconfiguration."""
         import logging
 
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.registry import ResolvedFlashConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.registry import ResolvedFlashConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6207,22 +6263,22 @@ class TestSpeculativeLoading:
         model_exp = ExperimentalSettings(_env_file=None)
         spec_config = SpeculativeConfig(True, "test/draft", 4, strategy="classic")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             manager._load_model(
                 "test/flash-model",
                 model_exp=model_exp,
                 spec_config=spec_config,
                 flash_config=flash_config,
             )
-        # The user's OLMLX_SPECULATIVE setting is ignored — warning fires.
-        assert "OLMLX_SPECULATIVE" in caplog.text
+        # The user's APPLERUM_SPECULATIVE setting is ignored — warning fires.
+        assert "APPLERUM_SPECULATIVE" in caplog.text
 
     def test_flash_path_rejects_pld_with_flash_speculative(self, monkeypatch):
         """Flash + flash_speculative + PLD must raise — two speculative
         decoders fighting over the same target is a configuration error,
         not a silent override."""
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.registry import ResolvedFlashConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.registry import ResolvedFlashConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6260,7 +6316,7 @@ class TestSpeculativeLoading:
         """Flash-MoE + classic speculative should load the decoder (not drop it)."""
         import logging
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -6290,7 +6346,7 @@ class TestSpeculativeLoading:
         spec_config = SpeculativeConfig(True, "test/draft", 4)
         fm_config = FlashMoeConfig(enabled=True, cache_budget_experts=48, io_threads=32)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             model, tokenizer, is_vlm, caps, decoder = manager._load_model(
                 "test/moe-model",
                 model_exp=model_exp,
@@ -6300,7 +6356,7 @@ class TestSpeculativeLoading:
         # Flash-MoE now supports classic speculative; decoder is loaded.
         assert (model, tokenizer, is_vlm, caps) == sentinel_load
         assert decoder is sentinel_decoder
-        assert "OLMLX_SPECULATIVE" not in caplog.text
+        assert "APPLERUM_SPECULATIVE" not in caplog.text
 
     def test_flash_moe_path_supports_pld(self, monkeypatch, caplog):
         """Flash-MoE + PLD should load the PLD decoder — PLD is the only
@@ -6308,7 +6364,7 @@ class TestSpeculativeLoading:
         doesn't need a draft model and doesn't hook target hidden states."""
         import logging
 
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -6347,7 +6403,7 @@ class TestSpeculativeLoading:
         spec_config = SpeculativeConfig(True, None, 10, strategy="pld")
         fm_config = FlashMoeConfig(enabled=True, cache_budget_experts=48, io_threads=32)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             model, tokenizer, is_vlm, caps, decoder = manager._load_model(
                 "test/moe-model",
                 model_exp=model_exp,
@@ -6364,7 +6420,7 @@ class TestSpeculativeLoading:
         ``_load_speculative_decoder`` does so the decoder operates on
         the text decoder's KV cache directly.
         """
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.registry import SpeculativeConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6385,7 +6441,7 @@ class TestSpeculativeLoading:
             return MagicMock()
 
         monkeypatch.setattr(
-            "olmlx.engine.speculative.PromptLookupDecoder", fake_decoder_ctor
+            "applerum.engine.speculative.PromptLookupDecoder", fake_decoder_ctor
         )
         spec_config = SpeculativeConfig(
             True,
@@ -6405,7 +6461,7 @@ class TestSpeculativeLoading:
         """A VLM target missing ``.language_model`` must surface as
         ValueError with a message pointing at the missing attribute,
         not as a confusing AttributeError deep inside the decoder."""
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.registry import SpeculativeConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6428,8 +6484,8 @@ class TestSpeculativeLoading:
     def test_text_path_dispatches_pld(self, monkeypatch):
         """speculative_strategy='pld' on a plain text target should route
         to _load_pld_decoder rather than the classic loader."""
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.registry import SpeculativeConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6467,7 +6523,7 @@ class TestSpeculativeLoading:
 
     def test_flash_moe_path_rejects_dflash(self, monkeypatch):
         """Flash-MoE + dflash should raise ValueError."""
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
         registry = MagicMock()
         store = MagicMock()
@@ -6493,8 +6549,8 @@ class TestSpeculativeLoading:
 
     def test_flash_moe_path_rejects_flash_speculative(self, monkeypatch):
         """Flash-MoE + flash_speculative should raise ValueError."""
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.registry import ResolvedFlashConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.registry import ResolvedFlashConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6535,8 +6591,8 @@ class TestDFlashLoading:
 
     def test_load_model_requires_dflash_draft_model(self, monkeypatch):
         """speculative_strategy='dflash' without a draft model should raise."""
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.registry import SpeculativeConfig
 
         registry = MagicMock()
         store = MagicMock()
@@ -6568,9 +6624,9 @@ class TestDFlashLoading:
 
     def test_load_model_creates_dflash_decoder(self, monkeypatch):
         """speculative_strategy='dflash' should route through _load_dflash_decoder."""
-        from olmlx.config import ExperimentalSettings
-        from olmlx.engine.dflash.decoder import DFlashDecoder
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.config import ExperimentalSettings
+        from applerum.engine.dflash.decoder import DFlashDecoder
+        from applerum.engine.registry import SpeculativeConfig
 
         target_model = MagicMock()
         target_model.args.vocab_size = 32000
@@ -6684,7 +6740,7 @@ class TestEagleLoading:
             cfg["eagle_config"] = eagle_block
         (draft_dir / "config.json").write_text(json.dumps(cfg))
 
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
         m = EagleDraftModel(
             EagleConfig(
@@ -6715,7 +6771,7 @@ class TestEagleLoading:
         return draft_dir
 
     def test_rejects_missing_eagle_config_block(self, tmp_path, registry, mock_store):
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.registry import SpeculativeConfig
 
         draft_dir = self._write_eagle_draft_dir(tmp_path, omit_eagle_config=True)
         manager = ModelManager(registry, mock_store)
@@ -6727,7 +6783,7 @@ class TestEagleLoading:
             manager._load_eagle_decoder(target, spec)
 
     def test_rejects_vocab_mismatch(self, tmp_path, registry, mock_store):
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.registry import SpeculativeConfig
 
         draft_dir = self._write_eagle_draft_dir(tmp_path, vocab_size=64)
         manager = ModelManager(registry, mock_store)
@@ -6743,7 +6799,7 @@ class TestEagleLoading:
         """Cross-target ``hidden_size`` mismatch must be caught at load
         time, not at the first prefill — the latter surfaces as a
         cryptic shape error inside ``input_proj``."""
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.registry import SpeculativeConfig
 
         draft_dir = self._write_eagle_draft_dir(tmp_path, hidden_size=16)
         manager = ModelManager(registry, mock_store)
@@ -6760,8 +6816,8 @@ class TestEagleLoading:
         """``spec_config.num_tokens`` overrides the saved ``block_size``.
         This is how operators tune block_size at the CLI without
         retraining."""
-        from olmlx.engine.eagle.decoder import EagleDecoder
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.eagle.decoder import EagleDecoder
+        from applerum.engine.registry import SpeculativeConfig
 
         draft_dir = self._write_eagle_draft_dir(
             tmp_path, vocab_size=64, hidden_size=16, block_size=4
@@ -6792,7 +6848,7 @@ class TestEagleLoading:
         retrain rather than silently shipping a degraded draft."""
         import logging
 
-        from olmlx.engine.registry import SpeculativeConfig
+        from applerum.engine.registry import SpeculativeConfig
 
         draft_dir = self._write_eagle_draft_dir(
             tmp_path, vocab_size=64, hidden_size=16, target_layer_id=None
@@ -6804,7 +6860,7 @@ class TestEagleLoading:
         spec = SpeculativeConfig(
             enabled=True, draft_model=str(draft_dir), num_tokens=2, strategy="eagle"
         )
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             decoder = manager._load_eagle_decoder(target, spec)
         assert any("target_layer_id" in r.message for r in caplog.records)
         # Falls back to last layer.
@@ -6848,16 +6904,16 @@ class TestSpectralAutoCalibrate:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.kv_cache_auto_calibrate", False
+            "applerum.engine.model_manager.settings.kv_cache_auto_calibrate", False
         )
         manager = ModelManager(registry, mock_store)
-        with pytest.raises(SpectralCalibrationMissingError, match="Run 'olmlx"):
+        with pytest.raises(SpectralCalibrationMissingError, match="Run 'applerum"):
             manager._find_spectral_dir("test/model", "spectral:4")
 
     def test_auto_calibrate_spectral_on_success(
         self, tmp_path, registry, mock_store, monkeypatch
     ):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "spectral:4")
         monkeypatch.setattr(_settings, "kv_cache_auto_calibrate", True)
@@ -6867,7 +6923,7 @@ class TestSpectralAutoCalibrate:
         expected_output.mkdir(parents=True, exist_ok=True)
         (expected_output / "spectral_config.json").write_text("{}")
         with patch(
-            "olmlx.engine.spectralquant_calibrate.calibrate_model",
+            "applerum.engine.spectralquant_calibrate.calibrate_model",
             return_value=str(expected_output),
         ):
             manager = ModelManager(registry, mock_store)
@@ -6877,12 +6933,12 @@ class TestSpectralAutoCalibrate:
     def test_auto_calibrate_spectral_raises_on_calibration_failure(
         self, tmp_path, registry, mock_store, monkeypatch
     ):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "spectral:4")
         monkeypatch.setattr(_settings, "kv_cache_auto_calibrate", True)
         with patch(
-            "olmlx.engine.spectralquant_calibrate.calibrate_model",
+            "applerum.engine.spectralquant_calibrate.calibrate_model",
             side_effect=RuntimeError("GPU out of memory"),
         ):
             manager = ModelManager(registry, mock_store)
@@ -6894,7 +6950,7 @@ class TestSpectralAutoCalibrate:
     def test_auto_calibrate_spectral_raises_when_output_missing(
         self, tmp_path, registry, mock_store, monkeypatch
     ):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "spectral:4")
         monkeypatch.setattr(_settings, "kv_cache_auto_calibrate", True)
@@ -6902,7 +6958,7 @@ class TestSpectralAutoCalibrate:
         fake_output = tmp_path / "spectral"
         fake_output.mkdir(exist_ok=True)  # dir exists but no config file
         with patch(
-            "olmlx.engine.spectralquant_calibrate.calibrate_model",
+            "applerum.engine.spectralquant_calibrate.calibrate_model",
             return_value=str(fake_output),
         ):
             manager = ModelManager(registry, mock_store)
@@ -6915,7 +6971,7 @@ class TestSpectralAutoCalibrate:
     def test_find_spectral_dir_triggers_auto_calibrate(
         self, tmp_path, registry, mock_store, monkeypatch
     ):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "spectral:4")
         monkeypatch.setattr(_settings, "kv_cache_auto_calibrate", True)
@@ -6924,7 +6980,7 @@ class TestSpectralAutoCalibrate:
         expected_output.mkdir(parents=True, exist_ok=True)
         (expected_output / "spectral_config.json").write_text("{}")
         with patch(
-            "olmlx.engine.spectralquant_calibrate.calibrate_model",
+            "applerum.engine.spectralquant_calibrate.calibrate_model",
             return_value=str(expected_output),
         ):
             manager = ModelManager(registry, mock_store)
@@ -6964,7 +7020,7 @@ class TestWhisperLoad:
         mock_load.assert_called_once()
 
     def test_probe_cache_skipped_for_whisper(self, registry, mock_store):
-        from olmlx.engine.model_manager import LoadedModel
+        from applerum.engine.model_manager import LoadedModel
 
         manager = ModelManager(registry, mock_store)
         lm = LoadedModel(
@@ -6983,7 +7039,7 @@ class TestWhisperLoad:
     def test_close_clears_whisper_model_holder(self, registry, mock_store):
         import importlib
 
-        from olmlx.engine.model_manager import LoadedModel, ModelManager
+        from applerum.engine.model_manager import LoadedModel, ModelManager
 
         whisper_transcribe = importlib.import_module("mlx_whisper.transcribe")
         manager = ModelManager(registry, mock_store)
@@ -7006,7 +7062,7 @@ class TestWhisperLoad:
     def test_close_preserves_other_whisper_in_holder(self, registry, mock_store):
         import importlib
 
-        from olmlx.engine.model_manager import LoadedModel, ModelManager
+        from applerum.engine.model_manager import LoadedModel, ModelManager
 
         whisper_transcribe = importlib.import_module("mlx_whisper.transcribe")
         manager = ModelManager(registry, mock_store)
@@ -7162,7 +7218,7 @@ class TestProbeBundledDraft:
     """Unit tests for ``_probe_bundled_draft_dir`` pure helper."""
 
     def test_probe_returns_path_when_both_present(self, tmp_path):
-        from olmlx.engine.speculative_loaders import _probe_bundled_draft_dir
+        from applerum.engine.speculative_loaders import _probe_bundled_draft_dir
 
         d = tmp_path / "dflash"
         d.mkdir()
@@ -7171,7 +7227,7 @@ class TestProbeBundledDraft:
         assert _probe_bundled_draft_dir(tmp_path, "dflash") == d
 
     def test_probe_returns_path_for_eagle(self, tmp_path):
-        from olmlx.engine.speculative_loaders import _probe_bundled_draft_dir
+        from applerum.engine.speculative_loaders import _probe_bundled_draft_dir
 
         d = tmp_path / "eagle"
         d.mkdir()
@@ -7180,12 +7236,12 @@ class TestProbeBundledDraft:
         assert _probe_bundled_draft_dir(tmp_path, "eagle") == d
 
     def test_probe_returns_none_when_dir_missing(self, tmp_path):
-        from olmlx.engine.speculative_loaders import _probe_bundled_draft_dir
+        from applerum.engine.speculative_loaders import _probe_bundled_draft_dir
 
         assert _probe_bundled_draft_dir(tmp_path, "dflash") is None
 
     def test_probe_returns_none_when_config_missing(self, tmp_path):
-        from olmlx.engine.speculative_loaders import _probe_bundled_draft_dir
+        from applerum.engine.speculative_loaders import _probe_bundled_draft_dir
 
         d = tmp_path / "dflash"
         d.mkdir()
@@ -7193,7 +7249,7 @@ class TestProbeBundledDraft:
         assert _probe_bundled_draft_dir(tmp_path, "dflash") is None
 
     def test_probe_returns_none_when_weights_missing(self, tmp_path):
-        from olmlx.engine.speculative_loaders import _probe_bundled_draft_dir
+        from applerum.engine.speculative_loaders import _probe_bundled_draft_dir
 
         d = tmp_path / "dflash"
         d.mkdir()
@@ -7348,20 +7404,20 @@ class TestFailedLoadClosesResources:
     def _common_patches(self, metal_side_effect):
         return (
             patch(
-                "olmlx.utils.memory.get_metal_memory",
+                "applerum.utils.memory.get_metal_memory",
                 side_effect=metal_side_effect,
             ),
             patch(
-                "olmlx.utils.memory.get_system_memory_bytes",
+                "applerum.utils.memory.get_system_memory_bytes",
                 return_value=64 * self.GB,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=False,
             ),
-            patch("olmlx.engine.model_manager.gc.collect"),
-            patch("olmlx.engine.model_manager.mx.clear_cache"),
-            patch("olmlx.engine.model_manager.mx.synchronize"),
+            patch("applerum.engine.model_manager.gc.collect"),
+            patch("applerum.engine.model_manager.mx.clear_cache"),
+            patch("applerum.engine.model_manager.mx.synchronize"),
         )
 
     def _model_with_store(self):
@@ -7376,7 +7432,7 @@ class TestFailedLoadClosesResources:
         self, registry, mock_store, monkeypatch, timeout
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", timeout
+            "applerum.engine.model_manager.settings.model_load_timeout", timeout
         )
         manager = ModelManager(registry, mock_store)
         model = self._model_with_store()
@@ -7442,7 +7498,7 @@ class TestFailedLoadClosesResources:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.05
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.05
         )
         manager = ModelManager(registry, mock_store)
         model = self._model_with_store()
@@ -7481,7 +7537,7 @@ class TestFailedLoadClosesResources:
         still be tracked so a retry waits for the orphaned thread, and the
         orphan's result must be closed."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.model_load_timeout", None
         )
         manager = ModelManager(registry, mock_store)
         model = self._model_with_store()
@@ -7525,7 +7581,7 @@ class TestFailedLoadClosesResources:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.05
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.05
         )
         manager = ModelManager(registry, mock_store)
         model = self._model_with_store()
@@ -7569,7 +7625,7 @@ class TestFailedLoadClosesResources:
         finished load's result, stop() must still wait for that close (and
         not flush Metal underneath it)."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.05
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.05
         )
         manager = ModelManager(registry, mock_store)
         model = self._model_with_store()
@@ -7627,9 +7683,9 @@ class TestFailedLoadClosesResources:
         cancelled (its result must stay closable) and Metal must not be
         flushed underneath the live thread."""
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", 0.05
+            "applerum.engine.model_manager.settings.model_load_timeout", 0.05
         )
-        monkeypatch.setattr("olmlx.engine.model_manager._STOP_DRAIN_TIMEOUT", 0.1)
+        monkeypatch.setattr("applerum.engine.model_manager._STOP_DRAIN_TIMEOUT", 0.1)
         manager = ModelManager(registry, mock_store)
         tok = MagicMock()
         tok.chat_template = None
@@ -7676,7 +7732,7 @@ class TestManifestNameResolvedOnLoop:
         assert manager._manifest_name_for("org/unlisted") == "org/unlisted:latest"
 
     def test_load_model_does_not_iterate_registry(self, tmp_path, monkeypatch):
-        import olmlx.models.store as store_mod
+        import applerum.models.store as store_mod
 
         local = tmp_path / "m"
         local.mkdir()

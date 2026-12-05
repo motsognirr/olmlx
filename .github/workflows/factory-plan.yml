@@ -74,7 +74,7 @@ jobs:
           # GITHUB_TOKEN scoped to contents:read + issues:write.
           claude_args: --max-turns 40 --allowedTools "Read,Grep,Glob,Bash(gh:*)"
           prompt: |
-            You are the PLANNING agent for the olmlx software factory.
+            You are the PLANNING agent for the applerum software factory.
 
             The triggering issue is #${{ github.event.issue.number }}.
 

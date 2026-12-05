@@ -5,14 +5,14 @@ Issue: #366
 ## Goal
 
 Add an OpenAI-compatible speech-to-text route so `client.audio.transcriptions.create(file=..., model=...)`
-works against olmlx. `mlx-whisper` does the heavy lifting; whisper models are loaded and managed
+works against applerum. `mlx-whisper` does the heavy lifting; whisper models are loaded and managed
 through the existing `ModelManager` alongside LLMs.
 
 ## Acceptance criteria (from the issue)
 
-- OpenAI SDK `client.audio.transcriptions.create(file=..., model=...)` works against olmlx.
+- OpenAI SDK `client.audio.transcriptions.create(file=..., model=...)` works against applerum.
 - Format coverage: `json`, `verbose_json`, `srt` (also `text`, `vtt`).
-- File-size cap configurable via `OLMLX_AUDIO_MAX_BYTES`.
+- File-size cap configurable via `APPLERUM_AUDIO_MAX_BYTES`.
 
 ## Out of scope
 
@@ -114,7 +114,7 @@ store the same way `_load_model` does (or store it on `LoadedModel`); simplest i
 
 ### `config.py`
 
-- `audio_max_bytes: int = Field(100 * 1024 * 1024, gt=0)` → `OLMLX_AUDIO_MAX_BYTES`. Default 100 MB.
+- `audio_max_bytes: int = Field(100 * 1024 * 1024, gt=0)` → `APPLERUM_AUDIO_MAX_BYTES`. Default 100 MB.
 
 ### `app.py`
 
@@ -123,7 +123,7 @@ store the same way `_load_model` does (or store it on `LoadedModel`); simplest i
 ### Registry aliases
 
 - Seed convenience names in `cli.py`'s `DEFAULT_MODELS` dict (the existing mechanism `ensure_config()`
-  uses to write the initial `~/.olmlx/models.json`), so a fresh install resolves `model="whisper-turbo"`
+  uses to write the initial `~/.applerum/models.json`), so a fresh install resolves `model="whisper-turbo"`
   without manual registration:
   - `whisper-turbo:latest` → `mlx-community/whisper-large-v3-turbo`
   - `whisper-large:latest` → `mlx-community/whisper-large-v3-mlx`
@@ -164,4 +164,4 @@ CI); the engine path is covered by the kind-detection test plus a mocked router 
 ## Docs
 
 - New CLAUDE.md "Audio transcription" bullet under Key Design Decisions describing the route, the
-  ModelHolder-injection integration, the ffmpeg requirement, and `OLMLX_AUDIO_MAX_BYTES`.
+  ModelHolder-injection integration, the ffmpeg requirement, and `APPLERUM_AUDIO_MAX_BYTES`.

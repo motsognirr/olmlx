@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.audio (/v1/audio/transcriptions)."""
+"""Tests for applerum.routers.audio (/v1/audio/transcriptions)."""
 
 from unittest.mock import AsyncMock, patch
 
@@ -31,7 +31,7 @@ def _file():
 @pytest.mark.asyncio
 async def test_transcription_json(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -47,7 +47,7 @@ async def test_transcription_json(app_client):
 @pytest.mark.asyncio
 async def test_transcription_verbose_json(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -69,7 +69,7 @@ async def test_transcription_verbose_json(app_client):
 @pytest.mark.asyncio
 async def test_transcription_text(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -86,7 +86,7 @@ async def test_transcription_text(app_client):
 @pytest.mark.asyncio
 async def test_transcription_srt(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -103,7 +103,7 @@ async def test_transcription_srt(app_client):
 @pytest.mark.asyncio
 async def test_transcription_vtt(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ):
@@ -121,7 +121,7 @@ async def test_transcription_vtt(app_client):
 @pytest.mark.asyncio
 async def test_transcription_param_passthrough(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ) as mock_tx:
@@ -155,7 +155,7 @@ async def test_transcription_unknown_format(app_client):
 
 @pytest.mark.asyncio
 async def test_transcription_too_large(app_client, monkeypatch):
-    monkeypatch.setattr("olmlx.routers.audio.settings.audio_max_bytes", 4)
+    monkeypatch.setattr("applerum.routers.audio.settings.audio_max_bytes", 4)
     resp = await app_client.post(
         "/v1/audio/transcriptions",
         files={"file": ("clip.wav", b"way too many bytes", "audio/wav")},
@@ -167,7 +167,7 @@ async def test_transcription_too_large(app_client, monkeypatch):
 @pytest.mark.asyncio
 async def test_transcription_word_timestamps(app_client):
     with patch(
-        "olmlx.routers.audio.generate_transcription",
+        "applerum.routers.audio.generate_transcription",
         new_callable=AsyncMock,
         return_value=RESULT,
     ) as mock_tx:

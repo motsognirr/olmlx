@@ -9,7 +9,7 @@
 
 ## 1. Background & Goal
 
-Proxy-tuning v1 is documented as **dense-only**: it steers a dense Qwen3 base `M` with a small expert/anti-expert pair via `logits = M + α·(M⁺ − M⁻)`. The Stage-3 eval established the v1 pair gives only a modest, sub-threshold lift on dense bases (8B +0.29, 32B +0.11 convention; NO-SHIP). The natural next target is olmlx's *own* domain model family — the **Qwen3-Next / Qwen3.5** generation — which is **hybrid GatedDeltaNet (linear attention) + (sometimes) MoE**, and explicitly listed as a v1 non-goal.
+Proxy-tuning v1 is documented as **dense-only**: it steers a dense Qwen3 base `M` with a small expert/anti-expert pair via `logits = M + α·(M⁺ − M⁻)`. The Stage-3 eval established the v1 pair gives only a modest, sub-threshold lift on dense bases (8B +0.29, 32B +0.11 convention; NO-SHIP). The natural next target is applerum's *own* domain model family — the **Qwen3-Next / Qwen3.5** generation — which is **hybrid GatedDeltaNet (linear attention) + (sometimes) MoE**, and explicitly listed as a v1 non-goal.
 
 **Goal:** enable proxy-tuning to steer hybrid GDN(+MoE) bases, verified empirically and by α-sweep eval.
 
@@ -24,7 +24,7 @@ So the hypothesis is: **the decoder already works on hybrid bases**, and v2 is *
 
 ### Hard environment constraint (verified)
 This machine has **64 GB RAM** (MLX recommended working set **55.7 GB**). Model footprints:
-- `Qwen3-Coder-Next-4bit` (qwen3_next, 512-expert MoE): **82 GB** → does **not** fit; needs olmlx Flash-MoE (SSD-streamed experts).
+- `Qwen3-Coder-Next-4bit` (qwen3_next, 512-expert MoE): **82 GB** → does **not** fit; needs applerum Flash-MoE (SSD-streamed experts).
 - `Qwen3.5-27B-4bit` (qwen3_5, hybrid, non-MoE): **~16 GB** → fits.
 - `Qwen3.5-0.8B-4bit` (qwen3_5, hybrid): tiny → fits; ideal cheap GDN-path test vehicle.
 
@@ -73,7 +73,7 @@ A **Metal-gated integration test** (guarded like other engine Metal tests, skipp
 ### 3.5 Files (v2a)
 | File | Change |
 |---|---|
-| `olmlx/engine/proxy_tuning.py` | docstring: drop dense-only; (contingency) `_is_hybrid` detect + single-chunk prefill branch in `_prefill_impl` |
+| `applerum/engine/proxy_tuning.py` | docstring: drop dense-only; (contingency) `_is_hybrid` detect + single-chunk prefill branch in `_prefill_impl` |
 | `CLAUDE.md` | update proxy-tuning invariant (dense+hybrid supported) |
 | `tests/test_proxy_tuning_hybrid.py` | new Metal-gated integration test (identical-trio correctness on Qwen3.5-0.8B) |
 
@@ -87,7 +87,7 @@ A **Metal-gated integration test** (guarded like other engine Metal tests, skipp
 
 - **Data:** reuse the existing Stage-1 dataset (`data/proxy_tuning/{train,valid}.jsonl`) — it's tokenizer-agnostic chat text, no regeneration needed.
 - **Train:** `mlx_lm convert` `Qwen/Qwen3.5-4B-Base` → bf16; `mlx_lm lora` on it; fuse; 4-bit quantize. Anti-expert = the untuned 4B base. Verify the pair at **vocab 248320** with the Stage-2 `assert_serveable_pair` (`--base-vocab 248320`).
-- **Eval:** Stage-3 harness (`--base mlx-community_Qwen3.5-27B-4bit`, no-think, α-sweep) — the real test of whether steering a hybrid base transfers the olmlx delta. **Requires v2a.**
+- **Eval:** Stage-3 harness (`--base mlx-community_Qwen3.5-27B-4bit`, no-think, α-sweep) — the real test of whether steering a hybrid base transfers the applerum delta. **Requires v2a.**
 - **Risks to design around:** does `mlx_lm.lora` train the `qwen3_5` (GDN) architecture cleanly; 4B pair ≈ doubles per-token decode overhead vs the 1.7B; bf16 4B base footprint for training (~8 GB) fits.
 
 ## 5. v2c — Coder-Next via Flash-MoE (scoped; own spec later)

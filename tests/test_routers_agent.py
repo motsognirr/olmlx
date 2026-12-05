@@ -52,12 +52,12 @@ def _fake_factory(run, context, manager):
 @pytest.fixture
 async def agent_client(mock_manager, monkeypatch, tmp_path):
     """A client against an app with the agent enabled and a fake session."""
-    monkeypatch.setattr("olmlx.config.settings.agent_enabled", True)
-    monkeypatch.setattr("olmlx.config.settings.agent_db_path", tmp_path / "agent.db")
-    monkeypatch.setattr("olmlx.config.settings.agent_model", "qwen3:latest")
-    monkeypatch.setattr("olmlx.app.settings.agent_enabled", True)
+    monkeypatch.setattr("applerum.config.settings.agent_enabled", True)
+    monkeypatch.setattr("applerum.config.settings.agent_db_path", tmp_path / "agent.db")
+    monkeypatch.setattr("applerum.config.settings.agent_model", "qwen3:latest")
+    monkeypatch.setattr("applerum.app.settings.agent_enabled", True)
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.model_manager = mock_manager

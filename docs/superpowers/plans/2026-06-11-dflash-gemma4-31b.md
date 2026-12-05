@@ -6,7 +6,7 @@
 
 **Architecture:** Two targeted bug fixes in `engine/dflash/prepare.py` (rope_theta extraction + final_logit_softcapping propagation), one new scenario in `bench/scenarios.py`, then an operational training run followed by a bench run. No new files; all changes extend existing patterns.
 
-**Tech Stack:** MLX, mlx-lm, pytest, `olmlx dflash prepare`, `olmlx bench run`
+**Tech Stack:** MLX, mlx-lm, pytest, `applerum dflash prepare`, `applerum bench run`
 
 ---
 
@@ -14,8 +14,8 @@
 
 | File | Change |
 |------|--------|
-| `olmlx/engine/dflash/prepare.py` | Extend `_build_draft_config`: handle per-attention-type `rope_parameters`; add `final_logit_softcapping` to `DraftConfig(...)` call |
-| `olmlx/bench/scenarios.py` | Add `dflash` scenario after `speculative` in `SCENARIOS` |
+| `applerum/engine/dflash/prepare.py` | Extend `_build_draft_config`: handle per-attention-type `rope_parameters`; add `final_logit_softcapping` to `DraftConfig(...)` call |
+| `applerum/bench/scenarios.py` | Add `dflash` scenario after `speculative` in `SCENARIOS` |
 | `tests/test_dflash_prepare.py` | Add two tests in `TestDraftConfigDerivation` |
 | `tests/test_bench_scenarios.py` | Add assertion that `dflash` scenario is present with correct env keys |
 
@@ -27,7 +27,7 @@ Gemma4's `text_config.rope_parameters` is `{"full_attention": {"rope_theta": 100
 
 **Files:**
 - Modify: `tests/test_dflash_prepare.py` (add test in `TestDraftConfigDerivation`)
-- Modify: `olmlx/engine/dflash/prepare.py:273-299` (`_build_draft_config`)
+- Modify: `applerum/engine/dflash/prepare.py:273-299` (`_build_draft_config`)
 
 - [ ] **Step 1: Write the failing test**
 
@@ -41,7 +41,7 @@ def test_rope_theta_from_per_attention_type_rope_parameters(self):
     returns None when the dict is {"full_attention": {...}, "sliding_attention":
     {...}}. The fix must walk the sub-dicts and prefer "full_attention".
     """
-    from olmlx.engine.dflash.prepare import _build_draft_config
+    from applerum.engine.dflash.prepare import _build_draft_config
 
     target_cfg = {
         "model_type": "gemma4",
@@ -91,7 +91,7 @@ Expected: `FAILED` — `AssertionError: assert 10000.0 == 1000000.0`
 
 - [ ] **Step 3: Implement the fix**
 
-In `olmlx/engine/dflash/prepare.py`, replace the `else:` branch of the rope_theta cascade (lines 285–299) with a new branch that walks per-attention-type sub-dicts before falling through to the error. The full cascade block becomes:
+In `applerum/engine/dflash/prepare.py`, replace the `else:` branch of the rope_theta cascade (lines 285–299) with a new branch that walks per-attention-type sub-dicts before falling through to the error. The full cascade block becomes:
 
 ```python
     if text_cfg.get("rope_theta") is not None:
@@ -153,7 +153,7 @@ Expected: all `TestDraftConfigDerivation` tests pass, including the pre-existing
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/dflash/prepare.py tests/test_dflash_prepare.py
+git add applerum/engine/dflash/prepare.py tests/test_dflash_prepare.py
 git commit -m "fix(dflash): handle per-attention-type rope_parameters for Gemma4"
 ```
 
@@ -165,7 +165,7 @@ Gemma4 uses `final_logit_softcapping: 30.0`. The draft applies the shared `lm_he
 
 **Files:**
 - Modify: `tests/test_dflash_prepare.py` (add test in `TestDraftConfigDerivation`)
-- Modify: `olmlx/engine/dflash/prepare.py:307-327` (the `return DraftConfig(...)` call)
+- Modify: `applerum/engine/dflash/prepare.py:307-327` (the `return DraftConfig(...)` call)
 
 - [ ] **Step 1: Write the failing test**
 
@@ -179,7 +179,7 @@ def test_final_logit_softcapping_propagated_from_target(self):
     DraftConfig.final_logit_softcapping defaults to None so without the fix
     the draft skips softcapping at both train and infer time.
     """
-    from olmlx.engine.dflash.prepare import _build_draft_config
+    from applerum.engine.dflash.prepare import _build_draft_config
 
     target_cfg = {
         "vocab_size": 262144,
@@ -204,7 +204,7 @@ def test_final_logit_softcapping_propagated_from_target(self):
 
 def test_final_logit_softcapping_absent_stays_none(self):
     """Models without softcapping must produce DraftConfig.final_logit_softcapping=None."""
-    from olmlx.engine.dflash.prepare import _build_draft_config
+    from applerum.engine.dflash.prepare import _build_draft_config
 
     target_cfg = {
         "vocab_size": 32000,
@@ -237,7 +237,7 @@ Expected: `FAILED` — `AssertionError: assert None == 30.0`
 
 - [ ] **Step 3: Implement the fix**
 
-In `olmlx/engine/dflash/prepare.py`, add `final_logit_softcapping` to the `return DraftConfig(...)` call. The full call becomes:
+In `applerum/engine/dflash/prepare.py`, add `final_logit_softcapping` to the `return DraftConfig(...)` call. The full call becomes:
 
 ```python
     return DraftConfig(
@@ -271,7 +271,7 @@ Expected: all tests pass. Confirm `test_final_logit_softcapping_propagated_from_
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/dflash/prepare.py tests/test_dflash_prepare.py
+git add applerum/engine/dflash/prepare.py tests/test_dflash_prepare.py
 git commit -m "fix(dflash): propagate final_logit_softcapping from target config"
 ```
 
@@ -279,10 +279,10 @@ git commit -m "fix(dflash): propagate final_logit_softcapping from target config
 
 ### Task 3: Add `dflash` bench scenario
 
-The `speculative` scenario sets `OLMLX_SPECULATIVE=true` but inherits `OLMLX_SPECULATIVE_STRATEGY` from the caller's environment (defaulting to `classic`). A dedicated `dflash` scenario locks the strategy in so bench results are unambiguous.
+The `speculative` scenario sets `APPLERUM_SPECULATIVE=true` but inherits `APPLERUM_SPECULATIVE_STRATEGY` from the caller's environment (defaulting to `classic`). A dedicated `dflash` scenario locks the strategy in so bench results are unambiguous.
 
 **Files:**
-- Modify: `olmlx/bench/scenarios.py` (add scenario after `speculative`)
+- Modify: `applerum/bench/scenarios.py` (add scenario after `speculative`)
 - Modify: `tests/test_bench_scenarios.py` (assert `dflash` is present)
 
 - [ ] **Step 1: Write the failing test**
@@ -294,8 +294,8 @@ def test_dflash_scenario_present_with_correct_env(self):
     names = {s.name: s for s in SCENARIOS}
     assert "dflash" in names, "dflash scenario must be present"
     dflash = names["dflash"]
-    assert dflash.env_overrides.get("OLMLX_SPECULATIVE") == "true"
-    assert dflash.env_overrides.get("OLMLX_SPECULATIVE_STRATEGY") == "dflash"
+    assert dflash.env_overrides.get("APPLERUM_SPECULATIVE") == "true"
+    assert dflash.env_overrides.get("APPLERUM_SPECULATIVE_STRATEGY") == "dflash"
 ```
 
 - [ ] **Step 2: Run to confirm failure**
@@ -308,15 +308,15 @@ Expected: `FAILED` — `AssertionError: dflash scenario must be present`
 
 - [ ] **Step 3: Add the scenario**
 
-In `olmlx/bench/scenarios.py`, insert after the `speculative` `Scenario(...)` block (after line 234):
+In `applerum/bench/scenarios.py`, insert after the `speculative` `Scenario(...)` block (after line 234):
 
 ```python
     Scenario(
         name="dflash",
         description="DFlash block-diffusion speculative decoding",
         env_overrides={
-            "OLMLX_SPECULATIVE": "true",
-            "OLMLX_SPECULATIVE_STRATEGY": "dflash",
+            "APPLERUM_SPECULATIVE": "true",
+            "APPLERUM_SPECULATIVE_STRATEGY": "dflash",
         },
         should_skip=_requires_speculative_draft,
     ),
@@ -341,7 +341,7 @@ Expected: all tests pass.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/bench/scenarios.py tests/test_bench_scenarios.py
+git add applerum/bench/scenarios.py tests/test_bench_scenarios.py
 git commit -m "feat(bench): add dflash scenario"
 ```
 
@@ -351,12 +351,12 @@ git commit -m "feat(bench): add dflash scenario"
 
 This is an operational step — no code changes. Run it in a terminal and let it finish before Task 5.
 
-**Files:** None (output: `~/.olmlx/models/mlx-community_gemma-4-31b-it-4bit/dflash/`)
+**Files:** None (output: `~/.applerum/models/mlx-community_gemma-4-31b-it-4bit/dflash/`)
 
 - [ ] **Step 1: Start training**
 
 ```bash
-uv run olmlx dflash prepare mlx-community/gemma-4-31b-it-4bit \
+uv run applerum dflash prepare mlx-community/gemma-4-31b-it-4bit \
   --self-generate \
   --selfgen-seqs 1500 \
   --selfgen-max-new 640 \
@@ -369,12 +369,12 @@ Expected output progression:
 1. `Training DFlash draft for mlx-community/gemma-4-31b-it-4bit...` header
 2. Self-generate phase: `Self-generating 1500 training sequences...` (takes ~40–60 min on M4 Pro)
 3. Training phase: `step 1/2000 loss=...` logs every 50 steps (takes ~60–90 min)
-4. `Saved DFlash draft to ~/.olmlx/models/mlx-community_gemma-4-31b-it-4bit/dflash/`
+4. `Saved DFlash draft to ~/.applerum/models/mlx-community_gemma-4-31b-it-4bit/dflash/`
 
 - [ ] **Step 2: Verify the output exists**
 
 ```bash
-ls ~/.olmlx/models/mlx-community_gemma-4-31b-it-4bit/dflash/
+ls ~/.applerum/models/mlx-community_gemma-4-31b-it-4bit/dflash/
 ```
 
 Expected:
@@ -388,7 +388,7 @@ model-00001-of-00001.safetensors
 ```bash
 python3 -c "
 import json
-cfg = json.load(open('$HOME/.olmlx/models/mlx-community_gemma-4-31b-it-4bit/dflash/config.json'))
+cfg = json.load(open('$HOME/.applerum/models/mlx-community_gemma-4-31b-it-4bit/dflash/config.json'))
 print('block_size:', cfg['block_size'])
 print('rope_theta:', cfg['rope_theta'])
 print('final_logit_softcapping:', cfg.get('final_logit_softcapping'))
@@ -412,17 +412,17 @@ num_hidden_layers: 5
 
 Wire the trained draft into `models.json`, run `baseline` and `dflash` scenarios, compare.
 
-**Files:** `~/.olmlx/models.json` (edited in place)
+**Files:** `~/.applerum/models.json` (edited in place)
 
 - [ ] **Step 1: Add the draft to models.json**
 
-Edit `~/.olmlx/models.json`. Find or add the entry for `mlx-community/gemma-4-31b-it-4bit` and add these fields:
+Edit `~/.applerum/models.json`. Find or add the entry for `mlx-community/gemma-4-31b-it-4bit` and add these fields:
 
 ```json
 "mlx-community/gemma-4-31b-it-4bit": {
     "speculative": true,
     "speculative_strategy": "dflash",
-    "speculative_draft_model": "/Users/<you>/.olmlx/models/mlx-community_gemma-4-31b-it-4bit/dflash"
+    "speculative_draft_model": "/Users/<you>/.applerum/models/mlx-community_gemma-4-31b-it-4bit/dflash"
 }
 ```
 
@@ -431,15 +431,15 @@ Replace `/Users/<you>/` with your actual home directory path (e.g. `/Users/danie
 - [ ] **Step 2: Run the baseline scenario**
 
 ```bash
-uv run olmlx bench run mlx-community/gemma-4-31b-it-4bit --scenarios baseline
+uv run applerum bench run mlx-community/gemma-4-31b-it-4bit --scenarios baseline
 ```
 
-Expected: bench completes, prints a results table with TTFT and tok/s, saves a timestamped result under `~/.olmlx/bench/`.
+Expected: bench completes, prints a results table with TTFT and tok/s, saves a timestamped result under `~/.applerum/bench/`.
 
 - [ ] **Step 3: Run the dflash scenario**
 
 ```bash
-uv run olmlx bench run mlx-community/gemma-4-31b-it-4bit --scenarios dflash
+uv run applerum bench run mlx-community/gemma-4-31b-it-4bit --scenarios dflash
 ```
 
 Expected: same output shape; tok/s should be higher than baseline if the draft's acceptance rate is reasonable (≥ 2 tokens/step).
@@ -448,10 +448,10 @@ Expected: same output shape; tok/s should be higher than baseline if the draft's
 
 ```bash
 # List runs to get timestamps
-uv run olmlx bench list
+uv run applerum bench list
 
 # Compare (replace timestamps with the actual ones from bench list output)
-uv run olmlx bench compare <baseline-timestamp> <dflash-timestamp>
+uv run applerum bench compare <baseline-timestamp> <dflash-timestamp>
 ```
 
 Expected: a table showing tok/s delta and speedup ratio per prompt. A speedup of 1.5–4× on code/structured prompts is consistent with known DFlash benchmarks on 4-bit targets. Prose prompts may show smaller gains.
@@ -464,7 +464,7 @@ Expected: a table showing tok/s delta and speedup ratio per prompt. A speedup of
 |------------------|------|
 | Fix `rope_theta` extraction for Gemma4's per-attention-type `rope_parameters` | Task 1 |
 | Fix `final_logit_softcapping` propagation to `DraftConfig` | Task 2 |
-| Add `dflash` bench scenario (pins `OLMLX_SPECULATIVE_STRATEGY=dflash`) | Task 3 |
+| Add `dflash` bench scenario (pins `APPLERUM_SPECULATIVE_STRATEGY=dflash`) | Task 3 |
 | Train with `--self-generate`, default paper hyperparameters | Task 4 |
 | Run baseline + dflash bench and compare | Task 5 |
 

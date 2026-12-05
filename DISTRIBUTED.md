@@ -8,7 +8,7 @@ Run models across multiple Apple Silicon machines using MLX's ring distributed b
 ┌─────────────────────┐         SSH          ┌─────────────────────┐
 │   Coordinator (R0)  │ ───────────────────> │    Worker (R1)      │
 │                     │                      │                     │
-│  olmlx serve        │   Ring Backend       │  distributed_worker │
+│  applerum serve        │   Ring Backend       │  distributed_worker │
 │  ├─ ring init ◄─────┼──── all_sum ────────►│  ├─ ring init       │
 │  ├─ sideband server │   (Thunderbolt)      │  ├─ sideband client │
 │  ├─ uvicorn/FastAPI  │                      │  ├─ model.shard()   │
@@ -30,7 +30,7 @@ Run models across multiple Apple Silicon machines using MLX's ring distributed b
 
 ## Startup Sequence
 
-1. **CLI** generates ring hostfile from `~/.olmlx/hostfile.json`
+1. **CLI** generates ring hostfile from `~/.applerum/hostfile.json`
 2. **CLI** launches workers on remote hosts via SSH
 3. **CLI** sleeps 3s, then calls `mx.distributed.init()` (ring handshake)
 4. **CLI** starts sideband server (before uvicorn — avoids slow `import transformers` blocking workers)
@@ -71,13 +71,13 @@ Tested with two M4 Mac Minis (64GB + 24GB) connected via Thunderbolt.
 
 - Two or more Apple Silicon Macs on the same network (Thunderbolt recommended)
 - Passwordless SSH from coordinator to all workers
-- Same olmlx version and model downloaded on all machines
+- Same applerum version and model downloaded on all machines
 
 ### 1. Install on all machines
 
 ```bash
-git clone <repo-url> ~/Documents/olmlx_distributed
-cd ~/Documents/olmlx_distributed
+git clone <repo-url> ~/Documents/applerum_distributed
+cd ~/Documents/applerum_distributed
 uv sync --no-editable
 ```
 
@@ -92,7 +92,7 @@ ssh-keyscan -H worker-ip >> ~/.ssh/known_hosts
 ### 3. Create hostfile on coordinator
 
 ```bash
-cat > ~/.olmlx/hostfile.json << 'EOF'
+cat > ~/.applerum/hostfile.json << 'EOF'
 {
   "hosts": ["10.0.1.1", "10.0.1.2"],
   "model": "mlx-community/Qwen2.5-32B-Instruct-4bit"
@@ -104,17 +104,17 @@ The first host is the coordinator. Use Thunderbolt IPs for best performance.
 
 ### 4. Configure coordinator
 
-Create `~/Documents/olmlx_distributed/.env`:
+Create `~/Documents/applerum_distributed/.env`:
 
 ```bash
-OLMLX_DISTRIBUTED=true
-OLMLX_DISTRIBUTED_HOSTFILE=~/.olmlx/hostfile.json
-OLMLX_DISTRIBUTED_BACKEND=ring
-OLMLX_DISTRIBUTED_PORT=32323
-OLMLX_DISTRIBUTED_SIDEBAND_PORT=32400
-OLMLX_DISTRIBUTED_REMOTE_WORKING_DIR=~/Documents/olmlx_distributed
-OLMLX_DISTRIBUTED_REMOTE_PYTHON=.venv/bin/python
-OLMLX_HOST=0.0.0.0
+APPLERUM_DISTRIBUTED=true
+APPLERUM_DISTRIBUTED_HOSTFILE=~/.applerum/hostfile.json
+APPLERUM_DISTRIBUTED_BACKEND=ring
+APPLERUM_DISTRIBUTED_PORT=32323
+APPLERUM_DISTRIBUTED_SIDEBAND_PORT=32400
+APPLERUM_DISTRIBUTED_REMOTE_WORKING_DIR=~/Documents/applerum_distributed
+APPLERUM_DISTRIBUTED_REMOTE_PYTHON=.venv/bin/python
+APPLERUM_HOST=0.0.0.0
 ```
 
 ### 5. Pre-download the model on all machines
@@ -126,14 +126,14 @@ OLMLX_HOST=0.0.0.0
 ### 6. Start (coordinator only)
 
 ```bash
-cd ~/Documents/olmlx_distributed
-.venv/bin/python -m olmlx serve
+cd ~/Documents/applerum_distributed
+.venv/bin/python -m applerum serve
 ```
 
 Workers are launched automatically via SSH. Monitor worker progress:
 
 ```bash
-tail -f ~/.olmlx/worker-1.log
+tail -f ~/.applerum/worker-1.log
 ```
 
 ### 7. Test
@@ -183,7 +183,7 @@ Flash and distributed can be used together for dense (non-MoE) models. This comb
 
 ### How it works
 
-When both `OLMLX_EXPERIMENTAL_FLASH=true` and `OLMLX_DISTRIBUTED=true` are set:
+When both `APPLERUM_EXPERIMENTAL_FLASH=true` and `APPLERUM_DISTRIBUTED=true` are set:
 
 1. `FlashModelWrapper.shard()` shards only attention projections (`q/k/v/o_proj`), leaving FlashMLP layers unsharded
 2. `o_proj` uses `ShardedToAllLinear` which calls `all_sum` — its output is replicated on all ranks
@@ -196,16 +196,16 @@ Each machine must independently prepare the model for Flash:
 
 ```bash
 # On EVERY machine (coordinator AND workers):
-olmlx flash prepare mlx-community/Qwen2.5-32B-Instruct-4bit
+applerum flash prepare mlx-community/Qwen2.5-32B-Instruct-4bit
 ```
 
 Then configure the coordinator:
 
 ```bash
-OLMLX_DISTRIBUTED=true
-OLMLX_EXPERIMENTAL_FLASH=true
+APPLERUM_DISTRIBUTED=true
+APPLERUM_EXPERIMENTAL_FLASH=true
 # Flash tuning params are forwarded to workers automatically
-OLMLX_EXPERIMENTAL_FLASH_IO_THREADS=32
+APPLERUM_EXPERIMENTAL_FLASH_IO_THREADS=32
 ```
 
 ### Memory advantage

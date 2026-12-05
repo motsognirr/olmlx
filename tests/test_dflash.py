@@ -17,7 +17,7 @@ import mlx.nn as nn
 import pytest
 from mlx_lm.models.cache import KVCache, RotatingKVCache
 
-from olmlx.engine.dflash.decoder import (
+from applerum.engine.dflash.decoder import (
     DFlashDecoder,
     _LayerHook,
     _get_layers,
@@ -25,18 +25,18 @@ from olmlx.engine.dflash.decoder import (
     _trim_recent_cache,
     _unpatch_model,
 )
-from olmlx.engine.gdn_rollback import (
+from applerum.engine.gdn_rollback import (
     _order_matches,
     find_gdn_class as _find_gdn_class,
 )
 from mlx_lm.models.rope_utils import initialize_rope
 
-from olmlx.engine.dflash.draft_model import (
+from applerum.engine.dflash.draft_model import (
     DFlashAttention,
     DFlashDraftModel,
     DraftConfig,
 )
-from olmlx.engine.speculative_stream import speculative_stream_generate
+from applerum.engine.speculative_stream import speculative_stream_generate
 
 
 # ---------------------------------------------------------------------------
@@ -693,7 +693,7 @@ class TestSlidingAttentionMask:
             sliding_window=4,
             attention_causal=False,
         )
-        with caplog.at_level("WARNING", logger="olmlx.engine.dflash.draft_model"):
+        with caplog.at_level("WARNING", logger="applerum.engine.dflash.draft_model"):
             _ = DFlashDraftModel(cfg)
         assert "sliding_attention" in caplog.text
         assert "attention_causal=False" in caplog.text
@@ -718,7 +718,7 @@ class TestSlidingAttentionMask:
             sliding_window=4,
             attention_causal=True,
         )
-        with caplog.at_level("WARNING", logger="olmlx.engine.dflash.draft_model"):
+        with caplog.at_level("WARNING", logger="applerum.engine.dflash.draft_model"):
             _ = DFlashDraftModel(cfg)
         assert "sliding_attention" not in caplog.text
 
@@ -769,7 +769,7 @@ class TestSlidingAttentionMask:
             layer_types=("full_attention", "full_attention"),
             attention_causal=False,
         )
-        with caplog.at_level("WARNING", logger="olmlx.engine.dflash.draft_model"):
+        with caplog.at_level("WARNING", logger="applerum.engine.dflash.draft_model"):
             _ = DFlashDraftModel(cfg)
         assert "sliding_attention" not in caplog.text
 
@@ -1084,7 +1084,7 @@ class TestDFlashChunkedPrefill:
         return target, draft, cfg
 
     def test_prefill_subchunks_long_prefix(self, components, monkeypatch):
-        from olmlx.engine import speculative
+        from applerum.engine import speculative
 
         monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 4)
         target, draft, cfg = components
@@ -1104,7 +1104,7 @@ class TestDFlashChunkedPrefill:
         assert decoder._hidden.shape[1] == 20
 
     def test_chunked_prefill_matches_single_forward(self, components, monkeypatch):
-        from olmlx.engine import speculative
+        from applerum.engine import speculative
 
         target, draft, cfg = components
         prompt = mx.arange(1, 21, dtype=mx.int32)[None, :]
@@ -1125,8 +1125,8 @@ class TestDFlashChunkedPrefill:
         """Pure sliding-window targets (gpt-oss, Gemma 3/4) are sub-chunked like
         any other: on the generation stream a chunked prefill matches one
         forward to bf16 noise, and one forward OOMs on a long prompt."""
-        from olmlx.engine import speculative
-        from olmlx.engine.dflash import decoder as dmod
+        from applerum.engine import speculative
+        from applerum.engine.dflash import decoder as dmod
 
         monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 4)
         monkeypatch.setattr(
@@ -1150,7 +1150,7 @@ class TestDFlashChunkedPrefill:
         decoder.reset()
 
     def test_prefill_honors_cancel_event(self, components):
-        from olmlx.engine.speculative import PrefillCancelled
+        from applerum.engine.speculative import PrefillCancelled
 
         target, draft, cfg = components
         decoder = DFlashDecoder(target, draft, cfg, block_size=2)
@@ -1163,8 +1163,8 @@ class TestDFlashChunkedPrefill:
         assert decoder._target_cache is None
 
     def test_cancel_mid_prefill_stops_at_chunk_boundary(self, components, monkeypatch):
-        from olmlx.engine import speculative
-        from olmlx.engine.speculative import PrefillCancelled
+        from applerum.engine import speculative
+        from applerum.engine.speculative import PrefillCancelled
 
         monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 4)
         target, draft, cfg = components
@@ -1188,7 +1188,7 @@ class TestDFlashChunkedPrefill:
 
 class TestDflashLegacyMigrationError:
     def test_experimental_dflash_raises(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         with pytest.raises(ValueError, match="folded into the unified speculative"):
             ModelConfig.from_entry(
@@ -1199,7 +1199,7 @@ class TestDflashLegacyMigrationError:
             )
 
     def test_experimental_dflash_draft_model_raises(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         with pytest.raises(ValueError, match="folded into the unified speculative"):
             ModelConfig.from_entry(
@@ -1210,7 +1210,7 @@ class TestDflashLegacyMigrationError:
             )
 
     def test_experimental_dflash_block_size_raises(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         with pytest.raises(ValueError, match="folded into the unified speculative"):
             ModelConfig.from_entry(
@@ -1223,14 +1223,14 @@ class TestDflashLegacyMigrationError:
 
 class TestSpeculativeStrategyConfig:
     def test_strategy_default_classic(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         cfg = ModelConfig(hf_path="Qwen/Qwen3-8B", speculative=True)
         resolved = cfg.resolved_speculative()
         assert resolved.strategy == "classic"
 
     def test_strategy_per_model_dflash(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         cfg = ModelConfig(
             hf_path="Qwen/Qwen3-8B",
@@ -1243,7 +1243,7 @@ class TestSpeculativeStrategyConfig:
         assert resolved.draft_model == "z-lab/Qwen3-8B-DFlash"
 
     def test_strategy_invalid_value_rejected(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         with pytest.raises(ValueError, match="speculative_strategy"):
             ModelConfig(
@@ -1252,7 +1252,7 @@ class TestSpeculativeStrategyConfig:
             )
 
     def test_strategy_round_trip_via_from_entry(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         cfg = ModelConfig.from_entry(
             {

@@ -5,8 +5,8 @@ import threading
 import pytest
 
 from tests.test_flash_speculative import MockDraftModel, MockTargetModel
-from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
-from olmlx.engine.flash.speculative_stream import speculative_stream_generate
+from applerum.engine.flash.speculative import SpeculativeFlashDecoder
+from applerum.engine.flash.speculative_stream import speculative_stream_generate
 
 
 class TestSpeculativeStreamGenerate:

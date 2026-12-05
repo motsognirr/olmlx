@@ -15,13 +15,13 @@ import shutil
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 KOKORO = "prince-canuma/Kokoro-82M"
 
 
 def _model_present() -> bool:
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return (settings.models_dir / _safe_dir_name(KOKORO) / "config.json").exists()
 
@@ -54,12 +54,14 @@ async def sdk_client(tmp_path, monkeypatch):
     models_config.write_text(json.dumps({}))
     aliases_path = tmp_path / "aliases.json"
     aliases_path.write_text("{}")
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -68,7 +70,7 @@ async def sdk_client(tmp_path, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry
@@ -95,7 +97,7 @@ async def test_speech_create_all_formats(sdk_client, fmt):
     resp = await sdk_client.audio.speech.create(
         model=KOKORO,
         voice="alloy",
-        input="Hello from olmlx.",
+        input="Hello from applerum.",
         response_format=fmt,
     )
     data = resp.content if hasattr(resp, "content") else resp.read()

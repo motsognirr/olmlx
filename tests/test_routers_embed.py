@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.embed."""
+"""Tests for applerum.routers.embed."""
 
 from unittest.mock import AsyncMock, patch
 
@@ -9,7 +9,7 @@ class TestEmbedRouter:
     @pytest.mark.asyncio
     async def test_embed_string(self, app_client):
         with patch(
-            "olmlx.routers.embed.generate_embeddings", new_callable=AsyncMock
+            "applerum.routers.embed.generate_embeddings", new_callable=AsyncMock
         ) as mock_emb:
             mock_emb.return_value = ([[0.1, 0.2, 0.3]], 1)
             resp = await app_client.post(
@@ -32,7 +32,7 @@ class TestEmbedRouter:
     @pytest.mark.asyncio
     async def test_embed_list(self, app_client):
         with patch(
-            "olmlx.routers.embed.generate_embeddings", new_callable=AsyncMock
+            "applerum.routers.embed.generate_embeddings", new_callable=AsyncMock
         ) as mock_emb:
             mock_emb.return_value = ([[0.1], [0.2]], 2)
             resp = await app_client.post(
@@ -51,7 +51,7 @@ class TestEmbedRouter:
     @pytest.mark.asyncio
     async def test_embeddings_legacy(self, app_client):
         with patch(
-            "olmlx.routers.embed.generate_embeddings", new_callable=AsyncMock
+            "applerum.routers.embed.generate_embeddings", new_callable=AsyncMock
         ) as mock_emb:
             mock_emb.return_value = ([[0.5, 0.6]], 1)
             resp = await app_client.post(

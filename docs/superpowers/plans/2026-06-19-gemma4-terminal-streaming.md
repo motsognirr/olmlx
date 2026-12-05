@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make `olmlx chat` stream Gemma-4 output cleanly — route `<|channel>thought…<channel|>` to the thinking channel and suppress `<|tool_call>…<tool_call|>` markup from visible tokens — without changing tool-execution correctness or the HTTP routers.
+**Goal:** Make `applerum chat` stream Gemma-4 output cleanly — route `<|channel>thought…<channel|>` to the thinking channel and suppress `<|tool_call>…<tool_call|>` markup from visible tokens — without changing tool-execution correctness or the HTTP routers.
 
 **Architecture:** Refactor `ThinkingTracker` (chat/session.py) from a bespoke `<think>`-only scanner into a thin adapter over the shared `routers/thinking_split.split_thinking_parts` state machine (which already recognizes both `<think>` and the Gemma-4 channel format), plus a small streaming tool-markup suppressor for the content channel. The raw `accumulated` text is preserved verbatim so the existing turn-end parse path (`parse_model_output` → tool execution) is untouched.
 
@@ -12,8 +12,8 @@
 
 ## File Structure
 
-- `olmlx/chat/session.py` — **Modify.** Add `_ToolMarkupStripper` (new class) and the `_longest_partial_tag_suffix` helper; rewrite `ThinkingTracker` internals to delegate to `split_thinking_parts` + the stripper. Public API of `ThinkingTracker` is unchanged.
-- `olmlx/engine/model_manager.py` — **Already modified** (uncommitted): `gemma4_unified` loader + eos stop-set fix. Committed in Task 1.
+- `applerum/chat/session.py` — **Modify.** Add `_ToolMarkupStripper` (new class) and the `_longest_partial_tag_suffix` helper; rewrite `ThinkingTracker` internals to delegate to `split_thinking_parts` + the stripper. Public API of `ThinkingTracker` is unchanged.
+- `applerum/engine/model_manager.py` — **Already modified** (uncommitted): `gemma4_unified` loader + eos stop-set fix. Committed in Task 1.
 - `tests/test_chat_session_helpers.py`, `tests/test_chat_session.py` — **Existing**, must stay green (11 ThinkingTracker / streaming tests).
 - `tests/test_chat_session_helpers.py` — **Modify**, add the new stripper + Gemma-4 streaming unit tests.
 - `tests/live/test_gemma4_unified_text.py` — **Already created** (uncommitted); extend with a session-splitter assertion in Task 4.
@@ -25,7 +25,7 @@
 The loading + eos fixes and their tests are already in the working tree and verified green (235 unit tests + 3 live tests pass, ruff clean). Commit them as the baseline before the streaming work.
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py`
+- Modify: `applerum/engine/model_manager.py`
 - Test: `tests/test_model_manager.py`, `tests/live/test_gemma4_unified_text.py`
 
 - [ ] **Step 1: Confirm tests pass and ruff is clean**
@@ -33,15 +33,15 @@ The loading + eos fixes and their tests are already in the working tree and veri
 Run:
 ```bash
 uv run pytest tests/test_model_manager.py -q
-uv run ruff check olmlx/engine/model_manager.py tests/test_model_manager.py tests/live/test_gemma4_unified_text.py
-uv run ruff format --check olmlx/engine/model_manager.py tests/test_model_manager.py tests/live/test_gemma4_unified_text.py
+uv run ruff check applerum/engine/model_manager.py tests/test_model_manager.py tests/live/test_gemma4_unified_text.py
+uv run ruff format --check applerum/engine/model_manager.py tests/test_model_manager.py tests/live/test_gemma4_unified_text.py
 ```
 Expected: `235 passed`; `All checks passed!`; all files formatted.
 
 - [ ] **Step 2: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_model_manager.py tests/live/test_gemma4_unified_text.py
+git add applerum/engine/model_manager.py tests/test_model_manager.py tests/live/test_gemma4_unified_text.py
 git commit -m "fix(engine): load gemma-4 unified 12B language tower + thread eos stop set
 
 mlx-community/gemma-4-12B-it-4bit ships model_type 'gemma4_unified' whose
@@ -61,7 +61,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 A stateful helper that removes `<|tool_call>…<tool_call|>` spans from a stream of text fragments, holding back partial delimiters across chunk boundaries. Display-only; raw text is preserved elsewhere.
 
 **Files:**
-- Modify: `olmlx/chat/session.py` (add near the other module-level helpers, after the `_THINK_*` constants around line 70-74)
+- Modify: `applerum/chat/session.py` (add near the other module-level helpers, after the `_THINK_*` constants around line 70-74)
 - Test: `tests/test_chat_session_helpers.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -69,7 +69,7 @@ A stateful helper that removes `<|tool_call>…<tool_call|>` spans from a stream
 Add to `tests/test_chat_session_helpers.py`:
 
 ```python
-from olmlx.chat.session import _ToolMarkupStripper, _longest_partial_tag_suffix
+from applerum.chat.session import _ToolMarkupStripper, _longest_partial_tag_suffix
 
 
 class TestLongestPartialTagSuffix:
@@ -139,7 +139,7 @@ Expected: FAIL with `ImportError: cannot import name '_ToolMarkupStripper'`.
 
 - [ ] **Step 3: Implement the helper and class**
 
-In `olmlx/chat/session.py`, after the `_THINK_*` constants (around line 74), add:
+In `applerum/chat/session.py`, after the `_THINK_*` constants (around line 74), add:
 
 ```python
 # Gemma-4 native tool-call markup (plain text, not special tokens). Display
@@ -219,7 +219,7 @@ Expected: PASS (9 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/chat/session.py tests/test_chat_session_helpers.py
+git add applerum/chat/session.py tests/test_chat_session_helpers.py
 git commit -m "feat(chat): streaming tool-markup suppressor for gemma-4
 
 Removes <|tool_call>…<tool_call|> spans from streamed visible text,
@@ -235,7 +235,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 Rewrite the internals so thinking/content separation comes from the shared state machine (handles `<think>` AND Gemma-4 channels) and content is run through the tool-markup stripper. Keep the public API identical so existing tests and the session keep working.
 
 **Files:**
-- Modify: `olmlx/chat/session.py` (`ThinkingTracker`, lines ~217-365; import at top)
+- Modify: `applerum/chat/session.py` (`ThinkingTracker`, lines ~217-365; import at top)
 - Test: `tests/test_chat_session_helpers.py` (new Gemma-4 tests), plus all existing tests must stay green.
 
 - [ ] **Step 1: Write the failing Gemma-4 streaming tests**
@@ -243,7 +243,7 @@ Rewrite the internals so thinking/content separation comes from the shared state
 Add to `tests/test_chat_session_helpers.py`:
 
 ```python
-from olmlx.chat.session import ThinkingTracker
+from applerum.chat.session import ThinkingTracker
 
 
 class TestThinkingTrackerGemma4:
@@ -319,10 +319,10 @@ Expected: FAIL — current `ThinkingTracker` only knows `<think>`, so `think` wi
 
 - [ ] **Step 3: Add the import**
 
-At the top of `olmlx/chat/session.py`, with the other `olmlx` imports, add:
+At the top of `applerum/chat/session.py`, with the other `applerum` imports, add:
 
 ```python
-from olmlx.routers.thinking_split import (
+from applerum.routers.thinking_split import (
     _THINKING_PAIRS,
     flush_split_thinking,
     split_thinking_parts,
@@ -477,7 +477,7 @@ If any existing test fails, the parts→4-tuple mapping diverged from the old co
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/chat/session.py tests/test_chat_session_helpers.py
+git add applerum/chat/session.py tests/test_chat_session_helpers.py
 git commit -m "refactor(chat): ThinkingTracker delegates to shared thinking_split
 
 Route thinking detection through routers.thinking_split.split_thinking_parts
@@ -507,9 +507,9 @@ def test_session_tracker_splits_real_gemma4_turn():
     accumulated text still carries the tool call for parsing."""
     import mlx_lm
 
-    from olmlx.chat.session import ThinkingTracker
-    from olmlx.engine.model_manager import _load_with_model_type_fallback
-    from olmlx.engine.tool_parser import parse_model_output
+    from applerum.chat.session import ThinkingTracker
+    from applerum.engine.model_manager import _load_with_model_type_fallback
+    from applerum.engine.tool_parser import parse_model_output
 
     model, tokenizer = _load_with_model_type_fallback(mlx_lm, str(_model_dir()))
     tools = [
@@ -567,15 +567,15 @@ Expected: PASS (5 tests — the 4 existing + this one).
 Run:
 ```bash
 uv run pytest tests/test_chat_session_helpers.py tests/test_chat_session.py tests/test_model_manager.py -q
-uv run ruff check olmlx/chat/session.py tests/test_chat_session_helpers.py tests/live/test_gemma4_unified_text.py
-uv run ruff format olmlx/chat/session.py tests/test_chat_session_helpers.py tests/live/test_gemma4_unified_text.py
+uv run ruff check applerum/chat/session.py tests/test_chat_session_helpers.py tests/live/test_gemma4_unified_text.py
+uv run ruff format applerum/chat/session.py tests/test_chat_session_helpers.py tests/live/test_gemma4_unified_text.py
 ```
 Expected: all PASS; `All checks passed!`; files formatted.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add tests/live/test_gemma4_unified_text.py olmlx/chat/session.py tests/test_chat_session_helpers.py
+git add tests/live/test_gemma4_unified_text.py applerum/chat/session.py tests/test_chat_session_helpers.py
 git commit -m "test(chat): live coverage for gemma-4 streaming split
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"

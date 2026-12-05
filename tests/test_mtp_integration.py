@@ -1,6 +1,6 @@
 """Live MTP acceptance + exactness gate (27B dense head).
 
-Heavy (loads the 27B target) — gated behind OLMLX_RUN_MTP_INTEGRATION=1 so the
+Heavy (loads the 27B target) — gated behind APPLERUM_RUN_MTP_INTEGRATION=1 so the
 default suite stays fast. Validates two things against the real shipped
 ``mlx-community/Qwen3.6-27B-MTP-4bit`` head:
 
@@ -18,8 +18,8 @@ import os
 import pytest
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("OLMLX_RUN_MTP_INTEGRATION") != "1",
-    reason="set OLMLX_RUN_MTP_INTEGRATION=1 to run the heavy MTP acceptance test",
+    os.environ.get("APPLERUM_RUN_MTP_INTEGRATION") != "1",
+    reason="set APPLERUM_RUN_MTP_INTEGRATION=1 to run the heavy MTP acceptance test",
 )
 
 # (target, MTP head). The 35B target is run with flash_moe OFF (MTP is
@@ -47,8 +47,8 @@ def _setup(target, head):
     from huggingface_hub import snapshot_download
     from mlx_lm import load
 
-    from olmlx.engine.mtp.decoder import MTPDecoder
-    from olmlx.engine.mtp.draft_model import MTPConfig, load_mtp_draft
+    from applerum.engine.mtp.decoder import MTPDecoder
+    from applerum.engine.mtp.draft_model import MTPConfig, load_mtp_draft
 
     model, tok = load(target)
     hd = Path(snapshot_download(head))

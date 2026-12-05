@@ -1,4 +1,4 @@
-"""Tests for olmlx.bench.extended_suites: math suite loaders."""
+"""Tests for applerum.bench.extended_suites: math suite loaders."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_suites import load_gsm8k, load_math500
+from applerum.bench.extended_suites import load_gsm8k, load_math500
 
 
 @pytest.fixture
 def math_cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     (tmp_path / "gsm8k.json").write_bytes((fixtures / "gsm8k_sample.json").read_bytes())
     (tmp_path / "math500.json").write_bytes(

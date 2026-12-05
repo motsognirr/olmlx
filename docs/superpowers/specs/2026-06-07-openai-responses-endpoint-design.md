@@ -6,7 +6,7 @@
 
 ## Goal
 
-Add OpenAI's newer agentic `/v1/responses` API so olmlx is a drop-in for callers
+Add OpenAI's newer agentic `/v1/responses` API so applerum is a drop-in for callers
 that have migrated off `/v1/chat/completions` — notably the OpenAI Agents SDK and
 `client.responses.create()`. The endpoint is a pure request/response *reshaping*
 layer over the existing `generate_chat` engine; the engine and other routers are
@@ -49,10 +49,10 @@ Rejected alternatives:
 ## Files
 
 ```
-olmlx/routers/responses.py        # POST /v1/responses (+ GET/DELETE /v1/responses/{id})
-olmlx/schemas/responses.py        # Pydantic request / response / item models
-olmlx/engine/responses_state.py   # bounded-LRU store: response_id -> stored response
-olmlx/app.py                      # app.include_router(responses.router)
+applerum/routers/responses.py        # POST /v1/responses (+ GET/DELETE /v1/responses/{id})
+applerum/schemas/responses.py        # Pydantic request / response / item models
+applerum/engine/responses_state.py   # bounded-LRU store: response_id -> stored response
+applerum/app.py                      # app.include_router(responses.router)
 tests/test_routers_responses.py   # unit tests (autouse MLX mock)
 tests/live/test_responses_sdk.py  # real_model live test driving the OpenAI SDK
 ```
@@ -140,9 +140,9 @@ response.completed                            { response: <final assembled objec
 A bounded `OrderedDict` LRU keyed by `response_id`:
 
 - Value: `{input_items, output_items, model, previous_response_id, created_at}`.
-- Cap: `OLMLX_RESPONSES_STORE_MAX` (default **256**); evict oldest on overflow.
+- Cap: `APPLERUM_RESPONSES_STORE_MAX` (default **256**); evict oldest on overflow.
 - `store: false` on the request → do not write.
-- In-memory only; not counted against `OLMLX_MEMORY_LIMIT_FRACTION` (bounded,
+- In-memory only; not counted against `APPLERUM_MEMORY_LIMIT_FRACTION` (bounded,
   text-only); lost on restart.
 - `GET /v1/responses/{id}` → stored response object, **404** if absent/evicted.
 - `DELETE /v1/responses/{id}` → remove; **404** if absent.
@@ -189,5 +189,5 @@ top-level acceptance criterion.
 ## Acceptance criteria (from #368)
 
 1. OpenAI SDK `client.responses.create()` works for text, streaming text, and
-   tool use against olmlx.
+   tool use against applerum.
 2. A multi-turn conversation via `previous_response_id` reuses the prompt cache.

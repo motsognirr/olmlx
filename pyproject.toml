@@ -1,5 +1,5 @@
 [project]
-name = "olmlx"
+name = "applerum"
 version = "0.1.0"
 description = "Ollama API-compatible server using Apple MLX for inference"
 readme = "README.md"
@@ -43,13 +43,13 @@ dependencies = [
     "mlx-vlm>=0.8.3,<0.9",
     "transformers>=5.14.0",
     # torch is NOT declared here on purpose (#469): xgrammar and mlx-whisper
-    # both require it transitively, so it is always installed — but olmlx
+    # both require it transitively, so it is always installed — but applerum
     # itself never imports it. torchvision is gone entirely: transformers 5.x
     # auto-falls-back to its PIL image-processor backend when torchvision is
     # absent (every VLM ships both variants), so the VLM path keeps working.
     # Floor bumped to 1.28.1 for GHSA-vj7q-gjh5-988w / CVE-2026-59950: the
     # WebSocket server transport in earlier releases skips Host/Origin
-    # validation (DNS-rebinding exposure). olmlx uses the MCP client, but the
+    # validation (DNS-rebinding exposure). applerum uses the MCP client, but the
     # floor keeps the vulnerable server transport out of the resolved tree.
     "mcp>=1.28.1",
     "rich>=13.0",
@@ -58,7 +58,7 @@ dependencies = [
     # numba is a transitive dep (mlx-whisper -> numba -> llvmlite). Without a
     # floor, a fresh resolve of the *published wheel* (which ships no uv.lock)
     # backtracks to numba 0.53.1 / llvmlite 0.36.0, which only build on Python
-    # <3.10 and hard-fail `pip install olmlx` on 3.11/3.12. The floor keeps
+    # <3.10 and hard-fail `pip install applerum` on 3.11/3.12. The floor keeps
     # resolution in the Python-3.11+-compatible region. Declared directly so it
     # travels in wheel metadata (uv.lock does not reach PyPI users).
     "numba>=0.60",
@@ -66,7 +66,7 @@ dependencies = [
 ]
 
 [project.scripts]
-olmlx = "olmlx.__main__:main"
+applerum = "applerum.__main__:main"
 
 [project.optional-dependencies]
 # duckduckgo-search was renamed to ddgs in mid-2025; the old name is
@@ -76,7 +76,7 @@ otel = [
     "opentelemetry-sdk>=1.27",
     "opentelemetry-exporter-otlp-proto-http>=1.27",
 ]
-# Kokoro TTS for /v1/audio/speech and `olmlx chat --voice` (#367, #469).
+# Kokoro TTS for /v1/audio/speech and `applerum chat --voice` (#367, #469).
 # Not core: this stack is several GB and only serves speech synthesis.
 audio = [
     # >=0.4.5: 0.4.4 crashes mid-utterance with a [broadcast_shapes] error on
@@ -84,7 +84,7 @@ audio = [
     # float, so a reciprocal scale factor (Kokoro's 1/300) ceils one frame too
     # far and SineGen's F0 round-trip comes back 300 samples long. Upstream
     # #785 aligns the sine waves to the F0 length in SineGen; first released in
-    # 0.4.5. olmlx issue #703.
+    # 0.4.5. applerum issue #703.
     "mlx-audio>=0.4.5",
     # Kokoro TTS (mlx-audio) needs misaki for English grapheme->phoneme text
     # processing; without it /v1/audio/speech raises ImportError at generate
@@ -93,7 +93,7 @@ audio = [
     # NOTE: misaki.en also needs the spaCy model `en_core_web_sm` at generate
     # time. It is NOT declared here: spaCy models are not on PyPI (distributed
     # as GitHub-release wheels), so a bare `en-core-web-sm` Requires-Dist is
-    # unresolvable for `pip install "olmlx[audio]"`. The [tool.uv.sources] URL
+    # unresolvable for `pip install "applerum[audio]"`. The [tool.uv.sources] URL
     # override only applies to `uv` — it does not travel in published wheel
     # metadata. Dev installs get it via the `dev` dependency-group below;
     # end users installing `[audio]` from PyPI must fetch it once with:
@@ -104,15 +104,15 @@ audio = [
 # drags in opencv-python, matplotlib, fonttools, sentencepiece, piexif and
 # hf-transfer (~150-250MB) that only serve image generation.
 # NOTE: mflux makes torch (>=2.13.0) and pillow (>=12.3.0) *explicit* hard
-# requirements of this extra. olmlx itself still deliberately leaves torch
+# requirements of this extra. applerum itself still deliberately leaves torch
 # undeclared (it rides in transitively via xgrammar and mlx-whisper); both sit
 # exactly on mflux's floor in uv.lock, with no headroom below.
-# Upper-bounded: olmlx imports mflux internals (variant module paths,
+# Upper-bounded: applerum imports mflux internals (variant module paths,
 # AVAILABLE_MODELS, the in-loop callback registry) that are not a stable API.
 image = ["mflux>=0.20.0,<0.21"]
-# Terminal voice chat (`olmlx chat --voice`, #444): mic capture + playback via
+# Terminal voice chat (`applerum chat --voice`, #444): mic capture + playback via
 # PortAudio, plus the TTS stack it speaks through (self-referential extra).
-voice = ["olmlx[audio]", "sounddevice>=0.4.6"]
+voice = ["applerum[audio]", "sounddevice>=0.4.6"]
 
 [build-system]
 requires = ["hatchling"]
@@ -120,7 +120,7 @@ build-backend = "hatchling.build"
 
 [tool.uv]
 package = true
-# olmlx runs on Apple Silicon only. Resolving for Linux too fails since
+# applerum runs on Apple Silicon only. Resolving for Linux too fails since
 # mlx-vlm 0.8 needs mlx>=0.32.4 while mflux pins mlx[cuda13]==0.32.2 there.
 environments = ["sys_platform == 'darwin'"]
 
@@ -131,7 +131,7 @@ environments = ["sys_platform == 'darwin'"]
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [tool.coverage.run]
-source = ["olmlx"]
+source = ["applerum"]
 
 [tool.coverage.report]
 show_missing = true

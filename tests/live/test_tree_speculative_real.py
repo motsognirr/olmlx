@@ -27,7 +27,7 @@ Run: uv run pytest tests/live/test_tree_speculative_real.py -m real_model -v
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 TARGET = "mlx-community/Qwen3-0.6B-4bit"
 DRAFT = "mlx-community/Qwen3-0.6B-4bit"
@@ -40,7 +40,7 @@ TIE_EPS = 1e-2
 
 
 def _model_dir(model: str):
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return settings.models_dir / _safe_dir_name(model)
 
@@ -78,7 +78,7 @@ def _prompt_ids(tokenizer, content: str):
 def _spec_sequence(draft, target, prompt_ids, *, tree_width):
     import mlx.core as mx
 
-    from olmlx.engine.speculative import SpeculativeDecoder
+    from applerum.engine.speculative import SpeculativeDecoder
 
     dec = SpeculativeDecoder(
         draft,

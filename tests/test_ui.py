@@ -15,7 +15,7 @@ async def test_root_serves_html_to_browsers(app_client):
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
     body = resp.text
-    assert "<title>olmlx" in body
+    assert "<title>applerum" in body
     # The dashboard loads its script and stylesheet from the static mount.
     assert "/ui/app.js" in body
     assert "/ui/style.css" in body
@@ -61,4 +61,4 @@ async def test_static_style_css_served(app_client):
 async def test_index_html_served_from_static_mount(app_client):
     resp = await app_client.get("/ui/index.html")
     assert resp.status_code == 200
-    assert "<title>olmlx" in resp.text
+    assert "<title>applerum" in resp.text

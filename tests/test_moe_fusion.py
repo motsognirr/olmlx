@@ -18,7 +18,7 @@ from mlx_lm.models.switch_layers import (
     SwitchLinear,
 )
 
-from olmlx.engine.moe_fusion import (
+from applerum.engine.moe_fusion import (
     FusedSwitchGLU,
     fuse_switch_glu_layers,
     unfuse_switch_glu_layers,
@@ -228,7 +228,7 @@ class TestFusionMemory:
     ):
         import weakref
 
-        from olmlx.engine import moe_fusion
+        from applerum.engine import moe_fusion
 
         blocks = [_Block(_glu()) for _ in range(4)]
         originals = [weakref.ref(b.switch_mlp) for b in blocks]
@@ -292,7 +292,7 @@ class TestUpstreamDrift:
         digest = hashlib.sha256(src.encode()).hexdigest()[:16]
         assert digest == _SWITCH_GLU_CALL_DIGEST, (
             f"mlx-lm SwitchGLU.__call__ changed (digest {digest}); verify "
-            "olmlx.engine.moe_fusion.FusedSwitchGLU.__call__ still mirrors it"
+            "applerum.engine.moe_fusion.FusedSwitchGLU.__call__ still mirrors it"
         )
 
     def test_fusion_survives_missing_private_mlx_lm_helpers(self):
@@ -314,7 +314,7 @@ class TestUpstreamDrift:
             "i = mx.random.randint(0, 8, (1, 40, 2)).astype(mx.uint32)\n"
             "ref = g(x, i); mx.eval(ref)  # upstream needs the helpers\n"
             "del sl._gather_sort, sl._scatter_unsort\n"
-            "from olmlx.engine.moe_fusion import fuse_switch_glu_layers\n"
+            "from applerum.engine.moe_fusion import fuse_switch_glu_layers\n"
             "b = B(g)\n"
             "assert fuse_switch_glu_layers(b) == 1, 'fusion disabled'\n"
             "assert mx.array_equal(b.switch_mlp(x, i), ref).item()\n"
@@ -357,7 +357,7 @@ class TestUnfuse:
         # Unfusing frees nothing (views), and it runs on an adapter-load
         # worker while the base may be generating: a global mx.clear_cache()
         # there would be pointless and race live inference.
-        from olmlx.engine import moe_fusion
+        from applerum.engine import moe_fusion
 
         model = _Model([_Block(_glu()) for _ in range(2)])
         assert fuse_switch_glu_layers(model, clear_cache=lambda: None) == 2
@@ -409,7 +409,7 @@ class TestAdapterOnFusedBase:
         from mlx.utils import tree_flatten
         from mlx_lm.tuner.utils import linear_to_lora_layers
 
-        from olmlx.engine.loaded_model import structural_copy
+        from applerum.engine.loaded_model import structural_copy
 
         lora_params = {
             "rank": 4,
@@ -440,8 +440,8 @@ class TestAdapterOnFusedBase:
     def test_expert_lora_applies_on_fused_base(self, tmp_path):
         from mlx_lm.tuner.utils import load_adapters
 
-        from olmlx.engine.loaded_model import structural_copy
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.loaded_model import structural_copy
+        from applerum.engine.model_manager import ModelManager
 
         base = _Model([_Block(_glu())])
         adapter_dir = tmp_path / "adapter"

@@ -6,7 +6,7 @@
 
 **Architecture:** Verification-first. The correctness hypothesis was **already proven empirically during planning** (see below), so v2a is just: lift the "dense-only" documentation and add a Metal-gated regression test that guards the behavior. The §3.2 single-chunk-prefill contingency from the spec is **dropped** — the long-prompt smoke matched, so it's unneeded (YAGNI).
 
-**Tech Stack:** MLX, `mlx_lm` (`load`, `make_prompt_cache`), `olmlx.engine.proxy_tuning.ProxyTuningDecoder`, pytest with `@pytest.mark.real_model` + Metal gating.
+**Tech Stack:** MLX, `mlx_lm` (`load`, `make_prompt_cache`), `applerum.engine.proxy_tuning.ProxyTuningDecoder`, pytest with `@pytest.mark.real_model` + Metal gating.
 
 **Verification evidence (run during planning, 2026-06-16):** Loaded `Qwen3.5-0.8B-MLX-4bit` (qwen3_5, hybrid GDN) and passed it as base=expert=anti-expert to `ProxyTuningDecoder` (identical trio → `M⁺−M⁻=0` → combined logits == base). Compared 40-token greedy proxy output to a single-call-prefill reference greedy loop:
 - SHORT prompt (25 tok, 1-chunk prefill): **exact match**.
@@ -21,7 +21,7 @@ Conclusion: the decoder + chunked prefill handle GDN state correctly; no decoder
 
 | File | Responsibility | Action |
 |---|---|---|
-| `olmlx/engine/proxy_tuning.py` | Drop "dense-only" claims from module + class docstrings; state hybrid GDN/MoE is supported and why GDN capture is unneeded | Modify |
+| `applerum/engine/proxy_tuning.py` | Drop "dense-only" claims from module + class docstrings; state hybrid GDN/MoE is supported and why GDN capture is unneeded | Modify |
 | `CLAUDE.md` | Update the proxy-tuning invariant paragraph (dense **and** hybrid supported) | Modify |
 | `tests/test_proxy_tuning_hybrid.py` | Metal-gated, `real_model` regression test: identical-trio correctness on Qwen3.5-0.8B, short + long prompt | Create |
 
@@ -30,12 +30,12 @@ Conclusion: the decoder + chunked prefill handle GDN state correctly; no decoder
 ## Task 1: Lift the dense-only documentation
 
 **Files:**
-- Modify: `olmlx/engine/proxy_tuning.py` (module docstring ~lines 20-24; class docstring ~lines 123-125)
+- Modify: `applerum/engine/proxy_tuning.py` (module docstring ~lines 20-24; class docstring ~lines 123-125)
 - Modify: `CLAUDE.md` (proxy-tuning invariant paragraph)
 
 No tests (documentation only). Verify by re-reading + ruff.
 
-- [ ] **Step 1: Update the module docstring in `olmlx/engine/proxy_tuning.py`**
+- [ ] **Step 1: Update the module docstring in `applerum/engine/proxy_tuning.py`**
 
 Replace this block:
 ```python
@@ -58,7 +58,7 @@ apply. MoE routing is internal to the forward; only final-position logits are
 used. All three models must still share one exact tokenizer/vocabulary.
 ```
 
-- [ ] **Step 2: Update the class docstring in `olmlx/engine/proxy_tuning.py`**
+- [ ] **Step 2: Update the class docstring in `applerum/engine/proxy_tuning.py`**
 
 Replace:
 ```python
@@ -88,10 +88,10 @@ Supports **dense and hybrid GDN/MoE** bases: it installs no GDN capture because 
 
 - [ ] **Step 4: Verify + commit**
 
-Run: `uv run ruff check olmlx/engine/proxy_tuning.py` (expect clean) and re-read the two docstrings to confirm they read correctly.
+Run: `uv run ruff check applerum/engine/proxy_tuning.py` (expect clean) and re-read the two docstrings to confirm they read correctly.
 
 ```bash
-git add olmlx/engine/proxy_tuning.py CLAUDE.md
+git add applerum/engine/proxy_tuning.py CLAUDE.md
 git commit -m "docs(proxy-tuning): support hybrid GDN/MoE bases (no rollback => no GDN capture)"
 ```
 
@@ -154,7 +154,7 @@ def _reference_greedy(model, ids, n):
 
 
 def _proxy_greedy(model, ids, n):
-    from olmlx.engine.proxy_tuning import ProxyTuningDecoder
+    from applerum.engine.proxy_tuning import ProxyTuningDecoder
 
     dec = ProxyTuningDecoder(model, model, model, alpha=1.0)
     first = dec.prefill(mx.array([ids]))

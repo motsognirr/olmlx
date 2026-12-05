@@ -3,12 +3,12 @@
 Each test feeds a crafted string through ``grade("ifeval", ...)`` and asserts
 the pass/fail outcome for one grader branch. The goal is to pin down the exact
 behaviour of every constraint check (and every ``_compare`` relation) so future
-edits to ``olmlx.bench.ifeval_grader`` can't silently change the pass rate.
+edits to ``applerum.bench.ifeval_grader`` can't silently change the pass rate.
 """
 
 from __future__ import annotations
 
-from olmlx.bench.quality import grade
+from applerum.bench.quality import grade
 
 
 def _grade(output: str, iid: str, kw: dict | None = None):
