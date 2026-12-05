@@ -4,7 +4,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 
-from olmlx.cli import build_parser
+from applerum.cli import build_parser
 
 
 class TestFlashCLIParsing:
@@ -51,7 +51,7 @@ class TestFlashCLIParsing:
 
 class TestFlashInfo:
     def test_info_not_prepared(self, tmp_path, capsys):
-        from olmlx.cli import cmd_flash_info
+        from applerum.cli import cmd_flash_info
 
         args = MagicMock()
         args.model = "test/model"
@@ -70,15 +70,15 @@ class TestFlashInfo:
         )
 
         with (
-            patch("olmlx.cli.models_cmd.ensure_config"),
+            patch("applerum.cli.models_cmd.ensure_config"),
             patch.dict(
                 "sys.modules",
                 {},
             ),
         ):
             # Patch at the import point
-            import olmlx.engine.registry as reg_mod
-            import olmlx.models.store as store_mod
+            import applerum.engine.registry as reg_mod
+            import applerum.models.store as store_mod
 
             orig_reg = reg_mod.ModelRegistry
             orig_store = store_mod.ModelStore
@@ -94,7 +94,7 @@ class TestFlashInfo:
         assert "not been prepared" in captured.out
 
     def test_info_prepared(self, tmp_path, capsys):
-        from olmlx.cli import cmd_flash_info
+        from applerum.cli import cmd_flash_info
 
         args = MagicMock()
         args.model = "test/model"
@@ -128,9 +128,9 @@ class TestFlashInfo:
             model_dir
         )
 
-        with patch("olmlx.cli.models_cmd.ensure_config"):
-            import olmlx.engine.registry as reg_mod
-            import olmlx.models.store as store_mod
+        with patch("applerum.cli.models_cmd.ensure_config"):
+            import applerum.engine.registry as reg_mod
+            import applerum.models.store as store_mod
 
             orig_reg = reg_mod.ModelRegistry
             orig_store = store_mod.ModelStore

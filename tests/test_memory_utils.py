@@ -1,8 +1,8 @@
-"""Tests for olmlx.utils.memory — consolidated Metal/system memory helpers."""
+"""Tests for applerum.utils.memory — consolidated Metal/system memory helpers."""
 
 from unittest.mock import patch
 
-import olmlx.utils.memory as memory_mod
+import applerum.utils.memory as memory_mod
 
 
 class TestGetMetalMemory:

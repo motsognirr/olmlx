@@ -1,9 +1,9 @@
-"""Tests for olmlx.chat.mcp_client."""
+"""Tests for applerum.chat.mcp_client."""
 
 import pytest
 
-from olmlx.chat.errors import ToolError
-from olmlx.chat.mcp_client import MCPClientManager
+from applerum.chat.errors import ToolError
+from applerum.chat.mcp_client import MCPClientManager
 
 
 class TestMCPToolConversion:
@@ -104,7 +104,7 @@ class TestConnectAll:
         import logging
 
         mgr = MCPClientManager()
-        with caplog.at_level(logging.WARNING, logger="olmlx.chat.mcp_client"):
+        with caplog.at_level(logging.WARNING, logger="applerum.chat.mcp_client"):
             await mgr.connect_all({"srv": {"transport": "grpc"}})
         assert "unknown transport" in caplog.text.lower()
         assert mgr.get_tools_for_chat() == []

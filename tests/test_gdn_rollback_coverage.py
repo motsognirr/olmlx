@@ -1,4 +1,4 @@
-"""Regression coverage for ``olmlx.engine.gdn_rollback``.
+"""Regression coverage for ``applerum.engine.gdn_rollback``.
 
 The sibling ``test_gdn_rollback.py`` exercises the rollback *math*
 (``rollback_single`` / ``rollback_autoregressive``). This file targets
@@ -35,8 +35,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-import olmlx.engine.gdn_rollback as gr
-from olmlx.engine.gdn_rollback import (
+import applerum.engine.gdn_rollback as gr
+from applerum.engine.gdn_rollback import (
     GDNBuffer,
     GDNStateCapture,
     _GDN_REQUIRED_ATTRS,

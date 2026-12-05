@@ -3,7 +3,7 @@
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.tree_speculative import (
+from applerum.engine.tree_speculative import (
     build_comb_tree,
     build_full_tree,
     build_tree_attention_mask,
@@ -311,7 +311,7 @@ class TestTreeWidth1Degenerate:
     verify_tree_greedy should produce the same result as verify_draft_greedy."""
 
     def test_matches_verify_draft_greedy(self):
-        from olmlx.engine.speculative import verify_draft_greedy
+        from applerum.engine.speculative import verify_draft_greedy
 
         # Build a tree with width=1 (no siblings): just the primary path
         tree = build_comb_tree(
@@ -345,7 +345,7 @@ class TestTreeWidth1Degenerate:
         )
 
     def test_full_acceptance_matches(self):
-        from olmlx.engine.speculative import verify_draft_greedy
+        from applerum.engine.speculative import verify_draft_greedy
 
         tree = build_comb_tree(
             pending_token=1,

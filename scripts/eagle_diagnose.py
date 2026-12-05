@@ -36,8 +36,8 @@ import mlx.core as mx
 import mlx.nn as nn  # noqa: F401  (used implicitly by mlx_lm.load)
 from mlx_lm import load as mlx_lm_load
 
-from olmlx.engine.dflash.decoder import _get_layers, _patch_model, _unpatch_model
-from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+from applerum.engine.dflash.decoder import _get_layers, _patch_model, _unpatch_model
+from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -50,7 +50,7 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help=(
             "Path to the local target model directory (e.g. "
-            "``~/.olmlx/models/mlx-community_Qwen3.5-27B-4bit``). Required — "
+            "``~/.applerum/models/mlx-community_Qwen3.5-27B-4bit``). Required — "
             "no default so the script doesn't silently fail on a missing "
             "hardcoded path when run on a different machine."
         ),
@@ -143,7 +143,7 @@ def main() -> int:
         print(
             f"ERROR: no model-*.safetensors weight files found in "
             f"{draft_path}. The draft directory must contain at least "
-            "one weight file produced by `olmlx eagle prepare`."
+            "one weight file produced by `applerum eagle prepare`."
         )
         return 1
     weights: list[tuple[str, mx.array]] = []

@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.engine.model_manager.
+"""Regression coverage for applerum.engine.model_manager.
 
 Focuses on pure logic with heavily mocked LoadedModel/mlx objects:
 - cache-classification discriminators (persistence / trim / checkpoint),
@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.engine.model_manager import (
+from applerum.engine.model_manager import (
     LoadedModel,
     ModelManager,
     _cache_supports_checkpoint_persistence,
@@ -120,7 +120,7 @@ class TestIsSerializableCache:
         assert _is_serializable_cache([_fake_layer("KVCache")]) is True
 
     def test_turboquant_cache_not_serializable(self):
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         tq = TurboQuantKVCache.__new__(TurboQuantKVCache)
         assert _is_serializable_cache([_fake_layer("KVCache"), tq]) is False
@@ -186,7 +186,7 @@ class TestResolveAttentionCausal:
         assert _resolve_attention_causal({"dflash_attention_version": 2}) is False
 
     def test_version_1_is_causal_and_warns(self, caplog):
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             assert _resolve_attention_causal({"dflash_attention_version": 1}) is True
         assert "causal attention" in caplog.text
 
@@ -338,7 +338,7 @@ class TestCheckVocabMatch:
         target = MagicMock()
         target.args = None
         draft = self._model(1000)
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.model_manager"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.model_manager"):
             ModelManager._check_vocab_match(target, draft)
         assert "Could not verify vocab" in caplog.text
 
@@ -418,7 +418,9 @@ class TestLruEvictionOrdering:
     def test_pop_lru_evicts_oldest_first(self, registry, mock_store, monkeypatch):
         # limit==loaded==3: the loop pops while len >= limit, so it removes
         # exactly one (the LRU/oldest) to drop below the limit.
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 3)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 3
+        )
         manager = ModelManager(registry, mock_store)
         now = time.time()
         self._add(manager, "old", now - 100)
@@ -432,7 +434,9 @@ class TestLruEvictionOrdering:
     def test_pop_lru_skips_active_and_evicts_oldest_idle(
         self, registry, mock_store, monkeypatch
     ):
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 3)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 3
+        )
         manager = ModelManager(registry, mock_store)
         now = time.time()
         # Oldest model is pinned (active) -> must be protected; the next
@@ -445,7 +449,9 @@ class TestLruEvictionOrdering:
         assert "old_active" in manager._loaded
 
     def test_pop_lru_raises_when_all_active(self, registry, mock_store, monkeypatch):
-        monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 1)
+        monkeypatch.setattr(
+            "applerum.engine.model_manager.settings.max_loaded_models", 1
+        )
         manager = ModelManager(registry, mock_store)
         self._add(manager, "a", time.time(), active_refs=1)
         self._add(manager, "b", time.time(), active_refs=1)
@@ -488,7 +494,7 @@ class TestExpiryMath:
 
     def test_resolve_keep_alive_uses_default_when_none(self, registry, mock_store):
         manager = ModelManager(registry, mock_store)
-        with patch("olmlx.engine.model_manager.settings.default_keep_alive", "5m"):
+        with patch("applerum.engine.model_manager.settings.default_keep_alive", "5m"):
             assert manager._resolve_keep_alive(None) == 300.0
 
     def test_resolve_keep_alive_explicit_overrides_default(self, registry, mock_store):

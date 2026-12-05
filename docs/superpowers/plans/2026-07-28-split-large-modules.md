@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Mechanically split the three largest modules — `olmlx/cli.py` (3,971 lines), `olmlx/engine/model_manager.py` (4,028), `olmlx/engine/inference.py` (5,497) — into focused files, with zero behavior change and the existing 5,575-test suite green after every task.
+**Goal:** Mechanically split the three largest modules — `applerum/cli.py` (3,971 lines), `applerum/engine/model_manager.py` (4,028), `applerum/engine/inference.py` (5,497) — into focused files, with zero behavior change and the existing 5,575-test suite green after every task.
 
-**Architecture:** Each original module path remains a **facade** that re-exports every name it exports today, because tests are heavily coupled to these namespaces two ways: (1) direct imports (`from olmlx.engine.inference import X` — 181 sites) and (2) monkeypatch string targets (`"olmlx.engine.inference.mx"` — 111 sites, 35 distinct symbols). The governing rule: **moving a *definition* out of a facade is safe as long as every consumer that tests exercise via facade-level patches stays in the facade** (the facade's global binding is what monkeypatch rebinds). When a *consumer* moves, the tests that patch its dependencies must be repointed to the new module in the same task.
+**Architecture:** Each original module path remains a **facade** that re-exports every name it exports today, because tests are heavily coupled to these namespaces two ways: (1) direct imports (`from applerum.engine.inference import X` — 181 sites) and (2) monkeypatch string targets (`"applerum.engine.inference.mx"` — 111 sites, 35 distinct symbols). The governing rule: **moving a *definition* out of a facade is safe as long as every consumer that tests exercise via facade-level patches stays in the facade** (the facade's global binding is what monkeypatch rebinds). When a *consumer* moves, the tests that patch its dependencies must be repointed to the new module in the same task.
 
 **Tech Stack:** Python 3.12, pytest, ruff. No new dependencies.
 
@@ -12,26 +12,26 @@
 
 - Pure mechanical refactor: no behavior, signature, or logic changes. Code moves verbatim (imports adjusted only).
 - Facades keep every current export, including underscore names tests import/patch.
-- `olmlx.cli` dispatch (`_resolve_handler`) resolves handlers via `globals()` **by design** so `monkeypatch.setattr("olmlx.cli.cmd_serve", ...)` works — dispatch and all `cmd_*` bindings must live in the package `__init__` (cli.py:3908 docstring).
+- `applerum.cli` dispatch (`_resolve_handler`) resolves handlers via `globals()` **by design** so `monkeypatch.setattr("applerum.cli.cmd_serve", ...)` works — dispatch and all `cmd_*` bindings must live in the package `__init__` (cli.py:3908 docstring).
 - CLAUDE.md invariants are law — none of the moved code paths may be reordered (e.g. `drop_for_tokenizer` runs first in `_close_loaded_model`).
 - Run `uv run ruff check . && uv run ruff format .` before every commit (user memory: feedback_ruff).
 - Each task ends with its affected test files passing; the final task runs the full suite.
-- Entry point `olmlx = "olmlx.cli:cli_main"` (pyproject) must keep working.
+- Entry point `applerum = "applerum.cli:cli_main"` (pyproject) must keep working.
 
 ---
 
-### Task 1: Split `olmlx/cli.py` into the `olmlx/cli/` package
+### Task 1: Split `applerum/cli.py` into the `applerum/cli/` package
 
 **Files:**
-- Create: `olmlx/cli/__init__.py`, `olmlx/cli/config_cmd.py`, `olmlx/cli/serve.py`, `olmlx/cli/distributed_launch.py`, `olmlx/cli/service.py`, `olmlx/cli/models_cmd.py`, `olmlx/cli/chat_cmd.py`, `olmlx/cli/bench_cmd.py`, `olmlx/cli/prepare_cmd.py`, `olmlx/cli/parser.py`
-- Delete: `olmlx/cli.py`
-- Modify: test files that patch `olmlx.cli.<symbol>` whose consumer moved (see step 4)
+- Create: `applerum/cli/__init__.py`, `applerum/cli/config_cmd.py`, `applerum/cli/serve.py`, `applerum/cli/distributed_launch.py`, `applerum/cli/service.py`, `applerum/cli/models_cmd.py`, `applerum/cli/chat_cmd.py`, `applerum/cli/bench_cmd.py`, `applerum/cli/prepare_cmd.py`, `applerum/cli/parser.py`
+- Delete: `applerum/cli.py`
+- Modify: test files that patch `applerum.cli.<symbol>` whose consumer moved (see step 4)
 
 **Interfaces:**
 - Consumes: nothing from other tasks.
-- Produces: `olmlx.cli` package whose `__init__` re-exports every current public/underscore name; `cli_main`, `build_parser`, all `cmd_*`, `ensure_config` importable exactly as today.
+- Produces: `applerum.cli` package whose `__init__` re-exports every current public/underscore name; `cli_main`, `build_parser`, all `cmd_*`, `ensure_config` importable exactly as today.
 
-Move map (source line ranges from current `olmlx/cli.py`):
+Move map (source line ranges from current `applerum/cli.py`):
 
 | New module | Contents (current lines) |
 |---|---|
@@ -47,17 +47,17 @@ Move map (source line ranges from current `olmlx/cli.py`):
 | `__init__.py` | module docstring + explicit re-imports of every name above, `_COMMAND_HANDLERS`, `_validate_command_handlers`, `_resolve_handler`, `cli_main` (3889–end) |
 
 - [ ] **Step 1: Create the package** — move code per the map. Each submodule takes only the imports it needs from the current header (lines 1–41). `__init__.py` imports names explicitly (no `import *`) so `globals()` in `_resolve_handler` sees every `cmd_*`.
-- [ ] **Step 2: Sanity-run the CLI** — `uv run olmlx --help` and `uv run python -c "from olmlx.cli import cli_main, build_parser, cmd_serve, ensure_config"`. Expected: no ImportError, help text unchanged (`diff` against `git stash`-free main output not required; eyeball).
-- [ ] **Step 3: Run CLI test files** — `uv run pytest tests/test_cli.py tests/test_cli_coverage.py -q` plus any file matched by `grep -rl "olmlx\.cli" tests/ | tr '\n' ' '`.
-- [ ] **Step 4: Repoint broken patch targets** — for each failure, the patched symbol's *consumer* moved; repoint the string to the consumer's new module (e.g. tests patching `olmlx.cli._audit_speculative_config` exercising `cmd_serve` → `olmlx.cli.serve._audit_speculative_config`; `olmlx.cli._create_store` → `olmlx.cli.models_cmd._create_store`; `olmlx.cli.subprocess`/`shutil`/`PLIST_PATH` for service tests → `olmlx.cli.service.*`). Patches of `cmd_*` used through dispatch stay `olmlx.cli.cmd_*` (globals()-resolution in `__init__`).
+- [ ] **Step 2: Sanity-run the CLI** — `uv run applerum --help` and `uv run python -c "from applerum.cli import cli_main, build_parser, cmd_serve, ensure_config"`. Expected: no ImportError, help text unchanged (`diff` against `git stash`-free main output not required; eyeball).
+- [ ] **Step 3: Run CLI test files** — `uv run pytest tests/test_cli.py tests/test_cli_coverage.py -q` plus any file matched by `grep -rl "applerum\.cli" tests/ | tr '\n' ' '`.
+- [ ] **Step 4: Repoint broken patch targets** — for each failure, the patched symbol's *consumer* moved; repoint the string to the consumer's new module (e.g. tests patching `applerum.cli._audit_speculative_config` exercising `cmd_serve` → `applerum.cli.serve._audit_speculative_config`; `applerum.cli._create_store` → `applerum.cli.models_cmd._create_store`; `applerum.cli.subprocess`/`shutil`/`PLIST_PATH` for service tests → `applerum.cli.service.*`). Patches of `cmd_*` used through dispatch stay `applerum.cli.cmd_*` (globals()-resolution in `__init__`).
 - [ ] **Step 5: Re-run step 3 until green.**
-- [ ] **Step 6: ruff + commit** — `uv run ruff check . && uv run ruff format .`; `git add -A && git commit -m "refactor(cli): split cli.py into olmlx/cli/ package"`.
+- [ ] **Step 6: ruff + commit** — `uv run ruff check . && uv run ruff format .`; `git add -A && git commit -m "refactor(cli): split cli.py into applerum/cli/ package"`.
 
 ### Task 2: Extract module-level helpers from `model_manager.py`
 
 **Files:**
-- Create: `olmlx/engine/model_load_utils.py`, `olmlx/engine/cache_capabilities.py`, `olmlx/engine/loaded_model.py`
-- Modify: `olmlx/engine/model_manager.py` (facade re-imports), affected tests
+- Create: `applerum/engine/model_load_utils.py`, `applerum/engine/cache_capabilities.py`, `applerum/engine/loaded_model.py`
+- Modify: `applerum/engine/model_manager.py` (facade re-imports), affected tests
 
 **Interfaces:**
 - Consumes: nothing from Task 1.
@@ -75,14 +75,14 @@ Move map:
 
 - [ ] **Step 1: Move code**, facade re-imports all names. Moved helpers referencing `mx`/`settings` now bind their own module's globals.
 - [ ] **Step 2: Run** `uv run pytest tests/test_model_manager.py tests/test_thread_local_streams.py -q` plus `grep -rl "model_manager" tests/ | tr '\n' ' '`.
-- [ ] **Step 3: Repoint failures** — tests patching `olmlx.engine.model_manager.mx`/`settings` whose consumer is a moved helper get repointed to the new module (e.g. `_materialize_module_buffers` mx-eval assertions → `olmlx.engine.model_load_utils.mx`).
+- [ ] **Step 3: Repoint failures** — tests patching `applerum.engine.model_manager.mx`/`settings` whose consumer is a moved helper get repointed to the new module (e.g. `_materialize_module_buffers` mx-eval assertions → `applerum.engine.model_load_utils.mx`).
 - [ ] **Step 4: ruff + commit** — `git commit -m "refactor(engine): extract model_manager module-level helpers"`.
 
 ### Task 3: Extract leaf clusters from `inference.py`
 
 **Files:**
-- Create: `olmlx/engine/generation_options.py`, `olmlx/engine/kv_budget.py`
-- Modify: `olmlx/engine/inference.py` (facade re-imports), affected tests
+- Create: `applerum/engine/generation_options.py`, `applerum/engine/kv_budget.py`
+- Modify: `applerum/engine/inference.py` (facade re-imports), affected tests
 
 **Interfaces:**
 - Consumes: `LoadedModel` via existing facade import.
@@ -99,7 +99,7 @@ Explicitly **out of scope** (documented follow-up): the batched path, the stream
 
 - [ ] **Step 1: Move code**, facade re-imports. `_apply_sampling_defaults` reads `settings` from its new module.
 - [ ] **Step 2: Run** `uv run pytest tests/test_inference.py tests/test_sampling_defaults.py -q` (adjust to actual file names via `grep -rl "_apply_sampling_defaults\|estimate_kv_cache_bytes" tests/`).
-- [ ] **Step 3: Repoint failures** — tests patching `olmlx.engine.inference.settings` to drive `_apply_sampling_defaults` directly → `olmlx.engine.generation_options.settings`; same for `estimate_kv_cache_bytes` internals.
+- [ ] **Step 3: Repoint failures** — tests patching `applerum.engine.inference.settings` to drive `_apply_sampling_defaults` directly → `applerum.engine.generation_options.settings`; same for `estimate_kv_cache_bytes` internals.
 - [ ] **Step 4: ruff + commit** — `git commit -m "refactor(engine): extract generation options + KV budget helpers from inference.py"`.
 
 ### Task 4: Stale-patch audit, docs, full suite, PR
@@ -108,7 +108,7 @@ Explicitly **out of scope** (documented follow-up): the batched path, the stream
 - Create: `scripts/check_patch_targets.py` (temporary, not committed) or inline shell
 - Modify: `CLAUDE.md` (Project Structure section)
 
-- [ ] **Step 1: Stale-patch audit** — for every string `"olmlx\.(cli|engine\.(inference|model_manager))[.a-zA-Z_0-9]*"` in `tests/`, import the module and `getattr` the dotted tail; every target must resolve. This catches *vacuous* patches (patch applies to a facade name no consumer reads anymore) that tests can't catch by failing.
+- [ ] **Step 1: Stale-patch audit** — for every string `"applerum\.(cli|engine\.(inference|model_manager))[.a-zA-Z_0-9]*"` in `tests/`, import the module and `getattr` the dotted tail; every target must resolve. This catches *vacuous* patches (patch applies to a facade name no consumer reads anymore) that tests can't catch by failing.
 - [ ] **Step 2: Update CLAUDE.md** project tree: `cli.py` → `cli/` (subcommand modules), add `model_load_utils.py` / `cache_capabilities.py` / `loaded_model.py` / `generation_options.py` / `kv_budget.py` one-liners.
 - [ ] **Step 3: Full suite** — `uv run pytest -q`. Expected: same pass/skip counts as the baseline run recorded at plan time.
 - [ ] **Step 4: ruff, push, PR** — `git push -u origin worktree-refactor-large-modules`; `gh pr create` with a body explaining the facade strategy, the patch-repoint rule, and the explicit out-of-scope follow-ups.

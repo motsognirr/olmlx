@@ -11,7 +11,7 @@ class TestSpeculativeDecoder:
 
     @pytest.fixture()
     def decoder(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -25,7 +25,7 @@ class TestSpeculativeDecoder:
     @pytest.fixture()
     def shared_decoder(self):
         """Decoder with shared weights so draft and target always agree."""
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -69,7 +69,7 @@ class TestSpeculativeDecoder:
         assert all(isinstance(t, int) for t in accepted)
 
     def test_verify_rejects_divergent_tokens(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size = 8
         target_probs = mx.zeros((4, vocab_size))
@@ -94,7 +94,7 @@ class TestSpeculativeDecoder:
         assert len(accepted) == 4  # 3 draft + 1 bonus
 
     def test_cache_trimmed_on_rejection(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -122,7 +122,7 @@ class TestSpeculativeDecoder:
         """
         from mlx_lm.models.cache import RotatingKVCache
 
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -165,7 +165,7 @@ class TestSpeculativeDecoder:
         as it already does on GDN hybrids."""
         from mlx_lm.models.cache import RotatingKVCache
 
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -185,7 +185,7 @@ class TestSpeculativeDecoder:
 
     def test_tree_disabled_on_vlm_rotating_cache(self):
         """mlx-vlm's RotatingKVCache doesn't subclass mlx-lm's; match by name."""
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         class RotatingKVCache:  # stand-in for mlx_vlm's unrelated class
             pass
@@ -204,7 +204,7 @@ class TestSpeculativeDecoder:
         assert decoder._use_tree is False
 
     def test_tree_kept_on_plain_kv_cache(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         draft = MockModel(32, 16)
         target = MockModel(32, 16)
@@ -237,7 +237,7 @@ class TestSpeculativeDecoder:
         assert num_draft == 3
 
     def test_multi_step_consistency(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -298,7 +298,7 @@ class TestPrefillLastLogit:
     def test_single_token_returns_vocab_shaped_logit(self, model):
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine.speculative import _prefill_last_logit
 
         cache = make_prompt_cache(model)
         result = _prefill_last_logit(model, mx.array([[7]]), cache)
@@ -307,7 +307,7 @@ class TestPrefillLastLogit:
     def test_multi_token_returns_vocab_shaped_logit(self, model):
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine.speculative import _prefill_last_logit
 
         cache = make_prompt_cache(model)
         result = _prefill_last_logit(model, mx.array([[1, 2, 3, 4, 5]]), cache)
@@ -317,7 +317,7 @@ class TestPrefillLastLogit:
         """Single-token result must match naive forward."""
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _logits, _prefill_last_logit
+        from applerum.engine.speculative import _logits, _prefill_last_logit
 
         prompt = mx.array([[7]])
         cache_naive = make_prompt_cache(model)
@@ -341,7 +341,7 @@ class TestPrefillLastLogit:
         """
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine.speculative import _prefill_last_logit
 
         cache_2p = make_prompt_cache(model)
         result = _prefill_last_logit(model, mx.array([[1, 2, 3, 4, 5]]), cache_2p)
@@ -358,7 +358,7 @@ class TestPrefillLastLogit:
         """
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine.speculative import _prefill_last_logit
 
         prompt = mx.array([[1, 2, 3, 4, 5]])
         cache = make_prompt_cache(model)
@@ -401,7 +401,7 @@ class TestChunkedPrefill:
     def test_prefix_forward_bounded_to_chunk_size(self):
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import _PREFILL_CHUNK, _prefill_last_logit
+        from applerum.engine.speculative import _PREFILL_CHUNK, _prefill_last_logit
 
         inner = MockModel(32, 16)
         model = _RecordingModel(inner)
@@ -422,8 +422,8 @@ class TestChunkedPrefill:
         KV-cached attention is mathematically chunking-invariant."""
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine import speculative
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine import speculative
+        from applerum.engine.speculative import _prefill_last_logit
 
         # Force several sub-chunks over a short prompt.
         monkeypatch.setattr(speculative, "_PREFILL_CHUNK", 2)
@@ -441,7 +441,7 @@ class TestChunkedPrefill:
 
     def test_draft_prefill_chunks_long_prompt(self):
         """SpeculativeDecoder.prefill must also chunk the draft forward."""
-        from olmlx.engine.speculative import _PREFILL_CHUNK, SpeculativeDecoder
+        from applerum.engine.speculative import _PREFILL_CHUNK, SpeculativeDecoder
 
         draft = _RecordingModel(MockModel(32, 16))
         target = _RecordingModel(MockModel(32, 16))
@@ -467,8 +467,8 @@ class TestChunkedPrefill:
         default ``speculative_cache_slots`` config is 2 (reuse enabled), so
         real traffic exercises this same path.
         """
-        from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
-        from olmlx.engine.speculative import _PREFILL_CHUNK, SpeculativeDecoder
+        from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+        from applerum.engine.speculative import _PREFILL_CHUNK, SpeculativeDecoder
 
         draft = _RecordingModel(MockModel(32, 16))
         target = _RecordingModel(MockModel(32, 16))
@@ -567,7 +567,7 @@ class TestEvalCacheCacheTypes:
         """ArraysCache-style cache (no .keys/.values; .state returns a list of
         arrays) must reach the .state branch and be eval'd."""
 
-        from olmlx.engine.speculative import _eval_cache
+        from applerum.engine.speculative import _eval_cache
 
         class _ArraysCacheStub:
             """Minimal stand-in for mlx-lm's ArraysCache: no .keys/.values,
@@ -596,7 +596,7 @@ class TestEvalCacheCacheTypes:
         dequant chain is forced as a separate graph (otherwise pass-2 would
         fuse pass-1's dequant into one Metal command buffer)."""
 
-        from olmlx.engine.speculative import _eval_cache
+        from applerum.engine.speculative import _eval_cache
 
         class _TurboQuantStub:
             """No .keys/.values/.state, but exposes dequant side buffers."""
@@ -622,12 +622,12 @@ class TestEvalCacheCacheTypes:
 
         import numpy as np
 
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             SpectralRotation,
             fit_codebook,
         )
-        from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
-        from olmlx.engine.speculative import _eval_cache
+        from applerum.engine.spectralquant_cache import SpectralQuantKVCache
+        from applerum.engine.speculative import _eval_cache
 
         head_dim = 8
         d_eff = 4
@@ -659,7 +659,7 @@ class TestEvalCacheCacheTypes:
         v = mx.random.normal((1, 2, 4, head_dim))
         cache.update_and_fetch(k, v)
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.speculative"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.speculative"):
             _eval_cache([cache])
         assert not any(
             "no mx.array entries found" in r.message for r in caplog.records
@@ -678,9 +678,9 @@ class TestEvalCacheCacheTypes:
         test pins the contract by instantiating the real cache."""
         import logging
 
-        from olmlx.engine.speculative import _eval_cache
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.speculative import _eval_cache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         rk = TurboQuantRotation(head_dim=64, seed=0)
         rv = TurboQuantRotation(head_dim=64, seed=1)
@@ -689,7 +689,7 @@ class TestEvalCacheCacheTypes:
         v = mx.random.normal((1, 8, 4, 64))
         cache.update_and_fetch(k, v)
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.speculative"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.speculative"):
             _eval_cache([cache])
         assert not any(
             "no mx.array entries found" in r.message for r in caplog.records
@@ -704,12 +704,12 @@ class TestEvalCacheCacheTypes:
         OOM-avoidance no-op surfaces on first encounter."""
         import logging
 
-        from olmlx.engine.speculative import _eval_cache
+        from applerum.engine.speculative import _eval_cache
 
         class _OpaqueCache:
             pass
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.engine.speculative"):
+        with caplog.at_level(logging.ERROR, logger="applerum.engine.speculative"):
             _eval_cache([_OpaqueCache()])
         assert any("no mx.array entries found" in r.message for r in caplog.records)
 
@@ -722,7 +722,7 @@ class TestPrefillLastLogitCausal:
     def test_two_pass_matches_naive_with_causal_attention(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine.speculative import _prefill_last_logit
 
         model = _CausalMockModel(vocab_size=32, hidden_size=16)
         prompt = mx.array([[1, 2, 3, 4, 5, 6, 7]])
@@ -781,7 +781,7 @@ class TestVLMStateAcrossPasses:
     def test_two_pass_does_not_overwrite_position_state_at_pass2(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.speculative import _prefill_last_logit
+        from applerum.engine.speculative import _prefill_last_logit
 
         model = _Qwen3_5StyleModel(vocab_size=32, hidden_size=16)
         prompt = mx.array([[1, 2, 3, 4, 5, 6, 7]])

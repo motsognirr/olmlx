@@ -15,7 +15,7 @@ class TestSpectralRotation:
 
     def test_roundtrip_preserves_vectors(self):
         """unrotate(rotate(x)) should reconstruct x."""
-        from olmlx.engine.spectralquant import SpectralRotation
+        from applerum.engine.spectralquant import SpectralRotation
 
         # Create a valid orthogonal matrix (eigenvectors are orthonormal)
         rng = np.random.RandomState(42)
@@ -31,7 +31,7 @@ class TestSpectralRotation:
 
     def test_preserves_inner_products(self):
         """Rotation should preserve dot products (orthogonal transform)."""
-        from olmlx.engine.spectralquant import SpectralRotation
+        from applerum.engine.spectralquant import SpectralRotation
 
         rng = np.random.RandomState(7)
         q, _ = np.linalg.qr(rng.randn(32, 32).astype(np.float32))
@@ -48,7 +48,7 @@ class TestSpectralRotation:
 
     def test_shape_preserved(self):
         """Output shape should match input shape."""
-        from olmlx.engine.spectralquant import SpectralRotation
+        from applerum.engine.spectralquant import SpectralRotation
 
         q, _ = np.linalg.qr(np.random.randn(128, 128).astype(np.float32))
         rot = SpectralRotation(mx.array(q))
@@ -58,7 +58,7 @@ class TestSpectralRotation:
 
     def test_stores_eigenvectors(self):
         """Should store V and V_T as attributes."""
-        from olmlx.engine.spectralquant import SpectralRotation
+        from applerum.engine.spectralquant import SpectralRotation
 
         q, _ = np.linalg.qr(np.random.randn(64, 64).astype(np.float32))
         V = mx.array(q)
@@ -84,7 +84,7 @@ class TestPackUnpack:
         when d_eff lands on an odd number. The int32 dtype is defensive
         coverage: today's only caller (`_quantize_regime`) casts to uint8
         before calling `pack_indices`, but this keeps the packer honest."""
-        from olmlx.engine.spectralquant import pack_indices, unpack_indices
+        from applerum.engine.spectralquant import pack_indices, unpack_indices
 
         max_val = (1 << bits) - 1
         rng = np.random.RandomState(bits * 100 + dim)
@@ -105,7 +105,7 @@ class TestBitAllocation:
 
     def test_budget_constraint(self):
         """Allocated bits should not exceed total budget."""
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         d_eff = 5
         head_dim = 128
@@ -118,14 +118,14 @@ class TestBitAllocation:
 
     def test_high_ge_low(self):
         """Semantic regime should get >= bits as tail regime."""
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         b_high, b_low = allocate_bits(d_eff=4, head_dim=128, avg_bits=4)
         assert b_high >= b_low
 
     def test_both_at_least_1(self):
         """Both regimes should get at least 1 bit."""
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         b_high, b_low = allocate_bits(d_eff=10, head_dim=128, avg_bits=2)
         assert b_high >= 1
@@ -133,7 +133,7 @@ class TestBitAllocation:
 
     def test_avg_bits_2(self):
         """Should work with 2-bit average budget."""
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         b_high, b_low = allocate_bits(d_eff=5, head_dim=128, avg_bits=2)
         total = 5 * b_high + 123 * b_low
@@ -142,7 +142,7 @@ class TestBitAllocation:
 
     def test_high_d_eff_falls_back_to_uniform(self):
         """When d_eff is large, should approximate uniform allocation."""
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         b_high, b_low = allocate_bits(d_eff=120, head_dim=128, avg_bits=4)
         # With most dimensions being semantic, difference should be small
@@ -158,7 +158,7 @@ class TestBitAllocation:
         d_eff across the full range for both supported avg_bits and two
         head_dims.
         """
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         for avg_bits in (2, 4):
             for head_dim in (128, 192):
@@ -178,7 +178,7 @@ class TestBitAllocation:
         d_eff=64, head_dim=192, avg_bits=4 -> 64*8 + 128*2 = 768 = 192*4,
         giving the semantic regime double precision at the same budget.
         """
-        from olmlx.engine.spectralquant import allocate_bits
+        from applerum.engine.spectralquant import allocate_bits
 
         assert allocate_bits(d_eff=64, head_dim=192, avg_bits=4) == (8, 2)
 
@@ -193,7 +193,7 @@ class TestLloydMax:
 
     def test_codebook_size(self):
         """Fitted codebook should have 2^bits centroids."""
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         data = mx.random.normal((1000,))
         codebook = fit_codebook(data, bits=4)
@@ -201,7 +201,7 @@ class TestLloydMax:
 
     def test_codebook_sorted(self):
         """Centroids should be sorted ascending."""
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         data = mx.random.normal((1000,))
         codebook = fit_codebook(data, bits=2)
@@ -210,7 +210,7 @@ class TestLloydMax:
 
     def test_codebook_spans_data_range(self):
         """Centroids should cover the data range."""
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         data = mx.random.normal((2000,))
         codebook = fit_codebook(data, bits=2)
@@ -219,7 +219,7 @@ class TestLloydMax:
 
     def test_mse_decreases_with_more_bits(self):
         """4-bit should have lower MSE than 2-bit."""
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         data = mx.random.normal((2000,))
         cb2 = fit_codebook(data, bits=2)
@@ -237,7 +237,7 @@ class TestLloydMax:
 
     def test_2bit_codebook(self):
         """2-bit codebook should have 4 centroids."""
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         data = mx.random.normal((500,))
         codebook = fit_codebook(data, bits=2)
@@ -255,7 +255,7 @@ class TestSpectralQuantizeDequantize:
     @pytest.fixture()
     def setup(self):
         """Create rotation, codebooks, and test data."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             SpectralRotation,
             fit_codebook,
         )
@@ -286,7 +286,7 @@ class TestSpectralQuantizeDequantize:
 
     def test_roundtrip_cosine_similarity(self, setup):
         """Quantize→dequantize should achieve reasonable cosine similarity."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             spectral_dequantize,
             spectral_quantize,
         )
@@ -323,7 +323,7 @@ class TestSpectralQuantizeDequantize:
 
     def test_output_shape_matches_input(self, setup):
         """Dequantized output should have same shape as input."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             spectral_dequantize,
             spectral_quantize,
         )
@@ -353,7 +353,7 @@ class TestSpectralQuantizeDequantize:
 
     def test_norms_preserved(self, setup):
         """L2 norms should be approximately preserved after roundtrip."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             spectral_dequantize,
             spectral_quantize,
         )
@@ -387,7 +387,7 @@ class TestSpectralQuantizeDequantize:
 
     def test_dtype_passthrough(self, setup):
         """Should respect dtype parameter."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             spectral_dequantize,
             spectral_quantize,
         )
@@ -420,7 +420,7 @@ class TestSpectralQuantizeDequantize:
         """Regression: Qwen3-4B layer 0 calibrates to d_eff=1, so tail_dim=127
         (odd) and bits_low=2 — the exact path that broke before the odd-dim
         packing fix."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             SpectralRotation,
             fit_codebook,
             spectral_dequantize,
@@ -469,7 +469,7 @@ class TestCalibration:
 
     def test_compute_covariance(self):
         """Covariance should be symmetric positive semi-definite."""
-        from olmlx.engine.spectralquant_calibrate import compute_covariance
+        from applerum.engine.spectralquant_calibrate import compute_covariance
 
         data = mx.random.normal((500, 32))
         cov = compute_covariance(data)
@@ -479,7 +479,7 @@ class TestCalibration:
 
     def test_eigendecompose_returns_sorted_desc(self):
         """Eigenvalues should be sorted in descending order."""
-        from olmlx.engine.spectralquant_calibrate import eigendecompose
+        from applerum.engine.spectralquant_calibrate import eigendecompose
 
         # Create a matrix with known eigenstructure
         rng = np.random.RandomState(42)
@@ -495,7 +495,7 @@ class TestCalibration:
 
     def test_eigendecompose_nonnegative(self):
         """Eigenvalues should be non-negative (clamped)."""
-        from olmlx.engine.spectralquant_calibrate import eigendecompose
+        from applerum.engine.spectralquant_calibrate import eigendecompose
 
         rng = np.random.RandomState(7)
         data = rng.randn(100, 8).astype(np.float32)
@@ -505,7 +505,7 @@ class TestCalibration:
 
     def test_eigenvectors_orthonormal(self):
         """Eigenvectors should form an orthonormal basis."""
-        from olmlx.engine.spectralquant_calibrate import eigendecompose
+        from applerum.engine.spectralquant_calibrate import eigendecompose
 
         rng = np.random.RandomState(42)
         data = rng.randn(500, 16).astype(np.float32)
@@ -516,7 +516,7 @@ class TestCalibration:
 
     def test_compute_d_eff(self):
         """d_eff should be between 1 and head_dim."""
-        from olmlx.engine.spectralquant_calibrate import compute_d_eff
+        from applerum.engine.spectralquant_calibrate import compute_d_eff
 
         # Eigenvalues with clear spectral gap: 3 large, rest small
         eigenvalues = mx.array([10.0, 5.0, 2.0, 0.01, 0.01, 0.01, 0.01, 0.01])
@@ -527,7 +527,7 @@ class TestCalibration:
 
     def test_compute_d_eff_uniform_eigenvalues(self):
         """Uniform eigenvalues → d_eff close to full dimension."""
-        from olmlx.engine.spectralquant_calibrate import compute_d_eff
+        from applerum.engine.spectralquant_calibrate import compute_d_eff
 
         eigenvalues = mx.ones(32)
         d_eff = compute_d_eff(eigenvalues)
@@ -535,7 +535,7 @@ class TestCalibration:
 
     def test_calibrate_head_end_to_end(self):
         """Full calibration of one head should produce valid rotation + codebooks."""
-        from olmlx.engine.spectralquant_calibrate import calibrate_head
+        from applerum.engine.spectralquant_calibrate import calibrate_head
 
         # Simulate KV vectors with low-rank structure
         rng = np.random.RandomState(42)
@@ -560,8 +560,8 @@ class TestCalibration:
         must project onto the eigenvectors, so the leading (semantic)
         coordinates carry the high-variance directions. Projecting onto the
         eigenvector matrix's rows instead of its columns scrambles them."""
-        from olmlx.engine.spectralquant import SpectralRotation
-        from olmlx.engine.spectralquant_calibrate import calibrate_head
+        from applerum.engine.spectralquant import SpectralRotation
+        from applerum.engine.spectralquant_calibrate import calibrate_head
 
         rng = np.random.RandomState(0)
         D = 16
@@ -585,7 +585,7 @@ class TestCalibration:
         import json
         import logging
 
-        from olmlx.engine.spectralquant_calibrate import (
+        from applerum.engine.spectralquant_calibrate import (
             load_calibration,
             save_calibration,
         )
@@ -613,17 +613,17 @@ class TestCalibration:
         cfg_path.write_text(json.dumps(cfg))
         with caplog.at_level(logging.WARNING):
             loaded = load_calibration(tmp_path)
-        assert "olmlx spectral prepare" in caplog.text
+        assert "applerum spectral prepare" in caplog.text
         assert (0, 0, "key") in loaded
         # Cache builds reload calibration per request; warn only once per dir.
         caplog.clear()
         with caplog.at_level(logging.WARNING):
             load_calibration(tmp_path)
-        assert "olmlx spectral prepare" not in caplog.text
+        assert "applerum spectral prepare" not in caplog.text
 
     def test_save_and_load_calibration(self, tmp_path):
         """Calibration data should survive save/load roundtrip."""
-        from olmlx.engine.spectralquant_calibrate import (
+        from applerum.engine.spectralquant_calibrate import (
             load_calibration,
             save_calibration,
         )
@@ -670,11 +670,11 @@ class TestSpectralQuantKVCache:
     @pytest.fixture()
     def cache_setup(self):
         """Create calibration data and cache for testing."""
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             SpectralRotation,
             fit_codebook,
         )
-        from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+        from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
         head_dim = 32
         d_eff = 4
@@ -797,7 +797,7 @@ class TestSpectralQuantKVCache:
         within a 256-token bucket, so simulated decode steps after prefill
         must add zero new misses.
         """
-        from olmlx.engine import spectralquant
+        from applerum.engine import spectralquant
 
         cache, hd = cache_setup
         spectralquant._compiled_spectral_dequant_core.cache_clear()
@@ -828,7 +828,7 @@ class TestSpectralQuantKVCache:
     def test_decode_output_matches_exact_slice_dequant(self, cache_setup):
         """Capacity-aligned dequant + slice must match dequant of the exact
         ``[..., :offset, :]`` packed slices (numerical equivalence guard)."""
-        from olmlx.engine.spectralquant import spectral_dequantize
+        from applerum.engine.spectralquant import spectral_dequantize
 
         cache, hd = cache_setup
         mx.random.seed(7)
@@ -874,7 +874,7 @@ class TestSpectralQuantKVCache:
     def test_dequant_correct_after_trim_leaves_stale_padding(self, cache_setup):
         """Stale packed slots beyond ``offset`` (left by trim) must never leak
         into the returned history."""
-        from olmlx.engine.spectralquant import spectral_dequantize
+        from applerum.engine.spectralquant import spectral_dequantize
 
         cache, hd = cache_setup
         mx.random.seed(11)
@@ -906,7 +906,7 @@ class TestSpectralQuantKVCache:
     def test_capacity_growth_retraces_at_most_once(self, cache_setup):
         """Crossing a capacity boundary may compile one new trace, but decode
         within the new bucket must keep reusing it."""
-        from olmlx.engine import spectralquant
+        from applerum.engine import spectralquant
 
         cache, hd = cache_setup
         spectralquant._compiled_spectral_dequant_core.cache_clear()
@@ -945,7 +945,7 @@ class TestSpectralSeparateKVParams:
 
     @staticmethod
     def _cal(rng, head_dim, d_eff, bits_high, bits_low):
-        from olmlx.engine.spectralquant import SpectralRotation, fit_codebook
+        from applerum.engine.spectralquant import SpectralRotation, fit_codebook
 
         q, _ = np.linalg.qr(rng.randn(head_dim, head_dim).astype(np.float32))
         rot = SpectralRotation(mx.array(q))
@@ -967,11 +967,11 @@ class TestSpectralSeparateKVParams:
         }
 
     def test_values_use_value_params(self):
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             spectral_dequantize,
             spectral_quantize,
         )
-        from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+        from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
         rng = np.random.RandomState(0)
         hd = 32
@@ -1024,7 +1024,7 @@ class TestSpectralSeparateKVParams:
     def test_value_head_dim_differs_from_key(self):
         """#766 review: V buffers must be sized from V's head_dim (MLA-style
         models have k_head_dim != v_head_dim)."""
-        from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+        from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
         rng = np.random.RandomState(2)
         k = self._cal(rng, 48, 4, 4, 2)
@@ -1053,8 +1053,8 @@ class TestSpectralSeparateKVParams:
         assert v_out.shape == (1, 2, 4, 32)
 
     def test_make_spectral_cache_passes_value_calibration(self, monkeypatch, tmp_path):
-        import olmlx.engine.spectralquant_calibrate as cal_mod
-        from olmlx.engine.spectralquant_cache import (
+        import applerum.engine.spectralquant_calibrate as cal_mod
+        from applerum.engine.spectralquant_cache import (
             SpectralQuantKVCache,
             make_spectral_cache,
         )
@@ -1068,7 +1068,7 @@ class TestSpectralSeparateKVParams:
             lambda _d: {(0, 0, "key"): k, (0, 0, "value"): v},
         )
         monkeypatch.setattr(
-            "olmlx.engine.turboquant_cache._detect_head_dim", lambda _m: 32
+            "applerum.engine.turboquant_cache._detect_head_dim", lambda _m: 32
         )
 
         class _M:
@@ -1085,31 +1085,31 @@ class TestSpectralConfig:
     """Tests for spectral quant config validation."""
 
     def test_spectral_4_accepted(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(kv_cache_quant="spectral:4", _env_file=None)
         assert s.kv_cache_quant == "spectral:4"
 
     def test_spectral_2_accepted(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(kv_cache_quant="spectral:2", _env_file=None)
         assert s.kv_cache_quant == "spectral:2"
 
     def test_spectral_3_rejected(self):
         with pytest.raises(Exception):
-            from olmlx.config import Settings
+            from applerum.config import Settings
 
             Settings(kv_cache_quant="spectral:3", _env_file=None)
 
     def test_turboquant_still_accepted(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(kv_cache_quant="turboquant:4", _env_file=None)
         assert s.kv_cache_quant == "turboquant:4"
 
     def test_auto_calibrate_with_spectral_is_accepted(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(
             kv_cache_quant="spectral:4",
@@ -1119,7 +1119,7 @@ class TestSpectralConfig:
         assert s.kv_cache_auto_calibrate is True
 
     def test_auto_calibrate_without_spectral_is_rejected(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         with pytest.raises(ValueError, match="AUTO_CALIBRATE"):
             Settings(
@@ -1129,7 +1129,7 @@ class TestSpectralConfig:
             )
 
     def test_auto_calibrate_with_no_quant_is_rejected(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         with pytest.raises(ValueError, match="AUTO_CALIBRATE"):
             Settings(
@@ -1138,7 +1138,7 @@ class TestSpectralConfig:
             )
 
     def test_auto_calibrate_false_without_spectral_is_accepted(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(
             kv_cache_quant="turboquant:4",
@@ -1151,7 +1151,7 @@ class TestSpectralConfig:
         """When backbone (inner) has .args, use it — matches pre-existing behavior."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_config_holder
+        from applerum.engine.spectralquant_calibrate import _resolve_config_holder
 
         inner = MagicMock(spec=[])
         inner.args = MagicMock(spec=[])
@@ -1164,7 +1164,7 @@ class TestSpectralConfig:
         """Qwen3Next: top-level has hybrid make_cache(); backbone only has layers."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_cache_owner
+        from applerum.engine.spectralquant_calibrate import _resolve_cache_owner
 
         inner = MagicMock(spec=["layers"])
         model = MagicMock(spec=["layers", "make_cache"])
@@ -1176,7 +1176,7 @@ class TestSpectralConfig:
 
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.spectralquant_calibrate import _is_attention_cache
+        from applerum.engine.spectralquant_calibrate import _is_attention_cache
 
         ok_keys = mx.zeros((1, 2, 16, 256))
         ok_vals = mx.zeros((1, 2, 16, 256))
@@ -1188,7 +1188,7 @@ class TestSpectralConfig:
         """An SSM-style cache (e.g. ArraysCache) is rejected regardless of shape."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _is_attention_cache
+        from applerum.engine.spectralquant_calibrate import _is_attention_cache
 
         ok_keys = mx.zeros((1, 2, 16, 256))
         ok_vals = mx.zeros((1, 2, 16, 256))
@@ -1203,7 +1203,7 @@ class TestSpectralConfig:
 
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.spectralquant_calibrate import _is_attention_cache
+        from applerum.engine.spectralquant_calibrate import _is_attention_cache
 
         ssm_conv = mx.zeros((1, 3, 8192))  # conv state (3D)
         ssm_hid = mx.zeros((1, 32, 128, 128))
@@ -1217,7 +1217,7 @@ class TestSpectralConfig:
 
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.spectralquant_calibrate import _is_attention_cache
+        from applerum.engine.spectralquant_calibrate import _is_attention_cache
 
         per_step = mx.zeros((1, 8, 1, 128))
         cache = MagicMock(spec=KVCache)
@@ -1230,7 +1230,7 @@ class TestSpectralConfig:
 
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.spectralquant_calibrate import _is_attention_cache
+        from applerum.engine.spectralquant_calibrate import _is_attention_cache
 
         mismatched = mx.zeros((1, 8, 32, 64))  # head_dim=64 in the state
         cache = MagicMock(spec=KVCache)
@@ -1241,7 +1241,7 @@ class TestSpectralConfig:
         """VL LanguageModel wrappers may expose `.config` instead of `.args`."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_config_holder
+        from applerum.engine.spectralquant_calibrate import _resolve_config_holder
 
         inner = MagicMock(spec=["layers"])  # no .args, no .config
         model = MagicMock(spec=[])
@@ -1255,7 +1255,7 @@ class TestSpectralConfig:
         the real config namespace and defeat the Qwen3Next fix."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_config_holder
+        from applerum.engine.spectralquant_calibrate import _resolve_config_holder
 
         inner = MagicMock(spec=[])
         inner.config = MagicMock(spec=[])  # noisy, unrelated config attribute
@@ -1267,7 +1267,7 @@ class TestSpectralConfig:
         """When both .args and .config exist, prefer .args (mlx-lm idiom)."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _config_namespace
+        from applerum.engine.spectralquant_calibrate import _config_namespace
 
         holder = MagicMock(spec=[])
         holder.args = "args-ns"
@@ -1278,7 +1278,7 @@ class TestSpectralConfig:
         """When only .config exists, return it."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _config_namespace
+        from applerum.engine.spectralquant_calibrate import _config_namespace
 
         holder = MagicMock(spec=[])
         holder.config = "config-ns"
@@ -1289,7 +1289,9 @@ class TestSpectralConfig:
         context) so the behavior matches `raise ... from first_exc`. The message
         body refers to the cause rather than duplicating its text — Python's
         traceback format already prints both."""
-        from olmlx.engine.spectralquant_calibrate import _build_empty_collection_error
+        from applerum.engine.spectralquant_calibrate import (
+            _build_empty_collection_error,
+        )
 
         original = ValueError("synthetic forward-pass failure")
         err = _build_empty_collection_error(original)
@@ -1302,7 +1304,9 @@ class TestSpectralConfig:
 
     def test_build_empty_collection_error_no_exc(self):
         """Without a forward-pass error, the message reports no attention caches found."""
-        from olmlx.engine.spectralquant_calibrate import _build_empty_collection_error
+        from applerum.engine.spectralquant_calibrate import (
+            _build_empty_collection_error,
+        )
 
         err = _build_empty_collection_error(None)
         assert isinstance(err, RuntimeError)
@@ -1313,7 +1317,7 @@ class TestSpectralConfig:
         """Without make_cache on the top-level model, route to backbone regardless of .layers."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_cache_owner
+        from applerum.engine.spectralquant_calibrate import _resolve_cache_owner
 
         inner = MagicMock(spec=["layers"])
         model = MagicMock(spec=["layers"])
@@ -1323,7 +1327,7 @@ class TestSpectralConfig:
         """Qwen3Next regression: backbone has no .args, so calibrate must use model.args."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_config_holder
+        from applerum.engine.spectralquant_calibrate import _resolve_config_holder
 
         inner = MagicMock(spec=["layers"])  # no .args
         model = MagicMock(spec=[])
@@ -1338,7 +1342,7 @@ class TestSpectralConfig:
         """Unsupported architecture: surface a clear error instead of a cryptic AttributeError."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.spectralquant_calibrate import _resolve_config_holder
+        from applerum.engine.spectralquant_calibrate import _resolve_config_holder
 
         inner = MagicMock(spec=["layers"])
         model = MagicMock(spec=[])
@@ -1347,12 +1351,12 @@ class TestSpectralConfig:
 
     def test_disk_cache_guard(self):
         """SpectralQuantKVCache should block disk serialization."""
-        from olmlx.engine.model_manager import _is_serializable_cache
-        from olmlx.engine.spectralquant_cache import SpectralQuantKVCache
+        from applerum.engine.model_manager import _is_serializable_cache
+        from applerum.engine.spectralquant_cache import SpectralQuantKVCache
 
         rng = np.random.RandomState(0)
         q, _ = np.linalg.qr(rng.randn(32, 32).astype(np.float32))
-        from olmlx.engine.spectralquant import (
+        from applerum.engine.spectralquant import (
             SpectralRotation,
             fit_codebook,
         )
@@ -1386,7 +1390,7 @@ class TestSpectralRotationCrossThreadStreamSafety:
     def test_rotation_eval_safe_from_other_thread(self):
         import threading
 
-        from olmlx.engine.spectralquant import SpectralRotation
+        from applerum.engine.spectralquant import SpectralRotation
 
         holder: dict = {}
 

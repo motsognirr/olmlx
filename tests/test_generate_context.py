@@ -5,14 +5,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.engine.inference import (
+from applerum.engine.inference import (
     _augment_stream_with_context,
     _full_completion_inner,
     _stream_completion,
     build_context_input_tokens,
     generate_completion,
 )
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 
 class _FakeTokenizer:
@@ -90,7 +90,7 @@ class TestGenerateCompletionContext:
         lm.text_tokenizer.encode = MagicMock(return_value=[5, 6, 7])
         lm.text_tokenizer.bos_token = None
         with patch(
-            "olmlx.engine.inference._full_completion",
+            "applerum.engine.inference._full_completion",
             new_callable=AsyncMock,
             return_value={"text": "hi", "done": True, "generated_tokens": [10, 11]},
         ) as mock_full:
@@ -116,7 +116,7 @@ class TestGenerateCompletionContext:
         lm.text_tokenizer.encode = MagicMock(return_value=[5, 6, 7])
         lm.text_tokenizer.bos_token = None
         with patch(
-            "olmlx.engine.inference._full_completion",
+            "applerum.engine.inference._full_completion",
             new_callable=AsyncMock,
             return_value={"text": "hi", "done": True, "generated_tokens": [10]},
         ):
@@ -136,7 +136,7 @@ class TestGenerateCompletionContext:
         lm.text_tokenizer.encode = MagicMock(return_value=[5, 6, 7])
         lm.text_tokenizer.bos_token = None
         with patch(
-            "olmlx.engine.inference._full_completion",
+            "applerum.engine.inference._full_completion",
             new_callable=AsyncMock,
             return_value={"text": "hi", "done": True},
         ) as mock_full:
@@ -157,7 +157,7 @@ class TestGenerateCompletionContext:
         lm = mock_manager._loaded["qwen3:latest"]
         lm.is_vlm = True
         with patch(
-            "olmlx.engine.inference._full_completion",
+            "applerum.engine.inference._full_completion",
             new_callable=AsyncMock,
             return_value={"text": "hi", "done": True},
         ) as mock_full:
@@ -218,13 +218,13 @@ class TestContextCollectionGaps:
         collector: list[int] = []
         with (
             patch(
-                "olmlx.engine.speculative_stream.speculative_stream_generate",
+                "applerum.engine.speculative_stream.speculative_stream_generate",
                 fake_spec_gen,
             ),
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.materialize_audio", return_value=([], [])),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.materialize_audio", return_value=([], [])),
             patch(
-                "olmlx.engine.inference.asyncio.to_thread",
+                "applerum.engine.inference.asyncio.to_thread",
                 side_effect=fake_to_thread,
             ),
         ):
@@ -261,9 +261,9 @@ class TestContextCollectionGaps:
             raise _Sentinel
 
         with (
-            patch("olmlx.engine.inference._batch_eligible", return_value=True),
-            patch("olmlx.engine.inference._stream_completion_batched", fake_batched),
-            patch("olmlx.engine.inference._enter_inference_lock", boom),
+            patch("applerum.engine.inference._batch_eligible", return_value=True),
+            patch("applerum.engine.inference._stream_completion_batched", fake_batched),
+            patch("applerum.engine.inference._enter_inference_lock", boom),
         ):
             # collect=False -> batched path taken (yields its sentinel chunk).
             chunks = []
@@ -293,9 +293,9 @@ class TestGenerateContextRealModel:
     MODEL = "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
 
     async def _manager(self):
-        from olmlx.engine.model_manager import ModelManager
-        from olmlx.engine.registry import ModelRegistry
-        from olmlx.models.store import ModelStore
+        from applerum.engine.model_manager import ModelManager
+        from applerum.engine.registry import ModelRegistry
+        from applerum.models.store import ModelStore
 
         registry = ModelRegistry()
         registry.load()

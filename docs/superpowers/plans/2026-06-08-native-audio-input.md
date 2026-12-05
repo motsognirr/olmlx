@@ -14,13 +14,13 @@
 
 ## File Structure
 
-- **Create** `olmlx/utils/audio_input.py` — `normalize_audio_block`, `materialize_audio`, `cleanup_temp_audio`. (Kept separate from `olmlx/utils/audio.py`, which holds TTS *output* helpers — different responsibility.)
+- **Create** `applerum/utils/audio_input.py` — `normalize_audio_block`, `materialize_audio`, `cleanup_temp_audio`. (Kept separate from `applerum/utils/audio.py`, which holds TTS *output* helpers — different responsibility.)
 - **Create** `tests/test_audio_input_util.py` — unit tests for the three helpers.
-- **Modify** `olmlx/engine/inference.py` — add `_extract_audio`, `_audio_capable`; thread `audio` through `_apply_chat_template_vlm`, `generate_chat`, `_stream_completion`, `_full_completion`, `_full_completion_inner`.
-- **Modify** `olmlx/utils/streaming.py` — thread `audio` through `async_mlx_stream`.
-- **Modify** `olmlx/routers/openai.py` — split `input_audio` parts into `msg["audio"]`.
-- **Modify** `olmlx/routers/anthropic.py` — convert `audio` blocks into `msg["audio"]`.
-- **Modify** `olmlx/schemas/chat.py` — add `audio` field to the Ollama message model.
+- **Modify** `applerum/engine/inference.py` — add `_extract_audio`, `_audio_capable`; thread `audio` through `_apply_chat_template_vlm`, `generate_chat`, `_stream_completion`, `_full_completion`, `_full_completion_inner`.
+- **Modify** `applerum/utils/streaming.py` — thread `audio` through `async_mlx_stream`.
+- **Modify** `applerum/routers/openai.py` — split `input_audio` parts into `msg["audio"]`.
+- **Modify** `applerum/routers/anthropic.py` — convert `audio` blocks into `msg["audio"]`.
+- **Modify** `applerum/schemas/chat.py` — add `audio` field to the Ollama message model.
 - **Modify** `tests/test_routers_openai.py`, `tests/test_inference.py` — router + engine unit tests.
 - **Create** `tests/live/test_vlm_audio.py` — real-model end-to-end test.
 - **Modify** `pyproject.toml` — bump `mlx-vlm>=0.4.4`.
@@ -33,7 +33,7 @@ Branch: `feat/audio-input-426` (already created; the spec is committed there).
 ## Task 1: `normalize_audio_block` — content block → load-ready string
 
 **Files:**
-- Create: `olmlx/utils/audio_input.py`
+- Create: `applerum/utils/audio_input.py`
 - Test: `tests/test_audio_input_util.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -43,7 +43,7 @@ Create `tests/test_audio_input_util.py`:
 ```python
 import pytest
 
-from olmlx.utils.audio_input import normalize_audio_block
+from applerum.utils.audio_input import normalize_audio_block
 
 
 def test_openai_input_audio_builds_data_uri():
@@ -93,11 +93,11 @@ def test_not_an_audio_block_raises():
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_audio_input_util.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.utils.audio_input'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.utils.audio_input'`
 
 - [ ] **Step 3: Implement `normalize_audio_block`**
 
-Create `olmlx/utils/audio_input.py`:
+Create `applerum/utils/audio_input.py`:
 
 ```python
 """Normalize and materialize audio references from API surfaces (#426).
@@ -132,7 +132,7 @@ def normalize_audio_block(block: dict[str, Any]) -> str:
         fmt = spec.get("format") or "wav"
         return f"data:audio/{fmt};base64,{data}"
 
-    # Anthropic / internal: {"type": "audio", "source": {...}}  (olmlx extension)
+    # Anthropic / internal: {"type": "audio", "source": {...}}  (applerum extension)
     if btype == "audio":
         source = block.get("source") or {}
         stype = source.get("type")
@@ -160,7 +160,7 @@ Expected: PASS (8 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/audio_input.py tests/test_audio_input_util.py
+git add applerum/utils/audio_input.py tests/test_audio_input_util.py
 git commit -m "feat(audio): normalize_audio_block for OpenAI/Anthropic audio blocks (#426)"
 ```
 
@@ -169,7 +169,7 @@ git commit -m "feat(audio): normalize_audio_block for OpenAI/Anthropic audio blo
 ## Task 2: `materialize_audio` + `cleanup_temp_audio` — data-URI → temp file
 
 **Files:**
-- Modify: `olmlx/utils/audio_input.py`
+- Modify: `applerum/utils/audio_input.py`
 - Test: `tests/test_audio_input_util.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -180,7 +180,7 @@ Append to `tests/test_audio_input_util.py`:
 import base64
 import os
 
-from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
+from applerum.utils.audio_input import cleanup_temp_audio, materialize_audio
 
 
 def test_materialize_passthrough_url_and_path():
@@ -229,7 +229,7 @@ Expected: FAIL with `ImportError: cannot import name 'materialize_audio'`
 
 - [ ] **Step 3: Implement materialization helpers**
 
-Append to `olmlx/utils/audio_input.py`:
+Append to `applerum/utils/audio_input.py`:
 
 ```python
 import base64
@@ -288,7 +288,7 @@ def materialize_audio(
             except (binascii.Error, ValueError) as exc:
                 raise ValueError(f"invalid base64 audio data: {exc}") from exc
             fd, tmp = tempfile.mkstemp(
-                suffix=_suffix_for_media_type(media_type), prefix="olmlx-audio-"
+                suffix=_suffix_for_media_type(media_type), prefix="applerum-audio-"
             )
             with os.fdopen(fd, "wb") as fh:
                 fh.write(raw)
@@ -314,7 +314,7 @@ Expected: PASS (13 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/audio_input.py tests/test_audio_input_util.py
+git add applerum/utils/audio_input.py tests/test_audio_input_util.py
 git commit -m "feat(audio): materialize data-URI audio to temp files (#426)"
 ```
 
@@ -323,7 +323,7 @@ git commit -m "feat(audio): materialize data-URI audio to temp files (#426)"
 ## Task 3: `_extract_audio` in the engine
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (add after `_extract_images`, currently ending at line 2309)
+- Modify: `applerum/engine/inference.py` (add after `_extract_images`, currently ending at line 2309)
 - Test: `tests/test_inference.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -332,7 +332,7 @@ Append to `tests/test_inference.py`:
 
 ```python
 def test_extract_audio_collects_from_messages():
-    from olmlx.engine.inference import _extract_audio
+    from applerum.engine.inference import _extract_audio
 
     msgs = [
         {"role": "user", "content": "hi", "audio": ["a.wav"]},
@@ -343,7 +343,7 @@ def test_extract_audio_collects_from_messages():
 
 
 def test_extract_audio_returns_none_when_absent():
-    from olmlx.engine.inference import _extract_audio
+    from applerum.engine.inference import _extract_audio
 
     assert _extract_audio([{"role": "user", "content": "hi"}]) is None
 ```
@@ -355,7 +355,7 @@ Expected: FAIL with `ImportError: cannot import name '_extract_audio'`
 
 - [ ] **Step 3: Implement `_extract_audio`**
 
-In `olmlx/engine/inference.py`, immediately after `_extract_images` (after line 2309), add:
+In `applerum/engine/inference.py`, immediately after `_extract_images` (after line 2309), add:
 
 ```python
 def _extract_audio(messages: list[dict]) -> list[str] | None:
@@ -375,7 +375,7 @@ Expected: PASS (2 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference.py
+git add applerum/engine/inference.py tests/test_inference.py
 git commit -m "feat(audio): _extract_audio engine helper (#426)"
 ```
 
@@ -384,7 +384,7 @@ git commit -m "feat(audio): _extract_audio engine helper (#426)"
 ## Task 4: `_audio_capable` capability probe
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (add near `_extract_audio`)
+- Modify: `applerum/engine/inference.py` (add near `_extract_audio`)
 - Test: `tests/test_inference.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -395,7 +395,7 @@ Append to `tests/test_inference.py`:
 def test_audio_capable_true_for_vlm_with_feature_extractor():
     from types import SimpleNamespace
 
-    from olmlx.engine.inference import _audio_capable
+    from applerum.engine.inference import _audio_capable
 
     proc = SimpleNamespace(feature_extractor=object())
     lm = SimpleNamespace(is_vlm=True, tokenizer=proc)
@@ -405,7 +405,7 @@ def test_audio_capable_true_for_vlm_with_feature_extractor():
 def test_audio_capable_false_for_vlm_without_feature_extractor():
     from types import SimpleNamespace
 
-    from olmlx.engine.inference import _audio_capable
+    from applerum.engine.inference import _audio_capable
 
     proc = SimpleNamespace(feature_extractor=None)
     lm = SimpleNamespace(is_vlm=True, tokenizer=proc)
@@ -415,7 +415,7 @@ def test_audio_capable_false_for_vlm_without_feature_extractor():
 def test_audio_capable_false_for_text_model():
     from types import SimpleNamespace
 
-    from olmlx.engine.inference import _audio_capable
+    from applerum.engine.inference import _audio_capable
 
     lm = SimpleNamespace(is_vlm=False, tokenizer=object())
     assert _audio_capable(lm) is False
@@ -428,7 +428,7 @@ Expected: FAIL with `ImportError: cannot import name '_audio_capable'`
 
 - [ ] **Step 3: Implement `_audio_capable`**
 
-In `olmlx/engine/inference.py`, immediately after `_extract_audio`, add:
+In `applerum/engine/inference.py`, immediately after `_extract_audio`, add:
 
 ```python
 def _audio_capable(lm: Any) -> bool:
@@ -451,7 +451,7 @@ Expected: PASS (3 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference.py
+git add applerum/engine/inference.py tests/test_inference.py
 git commit -m "feat(audio): _audio_capable probe (#426)"
 ```
 
@@ -460,7 +460,7 @@ git commit -m "feat(audio): _audio_capable probe (#426)"
 ## Task 5: `_apply_chat_template_vlm` accepts `audio` (num_audios) + rejects tools+audio
 
 **Files:**
-- Modify: `olmlx/engine/inference.py:2173-2249` (`_apply_chat_template_vlm`)
+- Modify: `applerum/engine/inference.py:2173-2249` (`_apply_chat_template_vlm`)
 - Test: `tests/test_inference.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -471,7 +471,7 @@ Append to `tests/test_inference.py`:
 def test_apply_chat_template_vlm_passes_num_audios(monkeypatch):
     import mlx_vlm
 
-    from olmlx.engine import inference as inf
+    from applerum.engine import inference as inf
 
     captured = {}
 
@@ -497,7 +497,7 @@ def test_apply_chat_template_vlm_passes_num_audios(monkeypatch):
 
 
 def test_apply_chat_template_vlm_rejects_tools_with_audio():
-    from olmlx.engine import inference as inf
+    from applerum.engine import inference as inf
 
     with pytest.raises(ValueError, match="tools.*audio|audio.*tools"):
         inf._apply_chat_template_vlm(
@@ -517,7 +517,7 @@ Expected: FAIL — `_apply_chat_template_vlm() got an unexpected keyword argumen
 
 - [ ] **Step 3: Add the `audio` parameter and wiring**
 
-In `olmlx/engine/inference.py`, change the signature of `_apply_chat_template_vlm` (line 2173-2180) to add `audio`:
+In `applerum/engine/inference.py`, change the signature of `_apply_chat_template_vlm` (line 2173-2180) to add `audio`:
 
 ```python
 def _apply_chat_template_vlm(
@@ -574,7 +574,7 @@ Expected: PASS (2 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference.py
+git add applerum/engine/inference.py tests/test_inference.py
 git commit -m "feat(audio): thread num_audios through VLM chat template; reject tools+audio (#426)"
 ```
 
@@ -583,7 +583,7 @@ git commit -m "feat(audio): thread num_audios through VLM chat template; reject 
 ## Task 6: Thread `audio` through `async_mlx_stream`
 
 **Files:**
-- Modify: `olmlx/utils/streaming.py:660-708` (`async_mlx_stream`)
+- Modify: `applerum/utils/streaming.py:660-708` (`async_mlx_stream`)
 - Test: `tests/test_streaming.py` (create if absent)
 
 - [ ] **Step 1: Write the failing test**
@@ -594,7 +594,7 @@ Create or append to `tests/test_streaming.py`:
 def test_async_mlx_stream_forwards_audio_to_mlx_vlm(monkeypatch):
     import mlx_vlm
 
-    from olmlx.utils import streaming
+    from applerum.utils import streaming
 
     captured = {}
 
@@ -628,7 +628,7 @@ Expected: FAIL — `async_mlx_stream() got an unexpected keyword argument 'audio
 
 - [ ] **Step 3: Add `audio` to `async_mlx_stream`**
 
-In `olmlx/utils/streaming.py`, add `audio` to the signature (after `images` at line 666):
+In `applerum/utils/streaming.py`, add `audio` to the signature (after `images` at line 666):
 
 ```python
 def async_mlx_stream(
@@ -670,7 +670,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/streaming.py tests/test_streaming.py
+git add applerum/utils/streaming.py tests/test_streaming.py
 git commit -m "feat(audio): thread audio through async_mlx_stream (#426)"
 ```
 
@@ -679,12 +679,12 @@ git commit -m "feat(audio): thread audio through async_mlx_stream (#426)"
 ## Task 7: Thread `audio` through `_stream_completion` (materialize + cleanup)
 
 **Files:**
-- Modify: `olmlx/engine/inference.py:3471-3488` (signature), `:3710-3720` (the `async_mlx_stream` call)
+- Modify: `applerum/engine/inference.py:3471-3488` (signature), `:3710-3720` (the `async_mlx_stream` call)
 - Test: covered indirectly by the live test (Task 14); this is mechanical plumbing.
 
 - [ ] **Step 1: Add `audio` to the `_stream_completion` signature**
 
-In `olmlx/engine/inference.py`, add `audio` after `images` (line 3477):
+In `applerum/engine/inference.py`, add `audio` after `images` (line 3477):
 
 ```python
 async def _stream_completion(
@@ -716,7 +716,7 @@ Find the function's main `try:` (the explicit acquire/release block beginning ar
         # Materialize data-URI audio to temp files just before generation;
         # mlx_vlm.load_audio cannot read data URIs (#426).  Cleaned up in the
         # finally that releases the inference lock, after the stream drains.
-        from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
+        from applerum.utils.audio_input import cleanup_temp_audio, materialize_audio
 
         audio_paths, _audio_temps = materialize_audio(audio)
 ```
@@ -754,7 +754,7 @@ Expected: PASS (no regressions; existing image/text tests still green)
 - [ ] **Step 4: Commit**
 
 ```bash
-git add olmlx/engine/inference.py
+git add applerum/engine/inference.py
 git commit -m "feat(audio): materialize + thread audio through _stream_completion (#426)"
 ```
 
@@ -763,7 +763,7 @@ git commit -m "feat(audio): materialize + thread audio through _stream_completio
 ## Task 8: Thread `audio` through `_full_completion` / `_full_completion_inner`
 
 **Files:**
-- Modify: `olmlx/engine/inference.py:3976-3982` (`_full_completion` signature), `:4143-4149` (`_full_completion_inner` signature), `:4181-4258` (the two `mlx_vlm.stream_generate` calls), `:4069` (`_full_completion` → `_full_completion_inner` call)
+- Modify: `applerum/engine/inference.py:3976-3982` (`_full_completion` signature), `:4143-4149` (`_full_completion_inner` signature), `:4181-4258` (the two `mlx_vlm.stream_generate` calls), `:4069` (`_full_completion` → `_full_completion_inner` call)
 
 - [ ] **Step 1: Add `audio` to both signatures**
 
@@ -817,7 +817,7 @@ At the `_full_completion_inner(...)` call inside `_full_completion` (around line
 At the top of `_full_completion_inner` (before the `if lm.is_vlm and images:` branch at line 4181), materialize:
 
 ```python
-        from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
+        from applerum.utils.audio_input import cleanup_temp_audio, materialize_audio
 
         audio_paths, _audio_temps = materialize_audio(audio)
 ```
@@ -868,7 +868,7 @@ Expected: PASS (no regressions)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py
+git add applerum/engine/inference.py
 git commit -m "feat(audio): thread audio through _full_completion path (#426)"
 ```
 
@@ -877,7 +877,7 @@ git commit -m "feat(audio): thread audio through _full_completion path (#426)"
 ## Task 9: Wire `generate_chat` — extract, capability-check, template, downstream calls
 
 **Files:**
-- Modify: `olmlx/engine/inference.py:4483` (extract), `:4512-4552` (`_apply_chat_template_vlm` calls), `:4665-4681` and `:4702-4709` (downstream calls)
+- Modify: `applerum/engine/inference.py:4483` (extract), `:4512-4552` (`_apply_chat_template_vlm` calls), `:4665-4681` and `:4702-4709` (downstream calls)
 - Test: `tests/test_inference.py`
 
 - [ ] **Step 1: Write the failing test (capability rejection)**
@@ -890,7 +890,7 @@ async def test_generate_chat_rejects_audio_on_non_audio_model(monkeypatch):
     """Audio sent to a model that can't accept it -> ValueError (router -> 422)."""
     from types import SimpleNamespace
 
-    from olmlx.engine import inference as inf
+    from applerum.engine import inference as inf
 
     # Text model: not a VLM, no feature_extractor.
     lm = SimpleNamespace(is_vlm=False, tokenizer=object(), name="text-model")
@@ -987,7 +987,7 @@ Expected: PASS (rejection test green, no regressions)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference.py
+git add applerum/engine/inference.py tests/test_inference.py
 git commit -m "feat(audio): wire audio extraction, capability check, and threading into generate_chat (#426)"
 ```
 
@@ -996,7 +996,7 @@ git commit -m "feat(audio): wire audio extraction, capability check, and threadi
 ## Task 10: OpenAI router — split `input_audio` parts into `msg["audio"]`
 
 **Files:**
-- Modify: `olmlx/routers/openai.py:296-326` (`_normalize_multimodal_messages`), and the import at line 23
+- Modify: `applerum/routers/openai.py:296-326` (`_normalize_multimodal_messages`), and the import at line 23
 - Test: `tests/test_routers_openai.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1005,7 +1005,7 @@ Append to `tests/test_routers_openai.py`:
 
 ```python
 def test_normalize_splits_input_audio_into_audio_list():
-    from olmlx.routers.openai import _normalize_multimodal_messages
+    from applerum.routers.openai import _normalize_multimodal_messages
 
     messages = [
         {
@@ -1028,11 +1028,11 @@ Expected: FAIL — `KeyError: 'audio'` (audio not split out)
 
 - [ ] **Step 3: Handle `input_audio` in the normalizer**
 
-In `olmlx/routers/openai.py`, update the import at line 23:
+In `applerum/routers/openai.py`, update the import at line 23:
 
 ```python
-from olmlx.utils.audio_input import normalize_audio_block
-from olmlx.utils.images import normalize_image_block
+from applerum.utils.audio_input import normalize_audio_block
+from applerum.utils.images import normalize_image_block
 ```
 
 In `_normalize_multimodal_messages` (lines 309-325), add an `audio` accumulator and an `input_audio` branch:
@@ -1071,7 +1071,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/openai.py tests/test_routers_openai.py
+git add applerum/routers/openai.py tests/test_routers_openai.py
 git commit -m "feat(audio): OpenAI input_audio content parts -> msg audio (#426)"
 ```
 
@@ -1080,7 +1080,7 @@ git commit -m "feat(audio): OpenAI input_audio content parts -> msg audio (#426)
 ## Task 11: Anthropic router — convert `audio` blocks into `msg["audio"]`
 
 **Files:**
-- Modify: `olmlx/routers/anthropic.py:20` (import), `:220-252` (`_convert_messages` user branch)
+- Modify: `applerum/routers/anthropic.py:20` (import), `:220-252` (`_convert_messages` user branch)
 - Test: `tests/test_routers_anthropic.py` (create if absent)
 
 - [ ] **Step 1: Write the failing test**
@@ -1089,8 +1089,8 @@ Create or append to `tests/test_routers_anthropic.py`:
 
 ```python
 def test_convert_messages_collects_audio_block():
-    from olmlx.routers.anthropic import _convert_messages
-    from olmlx.schemas.anthropic import AnthropicMessagesRequest
+    from applerum.routers.anthropic import _convert_messages
+    from applerum.schemas.anthropic import AnthropicMessagesRequest
 
     req = AnthropicMessagesRequest(
         model="m",
@@ -1126,11 +1126,11 @@ Expected: FAIL — `KeyError: 'audio'`
 
 - [ ] **Step 3: Handle the `audio` block in `_convert_messages`**
 
-In `olmlx/routers/anthropic.py`, update the import at line 20:
+In `applerum/routers/anthropic.py`, update the import at line 20:
 
 ```python
-from olmlx.utils.audio_input import normalize_audio_block
-from olmlx.utils.images import normalize_image_block
+from applerum.utils.audio_input import normalize_audio_block
+from applerum.utils.images import normalize_image_block
 ```
 
 In the user branch (lines 220-252), add an `audio` accumulator and block handler, and attach it to the user message:
@@ -1188,8 +1188,8 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/anthropic.py tests/test_routers_anthropic.py
-git commit -m "feat(audio): Anthropic audio content block -> msg audio (olmlx extension) (#426)"
+git add applerum/routers/anthropic.py tests/test_routers_anthropic.py
+git commit -m "feat(audio): Anthropic audio content block -> msg audio (applerum extension) (#426)"
 ```
 
 ---
@@ -1197,7 +1197,7 @@ git commit -m "feat(audio): Anthropic audio content block -> msg audio (olmlx ex
 ## Task 12: Ollama `/api/chat` — add `audio` field to the message schema
 
 **Files:**
-- Modify: `olmlx/schemas/chat.py:21` (add `audio` next to `images`)
+- Modify: `applerum/schemas/chat.py:21` (add `audio` next to `images`)
 - Test: `tests/test_routers_chat.py` (create if absent)
 
 - [ ] **Step 1: Write the failing test**
@@ -1206,14 +1206,14 @@ Create or append to `tests/test_routers_chat.py`:
 
 ```python
 def test_chat_message_accepts_audio_field_and_dumps_it():
-    from olmlx.schemas.chat import ChatMessage
+    from applerum.schemas.chat import ChatMessage
 
     m = ChatMessage(role="user", content="hi", audio=["a.wav"])
     dumped = m.model_dump(exclude_none=True)
     assert dumped["audio"] == ["a.wav"]
 ```
 
-> Use the actual message class name in `olmlx/schemas/chat.py` (the one carrying `images: list[str] | None` at line 21). If it is not `ChatMessage`, adjust the import.
+> Use the actual message class name in `applerum/schemas/chat.py` (the one carrying `images: list[str] | None` at line 21). If it is not `ChatMessage`, adjust the import.
 
 - [ ] **Step 2: Run the test to verify it fails**
 
@@ -1222,7 +1222,7 @@ Expected: FAIL — `ValidationError` / unexpected field `audio`
 
 - [ ] **Step 3: Add the `audio` field**
 
-In `olmlx/schemas/chat.py`, directly below the `images` field (line 21), add:
+In `applerum/schemas/chat.py`, directly below the `images` field (line 21), add:
 
 ```python
     images: list[str] | None = None
@@ -1239,7 +1239,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/schemas/chat.py tests/test_routers_chat.py
+git add applerum/schemas/chat.py tests/test_routers_chat.py
 git commit -m "feat(audio): Ollama /api/chat message accepts audio field (#426)"
 ```
 
@@ -1268,7 +1268,7 @@ Expected: resolves with `mlx-vlm==0.4.4` (already installed); no errors.
 In `CLAUDE.md`, after the VLM-related bullets (near the `**VLM tools + images (#428)**` / `**VLM prompt caching (#429)**` entries), add:
 
 ```markdown
-- **Native audio input** (#426): Encoder-free multimodal LLMs (Gemma 4) accept an audio clip as a first-class chat modality, mirroring the image path. Audio rides on each message as `msg["audio"]: list[str]` (URL/path/data-URI), normalized by `utils/audio_input.py:normalize_audio_block` from OpenAI `input_audio`, the Ollama `audio` message field, and an Anthropic `audio` content block (an **olmlx extension** — Anthropic's API has no audio-input block). `engine/inference.py:_extract_audio` collects it; `_apply_chat_template_vlm` passes `num_audios` so the Gemma 4 processor expands its own `<audio>` placeholders (no hand-injected markers); audio threads through to `mlx_vlm.stream_generate(audio=…)`. **Base64 ≠ images:** `mlx_vlm.load_audio` rejects base64/data-URIs, so `materialize_audio` decodes `data:` URIs to temp files (suffix by media-type — extension routes m4a/aac/ogg/opus to ffmpeg, others to miniaudio) just before generation, deleted in the stream/full-completion `finally`. Capability gate: `_audio_capable(lm)` = VLM whose processor exposes a `feature_extractor`; audio to a non-audio model → `ValueError` → 422. **Out of scope (v1):** tools + audio (rejected at template time), streaming audio input, diarization, speculative/distributed audio, non-VLM text path. Other audio VLMs (gemma3n, qwen3_omni_moe, phi4mm, minicpmo) ride the same generic path but only Gemma 4 is wired/tested. Live coverage: `tests/live/test_vlm_audio.py` (real_model). **Requires ffmpeg on PATH** for m4a/aac/ogg/opus.
+- **Native audio input** (#426): Encoder-free multimodal LLMs (Gemma 4) accept an audio clip as a first-class chat modality, mirroring the image path. Audio rides on each message as `msg["audio"]: list[str]` (URL/path/data-URI), normalized by `utils/audio_input.py:normalize_audio_block` from OpenAI `input_audio`, the Ollama `audio` message field, and an Anthropic `audio` content block (an **applerum extension** — Anthropic's API has no audio-input block). `engine/inference.py:_extract_audio` collects it; `_apply_chat_template_vlm` passes `num_audios` so the Gemma 4 processor expands its own `<audio>` placeholders (no hand-injected markers); audio threads through to `mlx_vlm.stream_generate(audio=…)`. **Base64 ≠ images:** `mlx_vlm.load_audio` rejects base64/data-URIs, so `materialize_audio` decodes `data:` URIs to temp files (suffix by media-type — extension routes m4a/aac/ogg/opus to ffmpeg, others to miniaudio) just before generation, deleted in the stream/full-completion `finally`. Capability gate: `_audio_capable(lm)` = VLM whose processor exposes a `feature_extractor`; audio to a non-audio model → `ValueError` → 422. **Out of scope (v1):** tools + audio (rejected at template time), streaming audio input, diarization, speculative/distributed audio, non-VLM text path. Other audio VLMs (gemma3n, qwen3_omni_moe, phi4mm, minicpmo) ride the same generic path but only Gemma 4 is wired/tested. Live coverage: `tests/live/test_vlm_audio.py` (real_model). **Requires ffmpeg on PATH** for m4a/aac/ogg/opus.
 ```
 
 - [ ] **Step 4: Commit**
@@ -1289,7 +1289,7 @@ This test runs only on a machine with `mlx-community/gemma-4-e2b-it-4bit` downlo
 
 - [ ] **Step 1: Generate a tiny WAV fixture in-test**
 
-We synthesize a short spoken-word-free tone WAV in-process (no asset checked in). The assertion is that the model produces a coherent answer that references audio at all (not that it transcribes speech — a pure tone has none). For a content-grounded assertion, replace the synthesized tone with a real speech clip path via the `OLMLX_TEST_AUDIO` env var when available.
+We synthesize a short spoken-word-free tone WAV in-process (no asset checked in). The assertion is that the model produces a coherent answer that references audio at all (not that it transcribes speech — a pure tone has none). For a content-grounded assertion, replace the synthesized tone with a real speech clip path via the `APPLERUM_TEST_AUDIO` env var when available.
 
 - [ ] **Step 2: Write the test**
 
@@ -1316,13 +1316,13 @@ import wave
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 AUDIO_MODEL = "mlx-community/gemma-4-e2b-it-4bit"
 
 
 def _model_present() -> bool:
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return (settings.models_dir / _safe_dir_name(AUDIO_MODEL) / "config.json").exists()
 
@@ -1334,8 +1334,8 @@ pytestmark = [
 
 
 def _wav_b64(seconds: float = 1.0, sr: int = 16000, freq: float = 440.0) -> str:
-    """A short mono sine-tone WAV, base64-encoded. Real speech via OLMLX_TEST_AUDIO."""
-    override = os.environ.get("OLMLX_TEST_AUDIO")
+    """A short mono sine-tone WAV, base64-encoded. Real speech via APPLERUM_TEST_AUDIO."""
+    override = os.environ.get("APPLERUM_TEST_AUDIO")
     if override:
         with open(override, "rb") as fh:
             return base64.b64encode(fh.read()).decode()
@@ -1356,7 +1356,7 @@ def _wav_b64(seconds: float = 1.0, sr: int = 16000, freq: float = 440.0) -> str:
 async def test_openai_chat_accepts_audio():
     from httpx import ASGITransport, AsyncClient
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     async with app.router.lifespan_context(app):
@@ -1393,12 +1393,12 @@ async def test_audio_on_non_audio_model_returns_422():
     """A text-only model must reject audio with 422 (capability gate)."""
     from httpx import ASGITransport, AsyncClient
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     # Any small text model present locally; skip if none configured.
-    text_model = os.environ.get("OLMLX_TEST_TEXT_MODEL")
+    text_model = os.environ.get("APPLERUM_TEST_TEXT_MODEL")
     if not text_model:
-        pytest.skip("set OLMLX_TEST_TEXT_MODEL to a local text model")
+        pytest.skip("set APPLERUM_TEST_TEXT_MODEL to a local text model")
 
     app = create_app()
     async with app.router.lifespan_context(app):
@@ -1433,7 +1433,7 @@ async def test_audio_on_non_audio_model_returns_422():
 - [ ] **Step 3: Run the live test (on a machine with the model)**
 
 Run: `uv run pytest tests/live/test_vlm_audio.py -v -m real_model`
-Expected: PASS for `test_openai_chat_accepts_audio` (200 + non-empty text); the 422 test runs only when `OLMLX_TEST_TEXT_MODEL` is set.
+Expected: PASS for `test_openai_chat_accepts_audio` (200 + non-empty text); the 422 test runs only when `APPLERUM_TEST_TEXT_MODEL` is set.
 
 - [ ] **Step 4: Commit**
 
@@ -1453,12 +1453,12 @@ Expected: PASS (all new unit tests green; no regressions to image/text/tool path
 
 - [ ] **Run ruff (required before push — see memory)**
 
-Run: `uv run ruff check olmlx tests && uv run ruff format --check olmlx tests`
+Run: `uv run ruff check applerum tests && uv run ruff format --check applerum tests`
 Expected: clean. Fix and re-run if needed.
 
 - [ ] **Manual smoke (optional, on a machine with the audio model)**
 
-Start the server (`uv run olmlx`) and POST an `input_audio` request to `/v1/chat/completions`; confirm a grounded reply and that no `olmlx-audio-*` temp files linger in `$TMPDIR` after the request.
+Start the server (`uv run applerum`) and POST an `input_audio` request to `/v1/chat/completions`; confirm a grounded reply and that no `applerum-audio-*` temp files linger in `$TMPDIR` after the request.
 
 ---
 

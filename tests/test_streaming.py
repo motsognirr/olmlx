@@ -1,4 +1,4 @@
-"""Tests for olmlx.utils.streaming."""
+"""Tests for applerum.utils.streaming."""
 
 import logging
 import threading
@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import olmlx.utils.streaming as streaming_mod
-from olmlx.utils.streaming import (
+import applerum.utils.streaming as streaming_mod
+from applerum.utils.streaming import (
     CancellableStream,
     StreamToken,
     async_mlx_stream,
@@ -491,7 +491,7 @@ class TestDrainAndJoinTimeout:
         async for _ in stream:
             break
 
-        with caplog.at_level(logging.ERROR, logger="olmlx.utils.streaming"):
+        with caplog.at_level(logging.ERROR, logger="applerum.utils.streaming"):
             await stream.drain_and_join(timeout=0.5)
 
         assert any("GPU resource leak" in record.message for record in caplog.records)
@@ -681,7 +681,7 @@ class TestSafeNdjsonStream:
     @pytest.mark.asyncio
     async def test_normal_completion(self):
         """Source yields 3 items, all formatted and yielded, source closed."""
-        from olmlx.utils.streaming import safe_ndjson_stream
+        from applerum.utils.streaming import safe_ndjson_stream
 
         closed = False
 
@@ -710,7 +710,7 @@ class TestSafeNdjsonStream:
     @pytest.mark.asyncio
     async def test_error_formats_and_closes(self):
         """Source raises mid-stream, error is formatted and yielded, source closed."""
-        from olmlx.utils.streaming import safe_ndjson_stream
+        from applerum.utils.streaming import safe_ndjson_stream
 
         closed = False
 
@@ -738,7 +738,7 @@ class TestSafeNdjsonStream:
     @pytest.mark.asyncio
     async def test_generator_exit_closes_source(self):
         """Consumer breaks early (GeneratorExit), source still closed."""
-        from olmlx.utils.streaming import safe_ndjson_stream
+        from applerum.utils.streaming import safe_ndjson_stream
 
         closed = False
 
@@ -769,7 +769,7 @@ class TestSafeNdjsonStream:
     @pytest.mark.asyncio
     async def test_empty_source(self):
         """Source yields nothing, still closes properly."""
-        from olmlx.utils.streaming import safe_ndjson_stream
+        from applerum.utils.streaming import safe_ndjson_stream
 
         closed = False
 

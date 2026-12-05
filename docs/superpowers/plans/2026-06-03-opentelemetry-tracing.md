@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Emit per-phase OpenTelemetry spans (prefill, decode, speculative step/verify, Flash prefetch/weight-load, disk-cache I/O, MCP tool calls) for each request, exportable to a standard OTLP collector, with a single `OLMLX_TRACING` toggle and **zero cost when disabled** (no `opentelemetry` import on the off path).
+**Goal:** Emit per-phase OpenTelemetry spans (prefill, decode, speculative step/verify, Flash prefetch/weight-load, disk-cache I/O, MCP tool calls) for each request, exportable to a standard OTLP collector, with a single `APPLERUM_TRACING` toggle and **zero cost when disabled** (no `opentelemetry` import on the off path).
 
-**Architecture:** One module (`olmlx/utils/tracing.py`) owns *all* contact with `opentelemetry`. Everything else calls a single `span(name, **attrs)` context manager that returns a shared no-op object when tracing is off (no import, no allocation). A manually-opened root span lives in the middleware stack; child spans nest via OTel's `contextvars` context, which is explicitly captured and re-attached at every worker-thread hop (decode worker, Flash pool, disk `to_thread`) since OTel context does not auto-propagate across threads.
+**Architecture:** One module (`applerum/utils/tracing.py`) owns *all* contact with `opentelemetry`. Everything else calls a single `span(name, **attrs)` context manager that returns a shared no-op object when tracing is off (no import, no allocation). A manually-opened root span lives in the middleware stack; child spans nest via OTel's `contextvars` context, which is explicitly captured and re-attached at every worker-thread hop (decode worker, Flash pool, disk `to_thread`) since OTel context does not auto-propagate across threads.
 
 **Tech Stack:** OpenTelemetry SDK + OTLP HTTP exporter (optional `[otel]` extra, lazy-imported), FastAPI/Starlette middleware, pydantic-settings, pytest with OTel's `InMemorySpanExporter`.
 
@@ -15,13 +15,13 @@
 Read these before starting — they define the patterns this plan mirrors:
 
 - **Spec:** `docs/superpowers/specs/2026-06-03-opentelemetry-tracing-design.md` — the authoritative design. This plan implements it section by section.
-- **Metrics layer (the pattern to mirror):** `olmlx/utils/metrics.py` + `olmlx/routers/metrics.py`. Tracing follows the same shape: one module owns the third-party dep, a private registry/provider, lazy init in `lifespan`, unregister/shutdown on teardown so repeated `create_app()` in tests is clean.
-- **Middleware stack:** `olmlx/app.py:185-247` (`MetricsMiddleware`, `RequestIDMiddleware`, and the `create_app` add order). Starlette's `add_middleware` order is **reverse** of execution: the **last** `add_middleware` runs **outermost** (verified empirically). The root span must be outermost of the tracing-relevant trio, so `RootSpanMiddleware` is added *last*. Because it then runs *before* `RequestIDMiddleware`, `request.state.request_id` isn't set when the span opens — so the span sets `request_id` *after* `call_next` returns (Task 7, Option A). See Task 7 for the exact add order.
-- **Context vars:** `olmlx/context.py` — `request_id_var`, `surface_var`. The root span reads these for attributes.
-- **Worker-thread hop:** `olmlx/utils/streaming.py:413` (`CancellableStream._run`, runs the decode loop in a background thread) and `:643` (`async_mlx_stream`). The decode span context must be captured on the calling coroutine and re-attached inside `_run`.
-- **Inference seams:** `olmlx/engine/inference.py` — `generate_chat` (line 4178), `generate_completion` (2271), `generate_embeddings` (4490), `generate_transcription` (4570), `_stream_completion` (3330), `_full_completion_inner` (3905). The metrics layer already hooks the same two seams via `_metrics.observe_inference` at 3666 / 4122 — put the inference span around the same scope.
-- **Disk cache:** `olmlx/engine/prompt_cache/store.py` — `_save_to_disk` (147), `_load_from_disk` (184), called under `asyncio.to_thread` at 493/517/522/538.
-- **MCP tool exec:** `olmlx/chat/session.py:498` (`_exec_tool`), dispatches to `self.mcp.call_tool` (515) and `self.builtin.call_tool`.
+- **Metrics layer (the pattern to mirror):** `applerum/utils/metrics.py` + `applerum/routers/metrics.py`. Tracing follows the same shape: one module owns the third-party dep, a private registry/provider, lazy init in `lifespan`, unregister/shutdown on teardown so repeated `create_app()` in tests is clean.
+- **Middleware stack:** `applerum/app.py:185-247` (`MetricsMiddleware`, `RequestIDMiddleware`, and the `create_app` add order). Starlette's `add_middleware` order is **reverse** of execution: the **last** `add_middleware` runs **outermost** (verified empirically). The root span must be outermost of the tracing-relevant trio, so `RootSpanMiddleware` is added *last*. Because it then runs *before* `RequestIDMiddleware`, `request.state.request_id` isn't set when the span opens — so the span sets `request_id` *after* `call_next` returns (Task 7, Option A). See Task 7 for the exact add order.
+- **Context vars:** `applerum/context.py` — `request_id_var`, `surface_var`. The root span reads these for attributes.
+- **Worker-thread hop:** `applerum/utils/streaming.py:413` (`CancellableStream._run`, runs the decode loop in a background thread) and `:643` (`async_mlx_stream`). The decode span context must be captured on the calling coroutine and re-attached inside `_run`.
+- **Inference seams:** `applerum/engine/inference.py` — `generate_chat` (line 4178), `generate_completion` (2271), `generate_embeddings` (4490), `generate_transcription` (4570), `_stream_completion` (3330), `_full_completion_inner` (3905). The metrics layer already hooks the same two seams via `_metrics.observe_inference` at 3666 / 4122 — put the inference span around the same scope.
+- **Disk cache:** `applerum/engine/prompt_cache/store.py` — `_save_to_disk` (147), `_load_from_disk` (184), called under `asyncio.to_thread` at 493/517/522/538.
+- **MCP tool exec:** `applerum/chat/session.py:498` (`_exec_tool`), dispatches to `self.mcp.call_tool` (515) and `self.builtin.call_tool`.
 
 **TDD is mandatory** (CLAUDE.md): write the failing test first for every behavior, watch it fail, implement, watch it pass, commit. **Run `ruff check` + `ruff format` before every commit** (user preference). Tests that need OTel use `pytest.importorskip("opentelemetry")`.
 
@@ -30,19 +30,19 @@ Read these before starting — they define the patterns this plan mirrors:
 ## File Structure
 
 **Created:**
-- `olmlx/utils/tracing.py` — the entire OTel integration surface: `init_tracing`, `shutdown_tracing`, `span`, `current_context`, `attach_context`, `_NoopSpan`, the logging filter. Only file that imports `opentelemetry`.
+- `applerum/utils/tracing.py` — the entire OTel integration surface: `init_tracing`, `shutdown_tracing`, `span`, `current_context`, `attach_context`, `_NoopSpan`, the logging filter. Only file that imports `opentelemetry`.
 - `tests/test_tracing.py` — unit tests for the core module (no-op, init/shutdown, cross-thread, logging filter, off-path no-import).
 - `tests/test_tracing_integration.py` — end-to-end span-tree assertions through the inference + middleware path using `InMemorySpanExporter`.
 
 **Modified:**
 - `pyproject.toml` — add `[project.optional-dependencies] otel`, add the two OTel packages to the `dev` dependency group.
-- `olmlx/config.py` — add `tracing: bool = False`.
-- `olmlx/app.py` — `init_tracing`/`shutdown_tracing` in `lifespan`; root-span middleware.
-- `olmlx/engine/inference.py` — inference + prefill + decode spans at the existing seams.
-- `olmlx/engine/speculative.py` — `spec.prefill` / `spec.step` / `spec.verify` spans.
-- `olmlx/engine/flash/` — `flash.prefetch` / `flash.weight_load` spans.
-- `olmlx/engine/prompt_cache/store.py` — `cache.disk_read` / `cache.disk_write` spans.
-- `olmlx/chat/session.py` — `mcp.tool_call` span in `_exec_tool`.
+- `applerum/config.py` — add `tracing: bool = False`.
+- `applerum/app.py` — `init_tracing`/`shutdown_tracing` in `lifespan`; root-span middleware.
+- `applerum/engine/inference.py` — inference + prefill + decode spans at the existing seams.
+- `applerum/engine/speculative.py` — `spec.prefill` / `spec.step` / `spec.verify` spans.
+- `applerum/engine/flash/` — `flash.prefetch` / `flash.weight_load` spans.
+- `applerum/engine/prompt_cache/store.py` — `cache.disk_read` / `cache.disk_write` spans.
+- `applerum/chat/session.py` — `mcp.tool_call` span in `_exec_tool`.
 - `CLAUDE.md` — design-decisions entry for tracing.
 - `docs/` — user-facing tracing doc (mirror of the `/metrics` doc added in #419).
 
@@ -52,7 +52,7 @@ Read these before starting — they define the patterns this plan mirrors:
 
 **Files:**
 - Modify: `pyproject.toml:28-29` (optional-dependencies), `pyproject.toml:44-53` (dev group)
-- Modify: `olmlx/config.py:106` (add field near the other bool toggles)
+- Modify: `applerum/config.py:106` (add field near the other bool toggles)
 - Test: `tests/test_config.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -61,15 +61,15 @@ Add to `tests/test_config.py`:
 
 ```python
 def test_tracing_defaults_off(monkeypatch):
-    monkeypatch.delenv("OLMLX_TRACING", raising=False)
-    from olmlx.config import Settings
+    monkeypatch.delenv("APPLERUM_TRACING", raising=False)
+    from applerum.config import Settings
 
     assert Settings().tracing is False
 
 
 def test_tracing_env_toggle(monkeypatch):
-    monkeypatch.setenv("OLMLX_TRACING", "true")
-    from olmlx.config import Settings
+    monkeypatch.setenv("APPLERUM_TRACING", "true")
+    from applerum.config import Settings
 
     assert Settings().tracing is True
 ```
@@ -81,11 +81,11 @@ Expected: FAIL — `AttributeError: 'Settings' object has no attribute 'tracing'
 
 - [ ] **Step 3: Add the config field**
 
-In `olmlx/config.py`, add directly after the `log_level` line (currently line 105):
+In `applerum/config.py`, add directly after the `log_level` line (currently line 105):
 
 ```python
-    # OpenTelemetry tracing master switch (OLMLX_TRACING). Default off.
-    # When off, nothing under olmlx.utils.tracing imports opentelemetry, so
+    # OpenTelemetry tracing master switch (APPLERUM_TRACING). Default off.
+    # When off, nothing under applerum.utils.tracing imports opentelemetry, so
     # there is no import-time or per-request cost. All endpoint/protocol/
     # headers/sampling/service-name configuration comes from the native
     # OTEL_* env vars the OTLP exporter and SDK already honor
@@ -135,9 +135,9 @@ Expected: PASS. `uv sync` installs the OTel packages into the dev environment.
 - [ ] **Step 6: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/config.py && uv run ruff format olmlx/config.py
-git add pyproject.toml uv.lock olmlx/config.py tests/test_config.py
-git commit -m "feat(tracing): add OLMLX_TRACING toggle and [otel] extra"
+uv run ruff check applerum/config.py && uv run ruff format applerum/config.py
+git add pyproject.toml uv.lock applerum/config.py tests/test_config.py
+git commit -m "feat(tracing): add APPLERUM_TRACING toggle and [otel] extra"
 ```
 
 ---
@@ -147,7 +147,7 @@ git commit -m "feat(tracing): add OLMLX_TRACING toggle and [otel] extra"
 The no-op span is what every call site gets when tracing is disabled. It must implement the full span surface as no-ops and be a shared singleton (no allocation per call).
 
 **Files:**
-- Create: `olmlx/utils/tracing.py`
+- Create: `applerum/utils/tracing.py`
 - Test: `tests/test_tracing.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -161,7 +161,7 @@ import sys
 def test_span_disabled_returns_noop_singleton():
     """With tracing off, span() returns the same no-op object every call and
     does not import opentelemetry."""
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()  # ensure clean disabled state
 
@@ -178,7 +178,7 @@ def test_span_disabled_returns_noop_singleton():
 
 
 def test_noop_span_is_a_context_manager_returning_self():
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()
     cm = tracing.span("x", foo="bar")
@@ -190,22 +190,22 @@ def test_noop_span_is_a_context_manager_returning_self():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_tracing.py -v`
-Expected: FAIL — `ModuleNotFoundError: No module named 'olmlx.utils.tracing'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'applerum.utils.tracing'`
 
 - [ ] **Step 3: Create the module with the no-op surface**
 
-Create `olmlx/utils/tracing.py`:
+Create `applerum/utils/tracing.py`:
 
 ```python
-"""OpenTelemetry tracing for olmlx (issue #372).
+"""OpenTelemetry tracing for applerum (issue #372).
 
 This is the ONLY module that imports ``opentelemetry``, and it does so lazily —
-nothing is imported unless ``init_tracing`` runs (gated on ``OLMLX_TRACING``).
+nothing is imported unless ``init_tracing`` runs (gated on ``APPLERUM_TRACING``).
 Every call site in the codebase uses ``span(name, **attrs)``; when tracing is
 disabled that returns a shared no-op singleton, so the off path costs one
 attribute-less function call and allocates nothing.
 
-Mirrors the metrics layer (``olmlx.utils.metrics``): one module owns the
+Mirrors the metrics layer (``applerum.utils.metrics``): one module owns the
 third-party dependency, state is module-level, init happens in ``lifespan``,
 and shutdown resets state so repeated ``create_app()`` in tests is clean.
 """
@@ -216,7 +216,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from olmlx.config import Settings
+    from applerum.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -324,8 +324,8 @@ Expected: PASS (both tests).
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/utils/tracing.py tests/test_tracing.py && uv run ruff format olmlx/utils/tracing.py tests/test_tracing.py
-git add olmlx/utils/tracing.py tests/test_tracing.py
+uv run ruff check applerum/utils/tracing.py tests/test_tracing.py && uv run ruff format applerum/utils/tracing.py tests/test_tracing.py
+git add applerum/utils/tracing.py tests/test_tracing.py
 git commit -m "feat(tracing): no-op span singleton (zero-cost off path)"
 ```
 
@@ -336,7 +336,7 @@ git commit -m "feat(tracing): no-op span singleton (zero-cost off path)"
 Wire up the real OTel provider/exporter, lazily imported. After this task `span()` produces real spans when enabled.
 
 **Files:**
-- Modify: `olmlx/utils/tracing.py`
+- Modify: `applerum/utils/tracing.py`
 - Test: `tests/test_tracing.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -357,7 +357,7 @@ def otel_memory_exporter():
         InMemorySpanExporter,
     )
 
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
@@ -394,11 +394,11 @@ def test_enabled_span_records_exception_and_error_status(otel_memory_exporter):
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_tracing.py::test_enabled_span_records_attributes -v`
-Expected: FAIL — `AttributeError: module 'olmlx.utils.tracing' has no attribute 'install_test_provider'`
+Expected: FAIL — `AttributeError: module 'applerum.utils.tracing' has no attribute 'install_test_provider'`
 
 - [ ] **Step 3: Implement `_LiveSpan`, `init_tracing`, `install_test_provider`**
 
-In `olmlx/utils/tracing.py`, replace the `_LiveSpan` stub from Task 2 with:
+In `applerum/utils/tracing.py`, replace the `_LiveSpan` stub from Task 2 with:
 
 ```python
 class _LiveSpan:
@@ -452,7 +452,7 @@ def init_tracing(settings: "Settings") -> None:
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-    service_name = os.environ.get("OTEL_SERVICE_NAME", "olmlx")
+    service_name = os.environ.get("OTEL_SERVICE_NAME", "applerum")
     resource = Resource.create({"service.name": service_name})
     provider = TracerProvider(resource=resource)
     # BatchSpanProcessor exports asynchronously off the inference thread; the
@@ -460,7 +460,7 @@ def init_tracing(settings: "Settings") -> None:
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
 
     _PROVIDER = provider
-    _TRACER = provider.get_tracer("olmlx")
+    _TRACER = provider.get_tracer("applerum")
     _ENABLED = True
     _LOG_FILTER = _install_log_filter()  # Task 5
     logger.info("OpenTelemetry tracing enabled (service.name=%s)", service_name)
@@ -471,7 +471,7 @@ def install_test_provider(provider: Any) -> None:
     (e.g. one wired to InMemorySpanExporter) without OTLP or env config."""
     global _ENABLED, _TRACER, _PROVIDER, _LOG_FILTER
     _PROVIDER = provider
-    _TRACER = provider.get_tracer("olmlx")
+    _TRACER = provider.get_tracer("applerum")
     _ENABLED = True
     _LOG_FILTER = _install_log_filter()
 ```
@@ -491,8 +491,8 @@ Expected: PASS (all five tests).
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/utils/tracing.py tests/test_tracing.py && uv run ruff format olmlx/utils/tracing.py tests/test_tracing.py
-git add olmlx/utils/tracing.py tests/test_tracing.py
+uv run ruff check applerum/utils/tracing.py tests/test_tracing.py && uv run ruff format applerum/utils/tracing.py tests/test_tracing.py
+git add applerum/utils/tracing.py tests/test_tracing.py
 git commit -m "feat(tracing): live tracer via init_tracing + OTLP exporter"
 ```
 
@@ -503,7 +503,7 @@ git commit -m "feat(tracing): live tracer via init_tracing + OTLP exporter"
 OTel context is `contextvars`-based and does **not** flow into `ThreadPoolExecutor`/bare threads. The decode loop, Flash prefetch, and disk `to_thread` all run off the request coroutine. Provide explicit capture/attach helpers (no-ops when disabled).
 
 **Files:**
-- Modify: `olmlx/utils/tracing.py`
+- Modify: `applerum/utils/tracing.py`
 - Test: `tests/test_tracing.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -538,7 +538,7 @@ def test_cross_thread_child_nests_under_parent(otel_memory_exporter):
 
 
 def test_context_helpers_are_noops_when_disabled():
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()
     ctx = tracing.current_context()
@@ -549,11 +549,11 @@ def test_context_helpers_are_noops_when_disabled():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_tracing.py::test_cross_thread_child_nests_under_parent -v`
-Expected: FAIL — `AttributeError: module 'olmlx.utils.tracing' has no attribute 'current_context'`
+Expected: FAIL — `AttributeError: module 'applerum.utils.tracing' has no attribute 'current_context'`
 
 - [ ] **Step 3: Implement the helpers**
 
-Add to `olmlx/utils/tracing.py`:
+Add to `applerum/utils/tracing.py`:
 
 ```python
 def current_context() -> Any:
@@ -599,8 +599,8 @@ Expected: PASS (all tests).
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/utils/tracing.py tests/test_tracing.py && uv run ruff format olmlx/utils/tracing.py tests/test_tracing.py
-git add olmlx/utils/tracing.py tests/test_tracing.py
+uv run ruff check applerum/utils/tracing.py tests/test_tracing.py && uv run ruff format applerum/utils/tracing.py tests/test_tracing.py
+git add applerum/utils/tracing.py tests/test_tracing.py
 git commit -m "feat(tracing): cross-thread context capture/attach helpers"
 ```
 
@@ -611,7 +611,7 @@ git commit -m "feat(tracing): cross-thread context capture/attach helpers"
 When a span is active, stamp `trace_id`/`span_id` (hex) onto each log record so a log line can be pivoted to its trace. No `opentelemetry-instrumentation-logging` dependency — a plain `logging.Filter`.
 
 **Files:**
-- Modify: `olmlx/utils/tracing.py`
+- Modify: `applerum/utils/tracing.py`
 - Test: `tests/test_tracing.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -636,7 +636,7 @@ def test_log_record_gets_trace_ids_when_span_active(otel_memory_exporter):
     root.addHandler(handler)
     try:
         with tracing.span("work"):
-            logging.getLogger("olmlx").warning("inside span")
+            logging.getLogger("applerum").warning("inside span")
     finally:
         root.removeHandler(handler)
 
@@ -645,11 +645,11 @@ def test_log_record_gets_trace_ids_when_span_active(otel_memory_exporter):
 
 
 def test_log_filter_not_installed_when_disabled():
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     tracing.shutdown_tracing()
     record = logging.LogRecord(
-        "olmlx", logging.INFO, __file__, 1, "msg", None, None
+        "applerum", logging.INFO, __file__, 1, "msg", None, None
     )
     # No filter installed → attribute absent.
     assert not hasattr(record, "trace_id")
@@ -662,7 +662,7 @@ Expected: FAIL — `record.trace_id` is `None` (stub filter does nothing).
 
 - [ ] **Step 3: Implement the filter and install/uninstall**
 
-In `olmlx/utils/tracing.py`, replace the `_install_log_filter` stub and the `_uninstall_log_filter` stub with:
+In `applerum/utils/tracing.py`, replace the `_install_log_filter` stub and the `_uninstall_log_filter` stub with:
 
 ```python
 class _TraceCorrelationFilter(logging.Filter):
@@ -710,8 +710,8 @@ Expected: PASS (all tests).
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/utils/tracing.py tests/test_tracing.py && uv run ruff format olmlx/utils/tracing.py tests/test_tracing.py
-git add olmlx/utils/tracing.py tests/test_tracing.py
+uv run ruff check applerum/utils/tracing.py tests/test_tracing.py && uv run ruff format applerum/utils/tracing.py tests/test_tracing.py
+git add applerum/utils/tracing.py tests/test_tracing.py
 git commit -m "feat(tracing): log-record trace/span id correlation filter"
 ```
 
@@ -736,7 +736,7 @@ def test_off_path_never_imports_opentelemetry():
     import sys
 
     code = (
-        "import sys; import olmlx.utils.tracing as t; "
+        "import sys; import applerum.utils.tracing as t; "
         "t.shutdown_tracing(); "
         "[t.span('s', a=1).__enter__() or t.span('s').__exit__(None,None,None) "
         "for _ in range(3)]; "
@@ -753,7 +753,7 @@ def test_off_path_never_imports_opentelemetry():
 - [ ] **Step 2: Run test to verify it passes (guards existing behavior)**
 
 Run: `uv run pytest tests/test_tracing.py::test_off_path_never_imports_opentelemetry -v`
-Expected: PASS. If it FAILS, something in `olmlx.utils.tracing` import chain pulls opentelemetry at module scope — move that import inside a function.
+Expected: PASS. If it FAILS, something in `applerum.utils.tracing` import chain pulls opentelemetry at module scope — move that import inside a function.
 
 - [ ] **Step 3: Lint and commit**
 
@@ -770,7 +770,7 @@ git commit -m "test(tracing): guard zero-import off path (AC #2)"
 Open one root span per request inside the middleware stack so every downstream span has a single parent. Initialize/teardown the tracer in `lifespan`.
 
 **Files:**
-- Modify: `olmlx/app.py` (imports, `lifespan`, new middleware class, `create_app`)
+- Modify: `applerum/app.py` (imports, `lifespan`, new middleware class, `create_app`)
 - Test: `tests/test_tracing_integration.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -791,7 +791,7 @@ def memory_exporter():
         InMemorySpanExporter,
     )
 
-    import olmlx.utils.tracing as tracing
+    import applerum.utils.tracing as tracing
 
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
@@ -807,7 +807,7 @@ def test_root_span_emitted_for_request(memory_exporter):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from olmlx.app import RootSpanMiddleware, RequestIDMiddleware, MetricsMiddleware
+    from applerum.app import RootSpanMiddleware, RequestIDMiddleware, MetricsMiddleware
 
     app = FastAPI()
 
@@ -837,14 +837,14 @@ def test_root_span_emitted_for_request(memory_exporter):
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_tracing_integration.py::test_root_span_emitted_for_request -v`
-Expected: FAIL — `ImportError: cannot import name 'RootSpanMiddleware' from 'olmlx.app'`
+Expected: FAIL — `ImportError: cannot import name 'RootSpanMiddleware' from 'applerum.app'`
 
 - [ ] **Step 3: Add the middleware and wiring**
 
-In `olmlx/app.py`, add the import near the other olmlx imports (after line 35):
+In `applerum/app.py`, add the import near the other applerum imports (after line 35):
 
 ```python
-from olmlx.utils import tracing as tracing_mod
+from applerum.utils import tracing as tracing_mod
 ```
 
 Add the middleware class after `MetricsMiddleware` (after line 213):
@@ -881,7 +881,7 @@ class RootSpanMiddleware(BaseHTTPMiddleware):
             return response
 ```
 
-`surface_var` is already imported in `app.py` (line 13). Confirm `surface_var` is set by `MetricsMiddleware` *inside* this span — that requires `MetricsMiddleware` to run *inside* `RootSpanMiddleware`. Add the middleware in `create_app` so it runs **outermost of the three** (root span wraps everything). Starlette executes middleware in the **reverse** of `add_middleware` order, so the last-added runs first (outermost). Change the block at `olmlx/app.py:245-247` to:
+`surface_var` is already imported in `app.py` (line 13). Confirm `surface_var` is set by `MetricsMiddleware` *inside* this span — that requires `MetricsMiddleware` to run *inside* `RootSpanMiddleware`. Add the middleware in `create_app` so it runs **outermost of the three** (root span wraps everything). Starlette executes middleware in the **reverse** of `add_middleware` order, so the last-added runs first (outermost). Change the block at `applerum/app.py:245-247` to:
 
 ```python
     app.add_middleware(ForceJSONMiddleware)
@@ -912,7 +912,7 @@ Execution order (outermost→innermost) becomes `RootSpan, RequestID, Metrics, F
             return response
 ```
 
-In `lifespan` startup, after settings are loaded (after line 56's `from olmlx.config import settings`, before/around model manager setup — put it right after the `settings` import block at line 56), add:
+In `lifespan` startup, after settings are loaded (after line 56's `from applerum.config import settings`, before/around model manager setup — put it right after the `settings` import block at line 56), add:
 
 ```python
     if settings.tracing:
@@ -938,8 +938,8 @@ Expected: PASS (no regression from the middleware reorder). If `tests/test_app.p
 - [ ] **Step 6: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/app.py tests/test_tracing_integration.py && uv run ruff format olmlx/app.py tests/test_tracing_integration.py
-git add olmlx/app.py tests/test_tracing_integration.py
+uv run ruff check applerum/app.py tests/test_tracing_integration.py && uv run ruff format applerum/app.py tests/test_tracing_integration.py
+git add applerum/app.py tests/test_tracing_integration.py
 git commit -m "feat(tracing): root-span middleware + lifespan init/shutdown"
 ```
 
@@ -950,8 +950,8 @@ git commit -m "feat(tracing): root-span middleware + lifespan init/shutdown"
 Wrap the public inference entry points and the prefill/decode phases. The decode loop runs in the `CancellableStream` worker thread, so the decode span's context is captured on the coroutine and re-attached in the thread.
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (entry points + the two seams at 3330 / 3905)
-- Modify: `olmlx/utils/streaming.py` (re-attach context in `CancellableStream._run`)
+- Modify: `applerum/engine/inference.py` (entry points + the two seams at 3330 / 3905)
+- Modify: `applerum/utils/streaming.py` (re-attach context in `CancellableStream._run`)
 - Test: `tests/test_tracing_integration.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -962,7 +962,7 @@ Append to `tests/test_tracing_integration.py`. This uses the existing inference 
 @pytest.mark.asyncio
 async def test_chat_trace_has_inference_prefill_decode(memory_exporter, fake_loaded_model):
     """AC #1: a chat request renders inference → {prefill, decode} sub-spans."""
-    from olmlx.engine import inference
+    from applerum.engine import inference
 
     # Drive a minimal non-streaming chat generation through the fake model.
     # (Reuse the helper the existing inference tests use to build messages +
@@ -989,10 +989,10 @@ Expected: FAIL — span names `inference`/`prefill`/`decode` absent.
 
 - [ ] **Step 3: Add the top inference span at each entry point**
 
-In `olmlx/engine/inference.py`, add the import at the top of the module (near the metrics import — search for `from olmlx.utils import metrics as _metrics`):
+In `applerum/engine/inference.py`, add the import at the top of the module (near the metrics import — search for `from applerum.utils import metrics as _metrics`):
 
 ```python
-from olmlx.utils import tracing as _tracing
+from applerum.utils import tracing as _tracing
 ```
 
 Wrap the body of each public entry point in an `inference` span. For `generate_chat` (the real impl at line 4178 — the earlier signatures are `@overload`s), open the span immediately after resolving the model/strategy and keep it open across the call. Concretely, find where `lm` and the speculative strategy are known and wrap the remaining body:
@@ -1052,7 +1052,7 @@ Pass `_decode_ctx` into `async_mlx_stream` so the worker thread can re-attach it
 
 - [ ] **Step 5: Re-attach decode context in the worker thread**
 
-In `olmlx/utils/streaming.py`, thread an optional captured context into `async_mlx_stream` → `CancellableStream` → `_run`. Add a parameter to `async_mlx_stream` (line 643):
+In `applerum/utils/streaming.py`, thread an optional captured context into `async_mlx_stream` → `CancellableStream` → `_run`. Add a parameter to `async_mlx_stream` (line 643):
 
 ```python
 def async_mlx_stream(
@@ -1066,7 +1066,7 @@ Pass it into `CancellableStream.__init__` and store it. In `_run` (line 413), at
 
 ```python
     def _run(self):
-        from olmlx.utils import tracing as _tracing
+        from applerum.utils import tracing as _tracing
 
         _trace_token = _tracing.attach_context(self._trace_context)
         try:
@@ -1087,8 +1087,8 @@ Expected: PASS. Confirm no regression in streaming tests.
 - [ ] **Step 7: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/engine/inference.py olmlx/utils/streaming.py tests/test_tracing_integration.py && uv run ruff format olmlx/engine/inference.py olmlx/utils/streaming.py tests/test_tracing_integration.py
-git add olmlx/engine/inference.py olmlx/utils/streaming.py tests/test_tracing_integration.py
+uv run ruff check applerum/engine/inference.py applerum/utils/streaming.py tests/test_tracing_integration.py && uv run ruff format applerum/engine/inference.py applerum/utils/streaming.py tests/test_tracing_integration.py
+git add applerum/engine/inference.py applerum/utils/streaming.py tests/test_tracing_integration.py
 git commit -m "feat(tracing): inference, prefill, and decode spans"
 ```
 
@@ -1099,7 +1099,7 @@ git commit -m "feat(tracing): inference, prefill, and decode spans"
 One span per decode step (literal, per the locked decision; volume bounded by `OTEL_TRACES_SAMPLER`), plus a verify sub-span so the AC-named "verify" phase is visible.
 
 **Files:**
-- Modify: `olmlx/engine/speculative.py` (shared `prefill` / `step` / `verify_draft_greedy` surface)
+- Modify: `applerum/engine/speculative.py` (shared `prefill` / `step` / `verify_draft_greedy` surface)
 - Test: `tests/test_tracing_integration.py` (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -1134,7 +1134,7 @@ Expected: FAIL — `spec.*` spans absent.
 
 - [ ] **Step 3: Add the spans**
 
-In `olmlx/engine/speculative.py`, add `from olmlx.utils import tracing as _tracing` at the top. Read the shared decoder surface and wrap:
+In `applerum/engine/speculative.py`, add `from applerum.utils import tracing as _tracing` at the top. Read the shared decoder surface and wrap:
 
 - The `prefill` method body:
 
@@ -1158,17 +1158,17 @@ In `olmlx/engine/speculative.py`, add `from olmlx.utils import tracing as _traci
         # ... existing verify_draft_greedy work ...
 ```
 
-For `self._strategy_label`, reuse the class→label mapping the metrics layer already defines (`olmlx/utils/metrics.py:172` `_STRATEGY_BY_CLASS`). Add a small helper or a property; simplest is:
+For `self._strategy_label`, reuse the class→label mapping the metrics layer already defines (`applerum/utils/metrics.py:172` `_STRATEGY_BY_CLASS`). Add a small helper or a property; simplest is:
 
 ```python
-from olmlx.utils.metrics import _STRATEGY_BY_CLASS
+from applerum.utils.metrics import _STRATEGY_BY_CLASS
 
     @property
     def _strategy_label(self) -> str:
         return _STRATEGY_BY_CLASS.get(type(self).__name__, "unknown")
 ```
 
-Apply the same property/import to the sibling decoders (`olmlx/engine/dflash/decoder.py`, `olmlx/engine/eagle/decoder.py`) if their `prefill`/`step` are separate classes rather than inherited — if they share a base class, define it once on the base.
+Apply the same property/import to the sibling decoders (`applerum/engine/dflash/decoder.py`, `applerum/engine/eagle/decoder.py`) if their `prefill`/`step` are separate classes rather than inherited — if they share a base class, define it once on the base.
 
 > Implementer note: read `speculative.py` first to find the actual local variable names for drafted/accepted counts (the metrics path at `record_speculative` and `speculative_stream._log_stats` shows them as `proposed`/`accepted`). The per-step span is intentionally high-volume; do not add a code-side cap (the spec mandates the operator use `OTEL_TRACES_SAMPLER`).
 
@@ -1180,8 +1180,8 @@ Expected: PASS.
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/engine/speculative.py olmlx/engine/dflash/decoder.py olmlx/engine/eagle/decoder.py tests/test_tracing_integration.py && uv run ruff format olmlx/engine/speculative.py olmlx/engine/dflash/decoder.py olmlx/engine/eagle/decoder.py tests/test_tracing_integration.py
-git add olmlx/engine/speculative.py olmlx/engine/dflash/decoder.py olmlx/engine/eagle/decoder.py tests/test_tracing_integration.py
+uv run ruff check applerum/engine/speculative.py applerum/engine/dflash/decoder.py applerum/engine/eagle/decoder.py tests/test_tracing_integration.py && uv run ruff format applerum/engine/speculative.py applerum/engine/dflash/decoder.py applerum/engine/eagle/decoder.py tests/test_tracing_integration.py
+git add applerum/engine/speculative.py applerum/engine/dflash/decoder.py applerum/engine/eagle/decoder.py tests/test_tracing_integration.py
 git commit -m "feat(tracing): speculative prefill/step/verify spans"
 ```
 
@@ -1192,7 +1192,7 @@ git commit -m "feat(tracing): speculative prefill/step/verify spans"
 These run inside the Flash prefetch thread and the weight-load path. The prefetch thread re-attaches the decode context.
 
 **Files:**
-- Modify: `olmlx/engine/flash/` (prefetcher + weight store)
+- Modify: `applerum/engine/flash/` (prefetcher + weight store)
 - Test: `tests/test_tracing.py` or `tests/test_tracing_integration.py` (append a unit test)
 
 - [ ] **Step 1: Write the failing test**
@@ -1219,7 +1219,7 @@ Expected: FAIL — `flash.weight_load` absent.
 
 - [ ] **Step 3: Add the spans**
 
-Add `from olmlx.utils import tracing as _tracing` to the relevant flash modules. Wrap:
+Add `from applerum.utils import tracing as _tracing` to the relevant flash modules. Wrap:
 
 - The per-layer weight/neuron/expert load (FlashWeightStore load method):
 
@@ -1250,8 +1250,8 @@ Expected: PASS.
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/engine/flash/ tests/test_tracing_integration.py && uv run ruff format olmlx/engine/flash/ tests/test_tracing_integration.py
-git add olmlx/engine/flash/ tests/test_tracing_integration.py
+uv run ruff check applerum/engine/flash/ tests/test_tracing_integration.py && uv run ruff format applerum/engine/flash/ tests/test_tracing_integration.py
+git add applerum/engine/flash/ tests/test_tracing_integration.py
 git commit -m "feat(tracing): flash prefetch and weight-load spans"
 ```
 
@@ -1262,7 +1262,7 @@ git commit -m "feat(tracing): flash prefetch and weight-load spans"
 These methods run under `asyncio.to_thread`; capture context before offloading and re-attach inside the worker.
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/store.py` (`_save_to_disk` 147, `_load_from_disk` 184, the `to_thread` call sites 493/517/522/538)
+- Modify: `applerum/engine/prompt_cache/store.py` (`_save_to_disk` 147, `_load_from_disk` 184, the `to_thread` call sites 493/517/522/538)
 - Test: `tests/test_tracing.py` (append) or `tests/test_prompt_cache*.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1296,7 +1296,7 @@ Expected: FAIL — `cache.disk_*` spans absent.
 
 - [ ] **Step 3: Add the spans**
 
-In `olmlx/engine/prompt_cache/store.py`, add `from olmlx.utils import tracing as _tracing`. Wrap `_save_to_disk` (147):
+In `applerum/engine/prompt_cache/store.py`, add `from applerum.utils import tracing as _tracing`. Wrap `_save_to_disk` (147):
 
 ```python
     def _save_to_disk(self, cache_id: str, state: CachedPromptState) -> None:
@@ -1341,8 +1341,8 @@ Expected: PASS.
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/engine/prompt_cache/store.py tests/test_tracing_integration.py && uv run ruff format olmlx/engine/prompt_cache/store.py tests/test_tracing_integration.py
-git add olmlx/engine/prompt_cache/store.py tests/test_tracing_integration.py
+uv run ruff check applerum/engine/prompt_cache/store.py tests/test_tracing_integration.py && uv run ruff format applerum/engine/prompt_cache/store.py tests/test_tracing_integration.py
+git add applerum/engine/prompt_cache/store.py tests/test_tracing_integration.py
 git commit -m "feat(tracing): prompt-cache disk read/write spans"
 ```
 
@@ -1353,7 +1353,7 @@ git commit -m "feat(tracing): prompt-cache disk read/write spans"
 Wrap each tool invocation in the terminal-chat agent loop.
 
 **Files:**
-- Modify: `olmlx/chat/session.py` (`_exec_tool` 498)
+- Modify: `applerum/chat/session.py` (`_exec_tool` 498)
 - Test: `tests/test_chat_session.py` (or the existing chat-session test module) (append)
 
 - [ ] **Step 1: Write the failing test**
@@ -1383,7 +1383,7 @@ Expected: FAIL — `mcp.tool_call` absent.
 
 - [ ] **Step 3: Add the span**
 
-In `olmlx/chat/session.py`, add `from olmlx.utils import tracing as _tracing`. Wrap the dispatch in `_exec_tool` (498). Include `mcp.server` when the call goes through MCP:
+In `applerum/chat/session.py`, add `from applerum.utils import tracing as _tracing`. Wrap the dispatch in `_exec_tool` (498). Include `mcp.server` when the call goes through MCP:
 
 ```python
     async def _exec_tool(self, tu: dict) -> dict:
@@ -1418,8 +1418,8 @@ Expected: PASS.
 - [ ] **Step 5: Lint and commit**
 
 ```bash
-uv run ruff check olmlx/chat/session.py && uv run ruff format olmlx/chat/session.py
-git add olmlx/chat/session.py tests/<chat-session-test>.py
+uv run ruff check applerum/chat/session.py && uv run ruff format applerum/chat/session.py
+git add applerum/chat/session.py tests/<chat-session-test>.py
 git commit -m "feat(tracing): MCP tool-call span in chat agent loop"
 ```
 
@@ -1475,7 +1475,7 @@ Update CLAUDE.md (user preference: keep design decisions current) and add a user
 In `CLAUDE.md`, under "Key Design Decisions", add a bullet near the Prometheus metrics entry:
 
 ```markdown
-- **OpenTelemetry tracing** (`utils/tracing.py`, #372): `OLMLX_TRACING=true`
+- **OpenTelemetry tracing** (`utils/tracing.py`, #372): `APPLERUM_TRACING=true`
   (default off) emits per-phase spans (root `http.request` → `inference` →
   `prefill`/`decode`, `spec.{prefill,step,verify}`, `flash.{prefetch,weight_load}`,
   `cache.disk_{read,write}`, `mcp.tool_call`) to an OTLP collector. **Zero cost
@@ -1484,7 +1484,7 @@ In `CLAUDE.md`, under "Key Design Decisions", add a bullet near the Prometheus m
   when disabled (no import, no allocation) — guarded by a subprocess test
   asserting `opentelemetry` stays out of `sys.modules`. All endpoint/protocol/
   sampling/service-name config comes from native `OTEL_*` env vars (no extra
-  olmlx settings). Optional `[otel]` extra. OTel context is `contextvars`-based
+  applerum settings). Optional `[otel]` extra. OTel context is `contextvars`-based
   and does not cross threads, so the decode worker, Flash prefetch pool, and
   disk `to_thread` capture `current_context()` and re-attach it
   (`attach_context`) — a missed attach shows up as an orphaned single-span
@@ -1496,13 +1496,13 @@ In `CLAUDE.md`, under "Key Design Decisions", add a bullet near the Prometheus m
 
 - [ ] **Step 2: Add the user-facing doc**
 
-Mirror the `/metrics` user-manual section. Add a "Tracing" section documenting: the `OLMLX_TRACING` toggle, the `uv sync --extra otel` install, the relevant `OTEL_*` env vars (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_TRACES_SAMPLER`, `OTEL_SERVICE_NAME`, `OTEL_TRACES_EXPORTER=console` for collector-free local debugging), the span inventory, and a one-paragraph Jaeger/Tempo quick-start (`docker run jaegertracing/all-in-one`, point `OTEL_EXPORTER_OTLP_ENDPOINT` at it, open the UI).
+Mirror the `/metrics` user-manual section. Add a "Tracing" section documenting: the `APPLERUM_TRACING` toggle, the `uv sync --extra otel` install, the relevant `OTEL_*` env vars (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_TRACES_SAMPLER`, `OTEL_SERVICE_NAME`, `OTEL_TRACES_EXPORTER=console` for collector-free local debugging), the span inventory, and a one-paragraph Jaeger/Tempo quick-start (`docker run jaegertracing/all-in-one`, point `OTEL_EXPORTER_OTLP_ENDPOINT` at it, open the UI).
 
 - [ ] **Step 3: Commit**
 
 ```bash
 git add CLAUDE.md docs/
-git commit -m "docs: document OpenTelemetry tracing (OLMLX_TRACING)"
+git commit -m "docs: document OpenTelemetry tracing (APPLERUM_TRACING)"
 ```
 
 ---

@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.chat.session agent-loop branches.
+"""Regression coverage for applerum.chat.session agent-loop branches.
 
 Focuses on currently-uncovered paths with generate_chat mocked:
 - model load failure rollback
@@ -19,9 +19,9 @@ import asyncio
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.session import ChatSession
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.chat.config import ChatConfig
+from applerum.chat.session import ChatSession
+from applerum.engine.template_caps import TemplateCaps
 
 
 def _make_session(
@@ -84,7 +84,7 @@ def _stream(*chunks):
 def _patch_no_memory_check():
     """Disable the memory check so it never truncates (returns 0 system bytes)."""
     return patch(
-        "olmlx.chat.session.memory_utils.get_system_memory_bytes", return_value=0
+        "applerum.chat.session.memory_utils.get_system_memory_bytes", return_value=0
     )
 
 
@@ -127,7 +127,7 @@ async def test_sampling_options_passed_through():
     with (
         _patch_no_memory_check(),
         patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: gen(*a, **kw),
         ),
     ):
@@ -152,7 +152,7 @@ async def test_sampling_options_omitted_when_none():
     with (
         _patch_no_memory_check(),
         patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: gen(*a, **kw),
         ),
     ):
@@ -182,7 +182,7 @@ async def test_thinking_expected_meta_chunk_consumed_not_emitted():
 
     with (
         _patch_no_memory_check(),
-        patch("olmlx.chat.session.generate_chat", return_value=stream()),
+        patch("applerum.chat.session.generate_chat", return_value=stream()),
     ):
         events = []
         async for ev in session.send_message("Q"):
@@ -213,9 +213,9 @@ async def test_parse_error_drops_tools_and_emits_tool_error():
 
     with (
         _patch_no_memory_check(),
-        patch("olmlx.chat.session.generate_chat", return_value=stream()),
+        patch("applerum.chat.session.generate_chat", return_value=stream()),
         patch(
-            "olmlx.chat.session.parse_model_output",
+            "applerum.chat.session.parse_model_output",
             side_effect=ValueError("bad tokens"),
         ),
     ):
@@ -258,28 +258,28 @@ async def test_memory_truncation_emits_event_and_drops_messages():
 
     with (
         patch(
-            "olmlx.chat.session.memory_utils.get_system_memory_bytes",
+            "applerum.chat.session.memory_utils.get_system_memory_bytes",
             return_value=100,
         ),
         patch(
-            "olmlx.chat.session.memory_utils.get_metal_memory",
+            "applerum.chat.session.memory_utils.get_metal_memory",
             return_value=0,
         ),
         # settings.memory_limit_fraction * 100 -> some positive limit.
         patch(
-            "olmlx.chat.session.apply_chat_template_text",
+            "applerum.chat.session.apply_chat_template_text",
             return_value="prompt",
         ),
         patch(
-            "olmlx.chat.session.tokenize_for_cache",
+            "applerum.chat.session.tokenize_for_cache",
             return_value=list(range(50)),
         ),
         # First (pre-truncate) estimate huge, post-truncate small enough.
         patch(
-            "olmlx.chat.session.estimate_kv_cache_bytes",
+            "applerum.chat.session.estimate_kv_cache_bytes",
             side_effect=[10**12, 1, 1],
         ),
-        patch("olmlx.chat.session.generate_chat", return_value=stream()),
+        patch("applerum.chat.session.generate_chat", return_value=stream()),
     ):
         events = []
         async for ev in session.send_message("new question"):
@@ -303,11 +303,11 @@ async def test_memory_check_noop_when_system_memory_unknown():
 
     with (
         patch(
-            "olmlx.chat.session.memory_utils.get_system_memory_bytes",
+            "applerum.chat.session.memory_utils.get_system_memory_bytes",
             return_value=0,
         ),
-        patch("olmlx.chat.session.estimate_kv_cache_bytes", estimate),
-        patch("olmlx.chat.session.generate_chat", return_value=stream()),
+        patch("applerum.chat.session.estimate_kv_cache_bytes", estimate),
+        patch("applerum.chat.session.generate_chat", return_value=stream()),
     ):
         events = []
         async for ev in session.send_message("Q"):
@@ -324,26 +324,26 @@ async def test_memory_check_under_limit_does_not_truncate():
 
     with (
         patch(
-            "olmlx.chat.session.memory_utils.get_system_memory_bytes",
+            "applerum.chat.session.memory_utils.get_system_memory_bytes",
             return_value=10**9,
         ),
         patch(
-            "olmlx.chat.session.memory_utils.get_metal_memory",
+            "applerum.chat.session.memory_utils.get_metal_memory",
             return_value=0,
         ),
         patch(
-            "olmlx.chat.session.apply_chat_template_text",
+            "applerum.chat.session.apply_chat_template_text",
             return_value="prompt",
         ),
         patch(
-            "olmlx.chat.session.tokenize_for_cache",
+            "applerum.chat.session.tokenize_for_cache",
             return_value=[1, 2, 3],
         ),
         patch(
-            "olmlx.chat.session.estimate_kv_cache_bytes",
+            "applerum.chat.session.estimate_kv_cache_bytes",
             return_value=1,
         ),
-        patch("olmlx.chat.session.generate_chat", return_value=stream()),
+        patch("applerum.chat.session.generate_chat", return_value=stream()),
     ):
         events = []
         async for ev in session.send_message("Q"):
@@ -363,7 +363,7 @@ async def test_memory_check_exception_is_swallowed():
             "_check_memory_and_truncate",
             side_effect=RuntimeError("boom"),
         ),
-        patch("olmlx.chat.session.generate_chat", return_value=stream()),
+        patch("applerum.chat.session.generate_chat", return_value=stream()),
     ):
         events = []
         async for ev in session.send_message("Q"):
@@ -385,24 +385,24 @@ async def test_emergency_second_pass_truncation():
 
     with (
         patch(
-            "olmlx.chat.session.memory_utils.get_system_memory_bytes",
+            "applerum.chat.session.memory_utils.get_system_memory_bytes",
             return_value=100,
         ),
         patch(
-            "olmlx.chat.session.memory_utils.get_metal_memory",
+            "applerum.chat.session.memory_utils.get_metal_memory",
             return_value=0,
         ),
         patch(
-            "olmlx.chat.session.apply_chat_template_text",
+            "applerum.chat.session.apply_chat_template_text",
             return_value="prompt",
         ),
         patch(
-            "olmlx.chat.session.tokenize_for_cache",
+            "applerum.chat.session.tokenize_for_cache",
             return_value=list(range(50)),
         ),
         # initial, after-first-pass, after-emergency-pass — all over limit.
         patch(
-            "olmlx.chat.session.estimate_kv_cache_bytes",
+            "applerum.chat.session.estimate_kv_cache_bytes",
             return_value=10**12,
         ),
     ):
@@ -447,7 +447,7 @@ async def test_estimate_conversation_tokens_returns_zero_on_error():
     session.messages.append({"role": "user", "content": "hi"})
 
     with patch(
-        "olmlx.chat.session.apply_chat_template_text",
+        "applerum.chat.session.apply_chat_template_text",
         side_effect=RuntimeError("tokenizer exploded"),
     ):
         result = await session._estimate_conversation_tokens(lm)
@@ -652,7 +652,7 @@ async def test_exec_tool_no_handler_returns_user_error():
 
 
 async def test_tool_returning_toolerror_becomes_tool_error_event():
-    from olmlx.chat.errors import ToolError
+    from applerum.chat.errors import ToolError
 
     mcp = MagicMock()
     mcp.get_tools_for_chat.return_value = [
@@ -697,7 +697,7 @@ async def test_repetition_during_thinking_emits_thinking_end():
     with (
         _patch_no_memory_check(),
         patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: gen(*a, **kw),
         ),
     ):

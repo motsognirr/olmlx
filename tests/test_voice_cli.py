@@ -1,11 +1,11 @@
-"""CLI dependency check + voice flag parsing for `olmlx chat --voice`."""
+"""CLI dependency check + voice flag parsing for `applerum chat --voice`."""
 
 import sys
 import types
 
 import pytest
 
-from olmlx.cli import _check_voice_deps, _build_chat_arg_parser_voice_defaults
+from applerum.cli import _check_voice_deps, _build_chat_arg_parser_voice_defaults
 
 
 def test_voice_flags_registered():
@@ -81,8 +81,8 @@ class _FakeTui:
 async def test_listen_failure_reports_and_continues(exc):
     """#760 item 12: ``generate_transcription`` raises ``ValueError`` (e.g.
     ffmpeg missing, a bad decode). It must be reported in the chat session,
-    not escape to the outer handler that exits ``olmlx chat``."""
-    from olmlx.cli.chat_cmd import _listen_or_report
+    not escape to the outer handler that exits ``applerum chat``."""
+    from applerum.cli.chat_cmd import _listen_or_report
 
     class _Voice:
         async def listen(self):
@@ -94,7 +94,7 @@ async def test_listen_failure_reports_and_continues(exc):
 
 
 async def test_listen_success_returns_text():
-    from olmlx.cli.chat_cmd import _listen_or_report
+    from applerum.cli.chat_cmd import _listen_or_report
 
     class _Voice:
         async def listen(self):

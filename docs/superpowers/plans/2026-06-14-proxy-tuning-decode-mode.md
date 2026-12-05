@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a decode-time logit-arithmetic "proxy-tuning" mode (Liu et al. 2024) to olmlx — steer a large base model `M` with a small tuned expert `M⁺` and small untuned anti-expert `M⁻`, combining per step as `logits = base + α·(expert − antiexpert)`, then greedy-sampling.
+**Goal:** Add a decode-time logit-arithmetic "proxy-tuning" mode (Liu et al. 2024) to applerum — steer a large base model `M` with a small tuned expert `M⁺` and small untuned anti-expert `M⁻`, combining per step as `logits = base + α·(expert − antiexpert)`, then greedy-sampling.
 
 **Architecture:** Implement `ProxyTuningDecoder` as a fresh `SpecDecoderBase` subclass holding three `(model, cache)` pairs with no draft-bind, no GDN capture, and no cache trimming. Register it as a **new `speculative_strategy` value `"proxy_tuning"`** so it inherits the entire existing wiring: `lm.is_speculative` gating, the streaming/non-streaming dispatch in `inference.py`, the `speculative_stream_generate`/`async_speculative_stream` bridge (which accepts any `prefill()→int` + `step()→(list[int],int)` protocol), the grammar mutual-exclusion gate, and the greedy sampling-param drop. The expert/anti-expert are loaded **inline by the loader** (exactly like today's speculative draft model — held by the decoder, run in the decoder's own loop on `default_stream`), so they never enter `ModelManager._loaded` and need no `max_loaded_models` bump or `ensure_loaded` pinning.
 
@@ -10,7 +10,7 @@
 
 **Scope notes / deliberate v1 boundaries:**
 - **Dense models only** (Qwen2.5/Qwen3 dense, Llama 3.x). Hybrid/GDN families (Qwen3.5/Next, Gemma 3) are out — the shared `GDNStateCapture` raises on mixed GDN classes, and dense targets avoid the Metal-stream recurrent-state hazard entirely. We install **no** GDN capture.
-- **Global-settings / env-driven config** for the two extra model paths and α (`OLMLX_SPECULATIVE_PROXY_EXPERT_MODEL`, `OLMLX_SPECULATIVE_PROXY_ANTIEXPERT_MODEL`, `OLMLX_SPECULATIVE_PROXY_ALPHA`). Per-model `models.json` overrides of these three fields are a documented follow-up (the strategy itself is already selectable per-model via `speculative_strategy`).
+- **Global-settings / env-driven config** for the two extra model paths and α (`APPLERUM_SPECULATIVE_PROXY_EXPERT_MODEL`, `APPLERUM_SPECULATIVE_PROXY_ANTIEXPERT_MODEL`, `APPLERUM_SPECULATIVE_PROXY_ALPHA`). Per-model `models.json` overrides of these three fields are a documented follow-up (the strategy itself is already selectable per-model via `speculative_strategy`).
 - **Grammar/JSON-mode disables proxy-tuning** for that request, identical to every other speculative strategy today (the existing gate handles this with zero new code). "Grammar applied after combination" is a future enhancement.
 - **No CLI subcommand** — proxy-tuning needs no training step; it's configured via env/`models.json` like `pld`/`classic`.
 
@@ -22,11 +22,11 @@
 
 | File | Responsibility | Action |
 |---|---|---|
-| `olmlx/engine/proxy_tuning.py` | `combine_proxy_logits()`, `check_vocab_identity()`, `ProxyTuningDecoder(SpecDecoderBase)` | **Create** |
-| `olmlx/config.py` | Add `"proxy_tuning"` strategy + three `Settings` fields + a model-validator | Modify |
-| `olmlx/engine/registry.py` | Add `"proxy_tuning"` to strategy literals + flash-moe incompat; extend `SpeculativeConfig`; populate in `resolved_speculative()` | Modify |
-| `olmlx/engine/speculative_loaders.py` | `_load_proxy_tuning_decoder()` | Modify |
-| `olmlx/engine/model_manager.py` | Add `proxy_tuning` branch to the strategy dispatch ladder | Modify |
+| `applerum/engine/proxy_tuning.py` | `combine_proxy_logits()`, `check_vocab_identity()`, `ProxyTuningDecoder(SpecDecoderBase)` | **Create** |
+| `applerum/config.py` | Add `"proxy_tuning"` strategy + three `Settings` fields + a model-validator | Modify |
+| `applerum/engine/registry.py` | Add `"proxy_tuning"` to strategy literals + flash-moe incompat; extend `SpeculativeConfig`; populate in `resolved_speculative()` | Modify |
+| `applerum/engine/speculative_loaders.py` | `_load_proxy_tuning_decoder()` | Modify |
+| `applerum/engine/model_manager.py` | Add `proxy_tuning` branch to the strategy dispatch ladder | Modify |
 | `CLAUDE.md` | Document the new decode mode + invariants | Modify |
 | `tests/test_proxy_tuning.py` | Decoder + combine + vocab-guard unit tests | **Create** |
 | `tests/test_proxy_tuning_config.py` | Config/registry resolution + loader-guard tests | **Create** |
@@ -38,7 +38,7 @@
 ### Task 1: `combine_proxy_logits` pure function
 
 **Files:**
-- Create: `olmlx/engine/proxy_tuning.py`
+- Create: `applerum/engine/proxy_tuning.py`
 - Test: `tests/test_proxy_tuning.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -54,7 +54,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.proxy_tuning import (
+from applerum.engine.proxy_tuning import (
     ProxyTuningDecoder,
     check_vocab_identity,
     combine_proxy_logits,
@@ -89,11 +89,11 @@ def test_combine_proxy_logits_alpha_zero_is_base():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning.py::test_combine_proxy_logits_basic -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.proxy_tuning'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.proxy_tuning'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/engine/proxy_tuning.py`:
+Create `applerum/engine/proxy_tuning.py`:
 
 ```python
 """Proxy-Tuning decode mode (Liu et al. 2024, *Tuning Language Models by Proxy*).
@@ -129,7 +129,7 @@ from typing import Any
 
 import mlx.core as mx
 
-from olmlx.engine.spec_decoder_base import SpecDecoderBase
+from applerum.engine.spec_decoder_base import SpecDecoderBase
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +157,7 @@ Expected: 3 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py
+git add applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py
 git commit -m "feat(proxy-tuning): combine_proxy_logits logit arithmetic"
 ```
 
@@ -166,7 +166,7 @@ git commit -m "feat(proxy-tuning): combine_proxy_logits logit arithmetic"
 ### Task 2: `check_vocab_identity` guard
 
 **Files:**
-- Modify: `olmlx/engine/proxy_tuning.py`
+- Modify: `applerum/engine/proxy_tuning.py`
 - Test: `tests/test_proxy_tuning.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -218,7 +218,7 @@ Expected: FAIL with `ImportError: cannot import name 'check_vocab_identity'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/engine/proxy_tuning.py` (after `combine_proxy_logits`):
+Add to `applerum/engine/proxy_tuning.py` (after `combine_proxy_logits`):
 
 ```python
 def _safe_get_vocab(tokenizer: Any) -> dict[str, int] | None:
@@ -286,7 +286,7 @@ Expected: 3 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py
+git add applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py
 git commit -m "feat(proxy-tuning): tokenizer-identity vocab guard"
 ```
 
@@ -295,7 +295,7 @@ git commit -m "feat(proxy-tuning): tokenizer-identity vocab guard"
 ### Task 3: `ProxyTuningDecoder` — construction + reset
 
 **Files:**
-- Modify: `olmlx/engine/proxy_tuning.py`
+- Modify: `applerum/engine/proxy_tuning.py`
 - Test: `tests/test_proxy_tuning.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -371,7 +371,7 @@ Expected: FAIL with `ImportError: cannot import name 'ProxyTuningDecoder'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/engine/proxy_tuning.py` (after the guard functions):
+Add to `applerum/engine/proxy_tuning.py` (after the guard functions):
 
 ```python
 class ProxyTuningDecoder(SpecDecoderBase):
@@ -449,7 +449,7 @@ Expected: 2 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py
+git add applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py
 git commit -m "feat(proxy-tuning): ProxyTuningDecoder scaffold (init + reset)"
 ```
 
@@ -458,7 +458,7 @@ git commit -m "feat(proxy-tuning): ProxyTuningDecoder scaffold (init + reset)"
 ### Task 4: `ProxyTuningDecoder._prefill_impl`
 
 **Files:**
-- Modify: `olmlx/engine/proxy_tuning.py`
+- Modify: `applerum/engine/proxy_tuning.py`
 - Test: `tests/test_proxy_tuning.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -500,12 +500,12 @@ Expected: FAIL with `NotImplementedError`
 
 - [ ] **Step 3: Write minimal implementation**
 
-In `olmlx/engine/proxy_tuning.py`, add these imports near the top (below the existing imports):
+In `applerum/engine/proxy_tuning.py`, add these imports near the top (below the existing imports):
 
 ```python
 from mlx_lm.models.cache import make_prompt_cache
 
-from olmlx.engine.speculative import _eval_cache, _prefill_last_logit
+from applerum.engine.speculative import _eval_cache, _prefill_last_logit
 ```
 
 Then replace the `_prefill_impl` body:
@@ -567,7 +567,7 @@ Expected: 2 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py
+git add applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py
 git commit -m "feat(proxy-tuning): _prefill_impl with three-model logit combine"
 ```
 
@@ -576,7 +576,7 @@ git commit -m "feat(proxy-tuning): _prefill_impl with three-model logit combine"
 ### Task 5: `ProxyTuningDecoder._step_impl`
 
 **Files:**
-- Modify: `olmlx/engine/proxy_tuning.py`
+- Modify: `applerum/engine/proxy_tuning.py`
 - Test: `tests/test_proxy_tuning.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -621,10 +621,10 @@ Expected: FAIL with `NotImplementedError`
 
 - [ ] **Step 3: Write minimal implementation**
 
-In `olmlx/engine/proxy_tuning.py`, add `_logits` to the speculative import:
+In `applerum/engine/proxy_tuning.py`, add `_logits` to the speculative import:
 
 ```python
-from olmlx.engine.speculative import _eval_cache, _logits, _prefill_last_logit
+from applerum.engine.speculative import _eval_cache, _logits, _prefill_last_logit
 ```
 
 Then replace the `_step_impl` body:
@@ -668,11 +668,11 @@ Expected: all tests pass (combine + vocab + construction + reset + prefill + ste
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py && uv run ruff format olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py`
+Run: `uv run ruff check applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py && uv run ruff format applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py`
 Expected: no errors
 
 ```bash
-git add olmlx/engine/proxy_tuning.py tests/test_proxy_tuning.py
+git add applerum/engine/proxy_tuning.py tests/test_proxy_tuning.py
 git commit -m "feat(proxy-tuning): _step_impl greedy combined decode"
 ```
 
@@ -683,7 +683,7 @@ git commit -m "feat(proxy-tuning): _step_impl greedy combined decode"
 ### Task 6: Register `"proxy_tuning"` strategy + `Settings` fields
 
 **Files:**
-- Modify: `olmlx/config.py:256-258` (strategy Literal), add fields after `:276`, add validator near `:447`
+- Modify: `applerum/config.py:256-258` (strategy Literal), add fields after `:276`, add validator near `:447`
 - Test: `tests/test_proxy_tuning_config.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -697,8 +697,8 @@ from __future__ import annotations
 
 import pytest
 
-from olmlx.config import Settings
-from olmlx.engine.registry import (
+from applerum.config import Settings
+from applerum.engine.registry import (
     _VALID_SPECULATIVE_STRATEGIES,
     ModelConfig,
 )
@@ -744,7 +744,7 @@ Expected: FAIL — `assert 'proxy_tuning' in frozenset({'classic', ...})` is Fal
 
 - [ ] **Step 3a: Edit the strategy Literal in `config.py`**
 
-In `olmlx/config.py`, change lines 256-258:
+In `applerum/config.py`, change lines 256-258:
 
 ```python
     speculative_strategy: Literal[
@@ -762,7 +762,7 @@ to:
 
 - [ ] **Step 3b: Add the three proxy fields**
 
-In `olmlx/config.py`, immediately after the `speculative_layers_skip` field (line 276), insert:
+In `applerum/config.py`, immediately after the `speculative_layers_skip` field (line 276), insert:
 
 ```python
     #: Proxy-tuning (engine/proxy_tuning.py) model paths + steering strength.
@@ -779,7 +779,7 @@ In `olmlx/config.py`, immediately after the `speculative_layers_skip` field (lin
 
 - [ ] **Step 3c: Add the model-validator**
 
-In `olmlx/config.py`, after the `validate_tree_speculative` method (ends at line 467), insert:
+In `applerum/config.py`, after the `validate_tree_speculative` method (ends at line 467), insert:
 
 ```python
     @model_validator(mode="after")
@@ -805,8 +805,8 @@ In `olmlx/config.py`, after the `validate_tree_speculative` method (ends at line
             raise ValueError(
                 "speculative_strategy='proxy_tuning' requires "
                 + " and ".join(missing)
-                + " to be set (OLMLX_SPECULATIVE_PROXY_EXPERT_MODEL / "
-                "OLMLX_SPECULATIVE_PROXY_ANTIEXPERT_MODEL)."
+                + " to be set (APPLERUM_SPECULATIVE_PROXY_EXPERT_MODEL / "
+                "APPLERUM_SPECULATIVE_PROXY_ANTIEXPERT_MODEL)."
             )
         import math
 
@@ -826,7 +826,7 @@ Expected: `test_proxy_tuning_is_valid_strategy` still fails (registry not yet ed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/config.py tests/test_proxy_tuning_config.py
+git add applerum/config.py tests/test_proxy_tuning_config.py
 git commit -m "feat(proxy-tuning): config Settings fields + validation"
 ```
 
@@ -835,7 +835,7 @@ git commit -m "feat(proxy-tuning): config Settings fields + validation"
 ### Task 7: Registry — strategy literals, `SpeculativeConfig`, `resolved_speculative()`, flash-moe incompat
 
 **Files:**
-- Modify: `olmlx/engine/registry.py:19-23` (literals + valid set), `:30-32` (flash-moe incompat), `:285-302` (`SpeculativeConfig`), `:616-714` (`resolved_speculative`)
+- Modify: `applerum/engine/registry.py:19-23` (literals + valid set), `:30-32` (flash-moe incompat), `:285-302` (`SpeculativeConfig`), `:616-714` (`resolved_speculative`)
 - Test: `tests/test_proxy_tuning_config.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -843,11 +843,11 @@ git commit -m "feat(proxy-tuning): config Settings fields + validation"
 Append to `tests/test_proxy_tuning_config.py`:
 
 ```python
-from olmlx.engine.registry import _FLASH_MOE_INCOMPATIBLE_STRATEGIES
+from applerum.engine.registry import _FLASH_MOE_INCOMPATIBLE_STRATEGIES
 
 
 def test_resolved_speculative_carries_proxy_fields(monkeypatch):
-    from olmlx import config as config_mod
+    from applerum import config as config_mod
 
     monkeypatch.setattr(config_mod.settings, "speculative", True, raising=False)
     monkeypatch.setattr(
@@ -888,7 +888,7 @@ Expected: FAIL — `AttributeError: 'SpeculativeConfig' object has no attribute 
 
 - [ ] **Step 3a: Add `"proxy_tuning"` to the registry literals**
 
-In `olmlx/engine/registry.py`, change lines 19-24:
+In `applerum/engine/registry.py`, change lines 19-24:
 
 ```python
 SpeculativeStrategy = Literal[
@@ -912,7 +912,7 @@ _VALID_SPECULATIVE_STRATEGIES: frozenset[str] = frozenset(
 
 - [ ] **Step 3b: Add `"proxy_tuning"` to the flash-moe incompat set**
 
-In `olmlx/engine/registry.py`, change lines 30-32:
+In `applerum/engine/registry.py`, change lines 30-32:
 
 ```python
 _FLASH_MOE_INCOMPATIBLE_STRATEGIES: frozenset[str] = frozenset(
@@ -930,7 +930,7 @@ _FLASH_MOE_INCOMPATIBLE_STRATEGIES: frozenset[str] = frozenset(
 
 - [ ] **Step 3c: Extend the `SpeculativeConfig` NamedTuple**
 
-In `olmlx/engine/registry.py`, after the `layers_skip` field of `SpeculativeConfig` (line 302), add three fields:
+In `applerum/engine/registry.py`, after the `layers_skip` field of `SpeculativeConfig` (line 302), add three fields:
 
 ```python
     #: Proxy-tuning model paths + steering strength. Populated only when
@@ -942,7 +942,7 @@ In `olmlx/engine/registry.py`, after the `layers_skip` field of `SpeculativeConf
 
 - [ ] **Step 3d: Populate them in `resolved_speculative()`**
 
-In `olmlx/engine/registry.py`, inside `resolved_speculative()`: just before the `if not enabled:` block (line 689), add the resolution from global settings:
+In `applerum/engine/registry.py`, inside `resolved_speculative()`: just before the `if not enabled:` block (line 689), add the resolution from global settings:
 
 ```python
         proxy_expert_model = settings.speculative_proxy_expert_model
@@ -967,11 +967,11 @@ Expected: all tests pass (including `test_proxy_tuning_is_valid_strategy` from T
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/config.py olmlx/engine/registry.py tests/test_proxy_tuning_config.py && uv run ruff format olmlx/config.py olmlx/engine/registry.py tests/test_proxy_tuning_config.py`
+Run: `uv run ruff check applerum/config.py applerum/engine/registry.py tests/test_proxy_tuning_config.py && uv run ruff format applerum/config.py applerum/engine/registry.py tests/test_proxy_tuning_config.py`
 Expected: no errors
 
 ```bash
-git add olmlx/engine/registry.py tests/test_proxy_tuning_config.py
+git add applerum/engine/registry.py tests/test_proxy_tuning_config.py
 git commit -m "feat(proxy-tuning): registry strategy + SpeculativeConfig fields"
 ```
 
@@ -982,7 +982,7 @@ git commit -m "feat(proxy-tuning): registry strategy + SpeculativeConfig fields"
 ### Task 8: `_load_proxy_tuning_decoder` loader
 
 **Files:**
-- Modify: `olmlx/engine/speculative_loaders.py` (add method after `_load_self_speculative_decoder`, line 766)
+- Modify: `applerum/engine/speculative_loaders.py` (add method after `_load_self_speculative_decoder`, line 766)
 - Test: `tests/test_proxy_tuning_config.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -990,8 +990,8 @@ git commit -m "feat(proxy-tuning): registry strategy + SpeculativeConfig fields"
 Append to `tests/test_proxy_tuning_config.py`:
 
 ```python
-from olmlx.engine.registry import SpeculativeConfig
-from olmlx.engine.speculative_loaders import SpeculativeLoaderMixin
+from applerum.engine.registry import SpeculativeConfig
+from applerum.engine.speculative_loaders import SpeculativeLoaderMixin
 
 
 class _LoaderHarness(SpeculativeLoaderMixin):
@@ -1033,7 +1033,7 @@ Expected: FAIL with `AttributeError: ... has no attribute '_load_proxy_tuning_de
 
 - [ ] **Step 3: Write the loader**
 
-In `olmlx/engine/speculative_loaders.py`, add this method to `SpeculativeLoaderMixin` after `_load_self_speculative_decoder` (after line 766):
+In `applerum/engine/speculative_loaders.py`, add this method to `SpeculativeLoaderMixin` after `_load_self_speculative_decoder` (after line 766):
 
 ```python
     def _load_proxy_tuning_decoder(
@@ -1055,7 +1055,7 @@ In `olmlx/engine/speculative_loaders.py`, add this method to `SpeculativeLoaderM
         on a ``vocab_size`` mismatch and additionally verify token-mapping
         identity via the tokenizers when available.
         """
-        from olmlx.engine.proxy_tuning import ProxyTuningDecoder, check_vocab_identity
+        from applerum.engine.proxy_tuning import ProxyTuningDecoder, check_vocab_identity
 
         if not spec_config.enabled:
             raise RuntimeError(
@@ -1068,15 +1068,15 @@ In `olmlx/engine/speculative_loaders.py`, add this method to `SpeculativeLoaderM
                 "speculative_strategy='proxy_tuning' requires both "
                 "speculative_proxy_expert_model and "
                 "speculative_proxy_antiexpert_model to be set "
-                "(OLMLX_SPECULATIVE_PROXY_EXPERT_MODEL / "
-                "OLMLX_SPECULATIVE_PROXY_ANTIEXPERT_MODEL)."
+                "(APPLERUM_SPECULATIVE_PROXY_EXPERT_MODEL / "
+                "APPLERUM_SPECULATIVE_PROXY_ANTIEXPERT_MODEL)."
             )
 
         import mlx_lm
 
         # Imported at call time to avoid the circular import (this module is
         # imported by model_manager to build ModelManager).
-        from olmlx.engine.model_manager import _load_with_model_type_fallback
+        from applerum.engine.model_manager import _load_with_model_type_fallback
 
         logger.info(
             "Loading proxy-tuning expert %s and anti-expert %s",
@@ -1125,11 +1125,11 @@ Expected: 2 passed
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/engine/speculative_loaders.py tests/test_proxy_tuning_config.py && uv run ruff format olmlx/engine/speculative_loaders.py tests/test_proxy_tuning_config.py`
+Run: `uv run ruff check applerum/engine/speculative_loaders.py tests/test_proxy_tuning_config.py && uv run ruff format applerum/engine/speculative_loaders.py tests/test_proxy_tuning_config.py`
 Expected: no errors
 
 ```bash
-git add olmlx/engine/speculative_loaders.py tests/test_proxy_tuning_config.py
+git add applerum/engine/speculative_loaders.py tests/test_proxy_tuning_config.py
 git commit -m "feat(proxy-tuning): _load_proxy_tuning_decoder inline loader"
 ```
 
@@ -1138,16 +1138,16 @@ git commit -m "feat(proxy-tuning): _load_proxy_tuning_decoder inline loader"
 ### Task 9: Wire `proxy_tuning` into the model-manager strategy dispatch
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py:3099-3114` (primary text-model dispatch ladder)
+- Modify: `applerum/engine/model_manager.py:3099-3114` (primary text-model dispatch ladder)
 
 - [ ] **Step 1: Read the dispatch ladder to confirm `tokenizer` is in scope**
 
-Run: `uv run python -c "import re,sys; s=open('olmlx/engine/model_manager.py').read().splitlines(); print(chr(10).join(f'{i+1}: {l}' for i,l in enumerate(s[3090:3120])))"`
+Run: `uv run python -c "import re,sys; s=open('applerum/engine/model_manager.py').read().splitlines(); print(chr(10).join(f'{i+1}: {l}' for i,l in enumerate(s[3090:3120])))"`
 Expected: shows the `if spec_config.strategy == "dflash":` ... ladder and a `return model, tokenizer, is_vlm, caps, decoder` line — confirming `model` and `tokenizer` locals exist here.
 
 - [ ] **Step 2: Add the `proxy_tuning` branch**
 
-In `olmlx/engine/model_manager.py`, in the dispatch ladder at lines 3099-3114, add an `elif` branch before the final `else:` (the classic loader). Change:
+In `applerum/engine/model_manager.py`, in the dispatch ladder at lines 3099-3114, add an `elif` branch before the final `else:` (the classic loader). Change:
 
 ```python
             elif spec_config.strategy == "self_speculative":
@@ -1174,7 +1174,7 @@ to:
 Run: `uv run pytest tests/test_proxy_tuning.py tests/test_proxy_tuning_config.py -v`
 Expected: all pass (the dispatch edit doesn't break existing import paths)
 
-Run: `uv run python -c "import olmlx.engine.model_manager"`
+Run: `uv run python -c "import applerum.engine.model_manager"`
 Expected: imports cleanly (no syntax error in the edited ladder)
 
 - [ ] **Step 4: Run the speculative regression suite**
@@ -1184,11 +1184,11 @@ Expected: no new failures introduced (compare against a pre-change run if unsure
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/engine/model_manager.py && uv run ruff format olmlx/engine/model_manager.py`
+Run: `uv run ruff check applerum/engine/model_manager.py && uv run ruff format applerum/engine/model_manager.py`
 Expected: no errors
 
 ```bash
-git add olmlx/engine/model_manager.py
+git add applerum/engine/model_manager.py
 git commit -m "feat(proxy-tuning): dispatch proxy_tuning strategy in model manager"
 ```
 
@@ -1237,16 +1237,16 @@ git commit -m "docs(proxy-tuning): document decode mode + invariants in CLAUDE.m
 Run (set paths to real local/HF Qwen dense models sharing vocab 151936):
 
 ```bash
-export OLMLX_SPECULATIVE=true
-export OLMLX_SPECULATIVE_STRATEGY=proxy_tuning
-export OLMLX_SPECULATIVE_PROXY_EXPERT_MODEL=<org/qwen-small-instruct>
-export OLMLX_SPECULATIVE_PROXY_ANTIEXPERT_MODEL=<org/qwen-small-base>
-export OLMLX_SPECULATIVE_PROXY_ALPHA=1.0
+export APPLERUM_SPECULATIVE=true
+export APPLERUM_SPECULATIVE_STRATEGY=proxy_tuning
+export APPLERUM_SPECULATIVE_PROXY_EXPERT_MODEL=<org/qwen-small-instruct>
+export APPLERUM_SPECULATIVE_PROXY_ANTIEXPERT_MODEL=<org/qwen-small-base>
+export APPLERUM_SPECULATIVE_PROXY_ALPHA=1.0
 ```
 
 - [ ] **Step 2: Start the server and confirm clean load**
 
-Run: `uv run olmlx` (in a background terminal)
+Run: `uv run applerum` (in a background terminal)
 Expected: logs show "Loading proxy-tuning expert ... and anti-expert ..." and no vocab/Metal errors; server binds `http://localhost:11434`.
 
 - [ ] **Step 3: Issue a non-streaming completion against the base model**
@@ -1272,7 +1272,7 @@ Run a request with a JSON schema / `format: json`. Expected: the server logs "Sp
 
 - [ ] **Step 6: Final full targeted-suite run + ruff**
 
-Run: `uv run pytest tests/test_proxy_tuning.py tests/test_proxy_tuning_config.py -v && uv run ruff check olmlx/ tests/`
+Run: `uv run pytest tests/test_proxy_tuning.py tests/test_proxy_tuning_config.py -v && uv run ruff check applerum/ tests/`
 Expected: all proxy-tuning tests pass; ruff clean. (Per project memory, the *full* suite intermittently SIGABRTs locally — trust CI for the whole-suite signal.)
 
 - [ ] **Step 7: No commit** — this task is validation only. If Step 3/4 surface a bug, return to the relevant phase, add a failing regression test reproducing it, then fix.

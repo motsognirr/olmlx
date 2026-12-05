@@ -6,7 +6,7 @@
 
 ## Why
 
-The standard RAG pipeline is embed → retrieve top-k → **rerank** → LLM. olmlx already
+The standard RAG pipeline is embed → retrieve top-k → **rerank** → LLM. applerum already
 serves embeddings and manages model lifecycle; cross-encoder rerankers slot in as a
 natural pairing. Without rerank, callers either skip it (retrieval-quality drop) or
 run a second tool.
@@ -36,7 +36,7 @@ family). Checked **before** the generic text path and after whisper/VLM detectio
 Generic discriminator rather than a hardcoded model allowlist, per the generic
 config-driven decision.
 
-### 2. Native MLX encoder — `olmlx/engine/rerank/model.py`
+### 2. Native MLX encoder — `applerum/engine/rerank/model.py`
 
 `XLMRobertaCrossEncoder(nn.Module)` — **one** architecture for both targets (verified
 against jina's modeling source: it is *not* rotary), config-driven sizing:
@@ -81,7 +81,7 @@ against the real checkpoint).
 - `ensure_loaded` / keep-alive / LRU eviction / memory check all work unchanged — the
   reranker is a managed model like any other.
 
-### 4. Engine: `generate_rerank(...)` — `olmlx/engine/inference.py`
+### 4. Engine: `generate_rerank(...)` — `applerum/engine/inference.py`
 
 ```
 async def generate_rerank(
@@ -111,7 +111,7 @@ ref, mirroring `generate_embeddings`:
 Edge cases: empty `documents` → empty `results`; `top_n` larger than the list → clamp;
 `top_n <= 0` → 422 at the schema layer.
 
-### 5. Schemas — `olmlx/schemas/rerank.py`
+### 5. Schemas — `applerum/schemas/rerank.py`
 
 - `RerankRequest`: `model: ModelName`, `query: str`, `documents: list[str]`,
   `top_n: int | None = None`, `max_tokens_per_doc: int = 4096`,
@@ -121,7 +121,7 @@ Edge cases: empty `documents` → empty `results`; `top_n` larger than the list 
 - `RerankResponse`: `id: str`, `results: list[RerankResult]`,
   `meta: dict` (`{"api_version": {"version": "2"}}`; billed-units omitted for a local tool).
 
-### 6. Router — `olmlx/routers/rerank.py`
+### 6. Router — `applerum/routers/rerank.py`
 
 `POST /v1/rerank` → `generate_rerank` → `RerankResponse`. Plus a `POST /rerank` alias for
 Jina/TEI-style clients (cheap, same handler). Registered in `app.py` alongside the other
@@ -154,12 +154,12 @@ routers.
 
 ## Files
 
-- new `olmlx/engine/rerank/__init__.py`, `olmlx/engine/rerank/model.py`
-- new `olmlx/schemas/rerank.py`
-- new `olmlx/routers/rerank.py`
-- `olmlx/engine/inference.py` — add `generate_rerank`
-- `olmlx/engine/model_manager.py` — `_detect_model_kind` reranker branch, `_load_model`
+- new `applerum/engine/rerank/__init__.py`, `applerum/engine/rerank/model.py`
+- new `applerum/schemas/rerank.py`
+- new `applerum/routers/rerank.py`
+- `applerum/engine/inference.py` — add `generate_rerank`
+- `applerum/engine/model_manager.py` — `_detect_model_kind` reranker branch, `_load_model`
   reranker branch, `LoadedModel.is_reranker`, `is_reranker` guards on LLM-only paths
-- `olmlx/app.py` — register the router
+- `applerum/app.py` — register the router
 - `CLAUDE.md` — document the endpoint + reranker model kind under Key Design Decisions
 - tests under `tests/` (+ a live test outside `tests/integration/`)

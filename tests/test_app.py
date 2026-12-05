@@ -1,12 +1,12 @@
-"""Tests for olmlx.app."""
+"""Tests for applerum.app."""
 
 import socket
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.app import _make_error_response, create_app
-from olmlx.engine.model_manager import ModelLoadTimeoutError
+from applerum.app import _make_error_response, create_app
+from applerum.engine.model_manager import ModelLoadTimeoutError
 
 
 class TestMakeErrorResponse:
@@ -59,7 +59,7 @@ class TestMakeErrorResponse:
 class TestCreateApp:
     def test_app_created(self):
         app = create_app()
-        assert app.title == "olmlx"
+        assert app.title == "applerum"
 
     def test_routers_registered(self):
         app = create_app()
@@ -72,7 +72,7 @@ class TestCreateApp:
 
     def test_cors_uses_configured_origins(self, monkeypatch):
         monkeypatch.setattr(
-            "olmlx.app.settings.cors_origins",
+            "applerum.app.settings.cors_origins",
             ["http://localhost:3000", "http://localhost:8080"],
         )
         app = create_app()
@@ -91,11 +91,11 @@ class TestLifespan:
     @pytest.mark.asyncio
     async def test_lifespan_startup_shutdown(self, tmp_path, monkeypatch):
         """Test that the lifespan creates and cleans up state properly."""
-        from olmlx.app import lifespan
+        from applerum.app import lifespan
 
-        monkeypatch.setattr("olmlx.app.settings.models_dir", tmp_path / "models")
+        monkeypatch.setattr("applerum.app.settings.models_dir", tmp_path / "models")
         monkeypatch.setattr(
-            "olmlx.app.settings.models_config", tmp_path / "models.json"
+            "applerum.app.settings.models_config", tmp_path / "models.json"
         )
         (tmp_path / "models.json").write_text("{}")
 
@@ -136,7 +136,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ValueError("bad input")
             resp = await app_client.post(
@@ -156,7 +156,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ValueError("invalid model")
             resp = await app_client.post(
@@ -177,7 +177,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.openai.generate_chat", new_callable=AsyncMock
+            "applerum.routers.openai.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ValueError("bad request")
             resp = await app_client.post(
@@ -225,7 +225,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = RuntimeError("engine crashed")
             resp = await app_client.post(
@@ -245,7 +245,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = TypeError("unexpected error")
             resp = await app_client.post(
@@ -265,7 +265,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ModelLoadTimeoutError("loading timed out after 60s")
             resp = await app_client.post(
@@ -285,7 +285,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ModelLoadTimeoutError("loading timed out after 60s")
             resp = await app_client.post(
@@ -306,7 +306,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.openai.generate_chat", new_callable=AsyncMock
+            "applerum.routers.openai.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ModelLoadTimeoutError("loading timed out after 60s")
             resp = await app_client.post(
@@ -326,7 +326,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = socket.timeout("connection timed out")
             resp = await app_client.post(
@@ -345,7 +345,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = MemoryError("model too large")
             resp = await app_client.post(
@@ -365,7 +365,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = MemoryError("model too large")
             resp = await app_client.post(
@@ -386,7 +386,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.openai.generate_chat", new_callable=AsyncMock
+            "applerum.routers.openai.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = MemoryError("model too large")
             resp = await app_client.post(
@@ -405,10 +405,10 @@ class TestErrorHandlers:
         """ServerBusyError 503 should include Retry-After header."""
         from unittest.mock import AsyncMock
 
-        from olmlx.engine.inference import ServerBusyError
+        from applerum.engine.inference import ServerBusyError
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ServerBusyError("deferred cleanup")
             resp = await app_client.post(
@@ -426,14 +426,14 @@ class TestErrorHandlers:
     async def test_spectral_calibration_missing_ollama(self, app_client):
         from unittest.mock import AsyncMock
 
-        from olmlx.engine.model_manager import SpectralCalibrationMissingError
+        from applerum.engine.model_manager import SpectralCalibrationMissingError
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = SpectralCalibrationMissingError(
                 "SpectralQuant configured (spectral:4) but no calibration data found. "
-                "Run 'olmlx spectral prepare test/model'"
+                "Run 'applerum spectral prepare test/model'"
             )
             resp = await app_client.post(
                 "/api/generate",
@@ -452,10 +452,10 @@ class TestErrorHandlers:
     async def test_spectral_calibration_missing_anthropic(self, app_client):
         from unittest.mock import AsyncMock
 
-        from olmlx.engine.model_manager import SpectralCalibrationMissingError
+        from applerum.engine.model_manager import SpectralCalibrationMissingError
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = SpectralCalibrationMissingError(
                 "SpectralQuant configured (spectral:4) but no calibration data found"
@@ -477,10 +477,10 @@ class TestErrorHandlers:
     async def test_spectral_calibration_missing_openai(self, app_client):
         from unittest.mock import AsyncMock
 
-        from olmlx.engine.model_manager import SpectralCalibrationMissingError
+        from applerum.engine.model_manager import SpectralCalibrationMissingError
 
         with patch(
-            "olmlx.routers.openai.generate_chat", new_callable=AsyncMock
+            "applerum.routers.openai.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = SpectralCalibrationMissingError(
                 "SpectralQuant configured (spectral:4) but no calibration data found"
@@ -501,7 +501,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.chat.generate_chat", new_callable=AsyncMock
+            "applerum.routers.chat.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = FileNotFoundError(
                 "Config not found at nonexistent-org/nonexistent-model"
@@ -523,7 +523,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = FileNotFoundError(
                 "Config not found at nonexistent-org/nonexistent-model"
@@ -545,7 +545,7 @@ class TestErrorHandlers:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.embed.generate_embeddings", new_callable=AsyncMock
+            "applerum.routers.embed.generate_embeddings", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = FileNotFoundError(
                 "Config not found at nonexistent-org/nonexistent-model"
@@ -587,7 +587,7 @@ class TestRequestIDMiddleware:
         from unittest.mock import AsyncMock
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.side_effect = ValueError("test error")
             resp = await app_client.post(
@@ -610,7 +610,7 @@ class TestRequestIDFormatter:
     def test_formatter_adds_prefix_when_request_id_set(self):
         import logging
 
-        from olmlx.context import RequestIDFormatter, request_id_var
+        from applerum.context import RequestIDFormatter, request_id_var
 
         formatter = RequestIDFormatter(
             "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -638,7 +638,7 @@ class TestRequestIDFormatter:
     def test_formatter_no_prefix_when_request_id_not_set(self):
         import logging
 
-        from olmlx.context import RequestIDFormatter
+        from applerum.context import RequestIDFormatter
 
         formatter = RequestIDFormatter(
             "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -671,14 +671,14 @@ class TestLifespanRollback:
         REGISTRY (#626)."""
         from unittest.mock import AsyncMock
 
-        from olmlx.app import create_app, lifespan
+        from applerum.app import create_app, lifespan
 
-        monkeypatch.setattr("olmlx.app.settings.models_dir", tmp_path / "m")
+        monkeypatch.setattr("applerum.app.settings.models_dir", tmp_path / "m")
 
         # First startup fails inside the agent scan (after the collector is
         # registered).
         app = create_app()
-        monkeypatch.setattr("olmlx.app.settings.agent_enabled", True)
+        monkeypatch.setattr("applerum.app.settings.agent_enabled", True)
         failing = MagicMock()
         failing.startup = AsyncMock(side_effect=RuntimeError("startup boom"))
         app.state.agent_service = failing
@@ -689,7 +689,7 @@ class TestLifespanRollback:
 
         # A second, clean startup must succeed — the first must not have left a
         # collector registered.
-        monkeypatch.setattr("olmlx.app.settings.agent_enabled", False)
+        monkeypatch.setattr("applerum.app.settings.agent_enabled", False)
         app2 = create_app()
         async with lifespan(app2):
             pass
@@ -703,18 +703,18 @@ class TestLifespanRollback:
         poison comes right back on the next create_app() (#626)."""
         from unittest.mock import AsyncMock
 
-        from olmlx.app import create_app, lifespan
+        from applerum.app import create_app, lifespan
 
-        monkeypatch.setattr("olmlx.app.settings.models_dir", tmp_path / "m")
+        monkeypatch.setattr("applerum.app.settings.models_dir", tmp_path / "m")
         # stop() fails only on the first call (the rollback); the second run's
         # clean shutdown succeeds.
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.ModelManager.stop",
+            "applerum.engine.model_manager.ModelManager.stop",
             AsyncMock(side_effect=[RuntimeError("stop boom")] + [None] * 10),
         )
 
         app = create_app()
-        monkeypatch.setattr("olmlx.app.settings.agent_enabled", True)
+        monkeypatch.setattr("applerum.app.settings.agent_enabled", True)
         failing = MagicMock()
         failing.startup = AsyncMock(side_effect=RuntimeError("startup boom"))
         app.state.agent_service = failing
@@ -725,7 +725,7 @@ class TestLifespanRollback:
 
         # A second, clean startup must still succeed — the collector was
         # unregistered despite stop() raising during the rollback.
-        monkeypatch.setattr("olmlx.app.settings.agent_enabled", False)
+        monkeypatch.setattr("applerum.app.settings.agent_enabled", False)
         app2 = create_app()
         async with lifespan(app2):
             pass

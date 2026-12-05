@@ -4,7 +4,7 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.reap.calibrate import (
+from applerum.engine.reap.calibrate import (
     SaliencyAccumulator,
     collect_saliency,
     load_saliency,
@@ -153,7 +153,7 @@ class TestStreamingEqualsHooked:
         "factory", [make_tiny_qwen3_moe, make_tiny_gpt_oss, make_tiny_deepseek_v3]
     )
     def test_streaming_matches_hooked(self, factory, monkeypatch):
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
 
         mx.random.seed(3)
         model, args = factory()
@@ -180,7 +180,7 @@ class TestStreamingEqualsHooked:
         sliding_attention layers. With window << seq_len the sliding layers
         must only attend to the last `window` positions, same as the real
         full-forward's create_attention_mask(..., window_size=...) path."""
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
 
         mx.random.seed(3)
         model, args = make_tiny_gpt_oss(sliding_window=8)
@@ -203,7 +203,7 @@ class TestStreamingEqualsHooked:
         assert stream_meta["moe_layer_indices"] == hooked_meta["moe_layer_indices"]
 
     def test_loader_called_lazy(self, monkeypatch):
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
 
         model, _ = make_tiny_qwen3_moe()
         calls = {}
@@ -224,7 +224,7 @@ class TestUnrecognizedSlidingWindowWarning:
     def test_warns_when_no_convention_matches(self, monkeypatch, caplog):
         import logging
 
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
 
         model, args = make_tiny_qwen3_moe()
         args.sliding_window = 8  # advertised, but qwen3_moe has no layer_types/flags
@@ -233,14 +233,14 @@ class TestUnrecognizedSlidingWindowWarning:
             "load_model_with_strict_fallback",
             lambda p, lazy: (model, FakeTokenizer()),
         )
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.reap.calibrate"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.reap.calibrate"):
             cal_mod.calibrate_saliency_streaming("/fake", _tagged(1), max_tokens=8)
         assert any("sliding-attention convention" in r.message for r in caplog.records)
 
     def test_no_warning_when_convention_matches(self, monkeypatch, caplog):
         import logging
 
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
         from tests.reap_factories import make_tiny_gpt_oss
 
         model, _ = make_tiny_gpt_oss(sliding_window=8)
@@ -249,7 +249,7 @@ class TestUnrecognizedSlidingWindowWarning:
             "load_model_with_strict_fallback",
             lambda p, lazy: (model, FakeTokenizer()),
         )
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.reap.calibrate"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.reap.calibrate"):
             cal_mod.calibrate_saliency_streaming("/fake", _tagged(1), max_tokens=8)
         assert not any(
             "sliding-attention convention" in r.message for r in caplog.records
@@ -262,7 +262,7 @@ class TestStreamingHybridGdn:
     passing the causal matrix broadcasts qkv batch-ways and crashes."""
 
     def test_streaming_matches_hooked_hybrid(self, monkeypatch):
-        from olmlx.engine.reap import calibrate as cal_mod
+        from applerum.engine.reap import calibrate as cal_mod
         from tests.reap_factories import make_tiny_qwen3_5_hybrid
 
         mx.random.seed(23)
@@ -299,7 +299,7 @@ class TestResolveHead:
     def test_outer_lm_head(self):
         from types import SimpleNamespace
 
-        from olmlx.engine.reap.calibrate import _resolve_head
+        from applerum.engine.reap.calibrate import _resolve_head
 
         head = lambda x: x  # noqa: E731
         model = SimpleNamespace(lm_head=head)
@@ -308,7 +308,7 @@ class TestResolveHead:
     def test_vlm_nested_lm_head(self):
         from types import SimpleNamespace
 
-        from olmlx.engine.reap.calibrate import _resolve_head
+        from applerum.engine.reap.calibrate import _resolve_head
 
         head = lambda x: x  # noqa: E731
         model = SimpleNamespace(language_model=SimpleNamespace(lm_head=head))
@@ -317,7 +317,7 @@ class TestResolveHead:
     def test_tied_falls_back_to_embedding(self):
         from types import SimpleNamespace
 
-        from olmlx.engine.reap.calibrate import _resolve_head
+        from applerum.engine.reap.calibrate import _resolve_head
 
         inner = self._backbone()
         model = SimpleNamespace(args=SimpleNamespace(tie_word_embeddings=True))
@@ -327,7 +327,7 @@ class TestResolveHead:
     def test_untied_without_head_raises(self):
         from types import SimpleNamespace
 
-        from olmlx.engine.reap.calibrate import _resolve_head
+        from applerum.engine.reap.calibrate import _resolve_head
 
         model = SimpleNamespace(args=SimpleNamespace(tie_word_embeddings=False))
         with pytest.raises(ValueError, match="lm_head"):

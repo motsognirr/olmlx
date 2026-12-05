@@ -70,7 +70,7 @@ around line 3688):
   request) — already computed for the `cache_hit` attribute, so it costs nothing extra.
 
 **Decision (a):** the client-facing `stats.prompt_eval_duration` (Ollama API,
-`olmlx bench` table) **stays on the existing heuristic in Phase 0**, to keep the blast
+`applerum bench` table) **stays on the existing heuristic in Phase 0**, to keep the blast
 radius minimal. Adopting the measured value there is an obvious, isolated follow-up
 noted below — deliberately deferred so the measurement change cannot perturb existing
 API/bench output.
@@ -92,7 +92,7 @@ reading during the profiling exercise.
 
 ## Component 3 — Reproducible driver: `agentic-69k` bench prompt
 
-Add a deterministic ~69k-token agentic `BenchPrompt` to `olmlx/bench/prompts.py`:
+Add a deterministic ~69k-token agentic `BenchPrompt` to `applerum/bench/prompts.py`:
 
 - New category `agentic`.
 - A realistic **system prompt containing tool definitions** + a multi-turn tool-call
@@ -105,7 +105,7 @@ Add a deterministic ~69k-token agentic `BenchPrompt` to `olmlx/bench/prompts.py`
   commit. Not built from a real captured transcript.
 - `max_tokens` small (e.g. 32) so prefill dominates the sample.
 
-Driven via `olmlx bench run --prompts agentic-69k`.
+Driven via `applerum bench run --prompts agentic-69k`.
 
 ## Testing (TDD, all Metal-free)
 
@@ -139,5 +139,5 @@ Write failing tests first:
 
 ## Deliverable
 
-`olmlx bench run --prompts agentic-69k` against the agentic model → read the measured
+`applerum bench run --prompts agentic-69k` against the agentic model → read the measured
 prefill wall-clock + breakdown → write the findings note → decide.

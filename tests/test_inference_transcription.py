@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.engine.inference import generate_transcription
+from applerum.engine.inference import generate_transcription
 
 
 @pytest.mark.asyncio

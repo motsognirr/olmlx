@@ -1,14 +1,14 @@
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.rerank.config import RerankerConfig
-from olmlx.engine.rerank.model import (
+from applerum.engine.rerank.config import RerankerConfig
+from applerum.engine.rerank.model import (
     XLMRobertaCrossEncoder,
     XLMRobertaEmbeddings,
     XLMRobertaSelfAttention,
     roberta_position_ids,
 )
-from olmlx.engine.rerank.weights import detect_layout, remap_flash, remap_standard
+from applerum.engine.rerank.weights import detect_layout, remap_flash, remap_standard
 
 
 def test_rerankerconfig_from_dict_bge():
@@ -321,7 +321,7 @@ def test_load_cross_encoder_rejects_multilabel(tmp_path):
 
     import pytest
 
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     # num_labels=2 is out of scope (#369); load must fail loudly before reading
     # any weights.

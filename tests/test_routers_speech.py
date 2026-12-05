@@ -16,7 +16,7 @@ def _floats():
 
 @pytest.mark.asyncio
 async def test_speech_pcm(app_client):
-    with patch("olmlx.routers.audio.generate_speech", _floats()):
+    with patch("applerum.routers.audio.generate_speech", _floats()):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={
@@ -34,7 +34,7 @@ async def test_speech_pcm(app_client):
 
 @pytest.mark.asyncio
 async def test_speech_wav_has_riff(app_client):
-    with patch("olmlx.routers.audio.generate_speech", _floats()):
+    with patch("applerum.routers.audio.generate_speech", _floats()):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={
@@ -82,7 +82,7 @@ async def test_speech_empty_input_422(app_client):
 
 @pytest.mark.asyncio
 async def test_speech_oversize_413(app_client, monkeypatch):
-    monkeypatch.setattr("olmlx.routers.audio.settings.tts_max_input_chars", 5)
+    monkeypatch.setattr("applerum.routers.audio.settings.tts_max_input_chars", 5)
     resp = await app_client.post(
         "/v1/audio/speech",
         json={"model": "kokoro", "input": "hello world", "voice": "alloy"},
@@ -94,8 +94,8 @@ async def test_speech_oversize_413(app_client, monkeypatch):
 async def test_speech_missing_ffmpeg_500(app_client, monkeypatch):
     # Compressed formats need ffmpeg; a missing binary must be a clean error,
     # not a broken mid-stream FileNotFoundError.
-    monkeypatch.setattr("olmlx.routers.audio.shutil.which", lambda _: None)
-    with patch("olmlx.routers.audio.generate_speech", _floats()):
+    monkeypatch.setattr("applerum.routers.audio.shutil.which", lambda _: None)
+    with patch("applerum.routers.audio.generate_speech", _floats()):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={
@@ -115,7 +115,7 @@ async def test_speech_non_tts_model_400(app_client):
         raise ValueError("Model 'qwen3' is not a TTS model.")
         yield  # pragma: no cover - makes this an async generator
 
-    with patch("olmlx.routers.audio.generate_speech", _raise):
+    with patch("applerum.routers.audio.generate_speech", _raise):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={"model": "qwen3", "input": "hi", "voice": "alloy"},
@@ -126,13 +126,13 @@ async def test_speech_non_tts_model_400(app_client):
 @pytest.mark.asyncio
 async def test_speech_backend_crash_500(app_client):
     # A TTS backend crash is not a client input problem (#703).
-    from olmlx.engine.inference import TTSGenerationError
+    from applerum.engine.inference import TTSGenerationError
 
     async def _raise(*a, **k):
         raise TTSGenerationError("ValueError: [broadcast_shapes] ...")
         yield  # pragma: no cover - makes this an async generator
 
-    with patch("olmlx.routers.audio.generate_speech", _raise):
+    with patch("applerum.routers.audio.generate_speech", _raise):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={"model": "kokoro", "input": "hi", "voice": "alloy"},
@@ -144,13 +144,13 @@ async def test_speech_backend_crash_500(app_client):
 @pytest.mark.asyncio
 async def test_speech_wav_backend_crash_500(app_client):
     # Same for the buffered wav path, which has its own except ValueError.
-    from olmlx.engine.inference import TTSGenerationError
+    from applerum.engine.inference import TTSGenerationError
 
     async def _raise(*a, **k):
         raise TTSGenerationError("ValueError: [broadcast_shapes] ...")
         yield  # pragma: no cover - makes this an async generator
 
-    with patch("olmlx.routers.audio.generate_speech", _raise):
+    with patch("applerum.routers.audio.generate_speech", _raise):
         resp = await app_client.post(
             "/v1/audio/speech",
             json={

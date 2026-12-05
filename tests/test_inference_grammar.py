@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.engine.grammar import GrammarSpec
-from olmlx.engine.inference import (
+from applerum.engine.grammar import GrammarSpec
+from applerum.engine.inference import (
     _install_grammar_processor,
     _resolve_model_vocab_size,
 )
@@ -108,14 +108,14 @@ class TestInstallGrammarProcessor:
 
     def test_vlm_not_blocked(self):
         """VLMs are no longer skipped — mlx_vlm's generate_step accepts
-        logits_processors and olmlx forwards gen_kwargs to it (#429).
+        logits_processors and applerum forwards gen_kwargs to it (#429).
         The VLM gate was removed; a VLM with a resolvable vocab proceeds to
         grammar installation exactly as a text model does."""
         lm = _make_lm(is_vlm=True, vocab_size=1024)
         gen_kwargs: dict = {}
         sentinel = MagicMock(name="grammar_processor")
         with patch(
-            "olmlx.engine.logits_processors._make_grammar_processor",
+            "applerum.engine.logits_processors._make_grammar_processor",
             return_value=sentinel,
         ):
             installed = _install_grammar_processor(
@@ -129,7 +129,7 @@ class TestInstallGrammarProcessor:
         tokens, so the model can't emit a tool call (review #384, bug 4)."""
         lm = _make_lm()
         gen_kwargs: dict = {}
-        with caplog.at_level("WARNING", logger="olmlx.engine.inference"):
+        with caplog.at_level("WARNING", logger="applerum.engine.inference"):
             installed = _install_grammar_processor(
                 lm, gen_kwargs, GrammarSpec("json_object"), has_tools=True
             )
@@ -140,7 +140,7 @@ class TestInstallGrammarProcessor:
     def test_distributed_warns_and_skips(self, caplog):
         lm = _make_lm(is_distributed=True)
         gen_kwargs: dict = {}
-        with caplog.at_level("WARNING", logger="olmlx.engine.inference"):
+        with caplog.at_level("WARNING", logger="applerum.engine.inference"):
             installed = _install_grammar_processor(
                 lm, gen_kwargs, GrammarSpec("json_object")
             )
@@ -152,10 +152,10 @@ class TestInstallGrammarProcessor:
         lm = _make_lm()
         # Force the resolver to return None.
         with patch(
-            "olmlx.engine.logits_processors._resolve_model_vocab_size",
+            "applerum.engine.logits_processors._resolve_model_vocab_size",
             return_value=None,
         ):
-            with caplog.at_level("WARNING", logger="olmlx.engine.inference"):
+            with caplog.at_level("WARNING", logger="applerum.engine.inference"):
                 installed = _install_grammar_processor(
                     lm, {}, GrammarSpec("json_object")
                 )
@@ -167,7 +167,7 @@ class TestInstallGrammarProcessor:
         gen_kwargs: dict = {}
         sentinel = MagicMock(name="grammar_processor")
         with patch(
-            "olmlx.engine.logits_processors._make_grammar_processor",
+            "applerum.engine.logits_processors._make_grammar_processor",
             return_value=sentinel,
         ) as mock_make:
             installed = _install_grammar_processor(
@@ -187,7 +187,7 @@ class TestInstallGrammarProcessor:
         gen_kwargs: dict = {"logits_processors": [existing]}
         sentinel = MagicMock(name="grammar_processor")
         with patch(
-            "olmlx.engine.logits_processors._make_grammar_processor",
+            "applerum.engine.logits_processors._make_grammar_processor",
             return_value=sentinel,
         ):
             installed = _install_grammar_processor(
@@ -220,7 +220,7 @@ class TestInstallGrammarProcessor:
 
         sentinel = MagicMock(name="grammar_processor")
         with patch(
-            "olmlx.engine.logits_processors._make_grammar_processor",
+            "applerum.engine.logits_processors._make_grammar_processor",
             return_value=sentinel,
         ) as mock_make:
             installed = _install_grammar_processor(lm, {}, GrammarSpec("json_object"))
@@ -245,7 +245,7 @@ class TestInstallGrammarProcessor:
 
         sentinel = MagicMock(name="grammar_processor")
         with patch(
-            "olmlx.engine.logits_processors._make_grammar_processor",
+            "applerum.engine.logits_processors._make_grammar_processor",
             return_value=sentinel,
         ) as mock_make:
             _install_grammar_processor(lm, {}, GrammarSpec("json_object"))
@@ -264,7 +264,7 @@ class TestGenerateChatForwardsGrammarSpec:
 
     @pytest.mark.asyncio
     async def test_grammar_spec_reaches_install_helper(self, mock_manager):
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         spec = GrammarSpec("json_object")
         # Stub the install helper so we can observe the call; we don't
@@ -278,7 +278,7 @@ class TestGenerateChatForwardsGrammarSpec:
             return grammar_spec is not None
 
         with patch(
-            "olmlx.engine.inference._install_grammar_processor",
+            "applerum.engine.inference._install_grammar_processor",
             side_effect=fake_install,
         ):
             # Stub the downstream completion so we don't actually generate.
@@ -287,7 +287,7 @@ class TestGenerateChatForwardsGrammarSpec:
                 return {"text": "{}", "done": True, "stats": None}
 
             with patch(
-                "olmlx.engine.inference._full_completion", side_effect=fake_full
+                "applerum.engine.inference._full_completion", side_effect=fake_full
             ):
                 await generate_chat(
                     mock_manager,

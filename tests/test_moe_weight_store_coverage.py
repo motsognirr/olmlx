@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.engine.flash.moe_weight_store.
+"""Regression coverage for applerum.engine.flash.moe_weight_store.
 
 Targets the per-layer LRU expert cache, pread loading, stats bookkeeping,
 the legacy (manifest-free) raw-byte parsers, and failure handling. All tests
@@ -12,11 +12,11 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.moe_bundler import (
+from applerum.engine.flash.moe_bundler import (
     MoeExpertLayout,
     bundle_moe_experts,
 )
-from olmlx.engine.flash.moe_weight_store import (
+from applerum.engine.flash.moe_weight_store import (
     ExpertCacheStats,
     FlashMoeWeightStore,
 )
@@ -236,7 +236,7 @@ def test_load_failure_counts_and_raises(fp16_bundle, monkeypatch):
 
 def test_init_open_fds_failure_calls_close(fp16_bundle, monkeypatch):
     output_dir, *_ = fp16_bundle
-    import olmlx.engine.flash.moe_weight_store as mod
+    import applerum.engine.flash.moe_weight_store as mod
 
     def fail_open(*_a, **_k):
         raise OSError("cannot open fds")

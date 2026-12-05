@@ -2,7 +2,7 @@
 
 import mlx.core as mx
 
-from olmlx.engine.flash.prepare import _train_predictors
+from applerum.engine.flash.prepare import _train_predictors
 
 
 class TestBalancedLoss:

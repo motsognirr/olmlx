@@ -1,6 +1,6 @@
-"""Voice-mode settings for olmlx chat."""
+"""Voice-mode settings for applerum chat."""
 
-from olmlx.config import Settings
+from applerum.config import Settings
 
 
 def test_voice_settings_defaults():
@@ -11,8 +11,8 @@ def test_voice_settings_defaults():
 
 
 def test_voice_settings_env_override(monkeypatch):
-    monkeypatch.setenv("OLMLX_CHAT_TTS_VOICE", "am_adam")
-    monkeypatch.setenv("OLMLX_CHAT_STT_MODEL", "whisper-turbo")
+    monkeypatch.setenv("APPLERUM_CHAT_TTS_VOICE", "am_adam")
+    monkeypatch.setenv("APPLERUM_CHAT_STT_MODEL", "whisper-turbo")
     s = Settings()
     assert s.chat_tts_voice == "am_adam"
     assert s.chat_stt_model == "whisper-turbo"

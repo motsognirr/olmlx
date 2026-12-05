@@ -62,7 +62,7 @@ device memory.**
 
 ## Architecture
 
-New module `olmlx/engine/shardquant_fused.py`:
+New module `applerum/engine/shardquant_fused.py`:
 
 1. **Reference ops** (plain MLX, run anywhere incl. CPU tests):
    - `shard_middle_scores_ref(q_roped, cache) -> (B, n_q, 1→, mid_len)` —
@@ -115,17 +115,17 @@ wrapper sdpa(q, handle, handle, cache=…, scale, mask):
 |---|---|
 | `q_len > 1` (prefill, chunked prefill) | Tier-1 full materialization (unchanged) |
 | `mid_len == 0` | Tier-1 (exact-only concat) |
-| `OLMLX_SHARD_FUSED=false` | Tier-1 everywhere |
+| `APPLERUM_SHARD_FUSED=false` | Tier-1 everywhere |
 | `sinks is not None` (gpt-oss-style) or unexpected mask | wrapper asks cache to materialize, delegates to original sdpa |
 | Metal unavailable (CPU tests) | reference ops, same results |
-| `B > 1` | Tier-1 (olmlx decode is B=1) |
+| `B > 1` | Tier-1 (applerum decode is B=1) |
 
 Fallbacks reuse `_decompress_middle`, so correctness never depends on the
 kernel being applicable.
 
 ## Config
 
-`Settings.shard_fused: bool = True` (`OLMLX_SHARD_FUSED`) — kill switch.
+`Settings.shard_fused: bool = True` (`APPLERUM_SHARD_FUSED`) — kill switch.
 Default ON: shard is already opt-in (env + calibration), Tier 2 is strictly a
 faster evaluation of the same math, and parity is enforced by tests. Threaded
 `inference._make_shard_prompt_cache → make_shard_cache(model, dir, bits,

@@ -1,8 +1,8 @@
-"""Tests for olmlx.engine.flash.predictor and calibrate."""
+"""Tests for applerum.engine.flash.predictor and calibrate."""
 
 import mlx.core as mx
 
-from olmlx.engine.flash.predictor import (
+from applerum.engine.flash.predictor import (
     PredictorBank,
     SparsityPredictor,
     compute_layer_ranks,

@@ -1,6 +1,6 @@
 # Extended benchmark — 23 configured models (May 2026)
 
-Speed + quality comparison across all 23 models in `~/.olmlx/models.json` on a 64 GB Apple Silicon machine. Total wall-clock: ~60 h, including two OOM-reboots and several server-death-cascade recoveries. Run on branch [`extended-bench-2026-05`](https://github.com/motsognirr/olmlx/pull/356).
+Speed + quality comparison across all 23 models in `~/.applerum/models.json` on a 64 GB Apple Silicon machine. Total wall-clock: ~60 h, including two OOM-reboots and several server-death-cascade recoveries. Run on branch [`extended-bench-2026-05`](https://github.com/motsognirr/applerum/pull/356).
 
 Design spec: [`docs/superpowers/specs/2026-05-24-extended-bench-design.md`](../../superpowers/specs/2026-05-24-extended-bench-design.md). Implementation plan: [`docs/superpowers/plans/2026-05-24-extended-bench.md`](../../superpowers/plans/2026-05-24-extended-bench.md).
 
@@ -20,7 +20,7 @@ Of the suites we measured, the **Qwen3.x family at 27–35B dominates the top of
 
 ## Methodology
 
-- **Serving:** each model loaded via `olmlx serve` and hit through `/api/chat` at `temperature=0`, `seed=42`, `top_p=1.0`. Per-model `options` from `models.json` are overridden so models are compared at the same sampling distribution.
+- **Serving:** each model loaded via `applerum serve` and hit through `/api/chat` at `temperature=0`, `seed=42`, `top_p=1.0`. Per-model `options` from `models.json` are overridden so models are compared at the same sampling distribution.
 - **Token caps:** 4096 for HumanEval+/MBPP+/GSM8K/MATH-500 (avoids `<think>`-block truncation on verbose reasoners); 1024 for MMLU-Pro/GPQA/IFEval/RULER.
 - **Suites:** HumanEval+ (164), MBPP+ (50 stratified), GSM8K (70 length-stratified), MATH-500 (50 by level), MMLU-Pro (50 by category), IFEval (50 verifiable-constraint subset), RULER-NIAH (20 at 4k/8k contexts).
 - **Core tier (all 23 models):** HE+ (50) + GSM8K (70) + GPQA-Diamond (60). **Extended tier (13 user-facing models):** all 7 suites.
@@ -88,13 +88,13 @@ Only **gemma-4-e2b**, **Nemotron-Cascade**, **Devstral-Small**, and **Qwen2.5-Co
 
 **Concrete example:** Qwen3-Next-80B-A3B-Instruct's 95.6% composite is the average of HE+ 94% and GSM8K 97% only. **Qwen3-Coder-Next-4bit's 83.2% is the average of HE+ 90%, GSM8K 99%, MBPP+ 76%, MATH-500 68% — six suites including two hard ones.** On the **shared 50-prompt HE+ subset both models actually ran, Coder-Next scored 96% vs Next-80B's 94% — Coder-Next narrowly wins**. On GSM8K Core: Coder-Next 99% vs Next-80B 97%. The composite gap is entirely a coverage artifact.
 
-**Suggested next action:** re-run Qwen3-Next-80B-A3B-Instruct on the Extended tier (move from `CORE_ONLY` to `EXTENDED` in `olmlx/bench/tier_table.py`, delete its JSON, restart bench). If it scores comparably to Coder-Next on MBPP+/MATH/MMLU/IFEval, the apples-to-apples ranking likely flips it back above 90% composite. Similar caveat applies to Qwen3.6-27B-MLX-8bit, Qwen3.5-27B, and clowncar.
+**Suggested next action:** re-run Qwen3-Next-80B-A3B-Instruct on the Extended tier (move from `CORE_ONLY` to `EXTENDED` in `applerum/bench/tier_table.py`, delete its JSON, restart bench). If it scores comparably to Coder-Next on MBPP+/MATH/MMLU/IFEval, the apples-to-apples ranking likely flips it back above 90% composite. Similar caveat applies to Qwen3.6-27B-MLX-8bit, Qwen3.5-27B, and clowncar.
 
 ## Corrupted models (gpt-oss-120b, Step-3.5-Flash, MiniMax)
 
 Three rows are **not informative** about the underlying model:
 
-- **gpt-oss-120b-MXFP4-Q4**: 4 of 5 prompts genuinely passed (80% on the 5 that ran), then `olmlx serve` died mid-Core. The remaining 115 prompts all returned HTTP 500 transport errors. Final composite 5% is artifact, not signal. Prior May 2026 reports show this model getting 50/50 on the mini-suite — true performance is in the 90%+ band, not 5%.
+- **gpt-oss-120b-MXFP4-Q4**: 4 of 5 prompts genuinely passed (80% on the 5 that ran), then `applerum serve` died mid-Core. The remaining 115 prompts all returned HTTP 500 transport errors. Final composite 5% is artifact, not signal. Prior May 2026 reports show this model getting 50/50 on the mini-suite — true performance is in the 90%+ band, not 5%.
 - **Step-3.5-Flash-6bit**: 3 of 3 prompts genuinely passed (100% on what ran), then server died. 117 subsequent prompts all 500'd.
 - **MiniMax-M2.7-5bit**: never produced a usable response — 2 prompts attempted, both transport errors. This one is plausibly a genuine load failure on the available system.
 
@@ -115,8 +115,8 @@ These models' composites are best read as "promising signal needing more data".
 
 This run surfaced multiple harness/runtime issues — filed and worked around:
 
-- **olmlx serve memory leak across model swaps** ([issue #380](https://github.com/motsognirr/olmlx/issues/380)): two macOS OOM-reboots, both on small models (2 GB Bonsai-2bit, 17 GB Qwen3.6-35B-A3B-4bit) after the server had been alive ~5–7 hours through 4–10 prior model loads. Root cause hypothesis: `PromptCacheStore` accumulates KV-cache entries that aren't fully freed on model unload + Metal allocator fragmentation. Recommended mitigation: `OLMLX_PROMPT_CACHE=false` for bench workloads, plus pre-emptive server restart between models.
-- **Server-death cascades after `Finished <model>`**: olmlx serve sometimes enters a 500-everything state immediately after unloading a finished model. The orchestrator's per-prompt try/except catches this but burns through the queue in seconds (1 model finishes cleanly → 16 subsequent models 500-fail in <1s). Worked around with `scripts/run_with_auto_restart.sh` — detects un-graded models on bench exit and respawns up to 20 times.
+- **applerum serve memory leak across model swaps** ([issue #380](https://github.com/motsognirr/applerum/issues/380)): two macOS OOM-reboots, both on small models (2 GB Bonsai-2bit, 17 GB Qwen3.6-35B-A3B-4bit) after the server had been alive ~5–7 hours through 4–10 prior model loads. Root cause hypothesis: `PromptCacheStore` accumulates KV-cache entries that aren't fully freed on model unload + Metal allocator fragmentation. Recommended mitigation: `APPLERUM_PROMPT_CACHE=false` for bench workloads, plus pre-emptive server restart between models.
+- **Server-death cascades after `Finished <model>`**: applerum serve sometimes enters a 500-everything state immediately after unloading a finished model. The orchestrator's per-prompt try/except catches this but burns through the queue in seconds (1 model finishes cleanly → 16 subsequent models 500-fail in <1s). Worked around with `scripts/run_with_auto_restart.sh` — detects un-graded models on bench exit and respawns up to 20 times.
 - **Per-model 2 h cap is soft, not hard.** The loop-top deadline check `if time.monotonic() - t_start > 2h: break` failed to fire on some models that ran 5–6 hours. Replaced with `asyncio.wait_for()` per prompt as backstop (10 min per-prompt hard cap). Soft cap still useful but unreliable on long async chains — investigation ongoing.
 - **Code-exec `-S` flag broke numpy imports.** First run produced 0% HE+ for every model because `python -I -S <script>` skipped `site.py` and HumanEval+/MBPP+ tests routinely import numpy. Dropping `-S` (keeping `-I`) fixed all coding grades. Caught and fixed mid-run — prior data discarded.
 - **Cumulative restart count: 6 wrapper restarts + 2 OOM-reboots over 60 h.** The wrapper handled all restarts automatically; the 2 OOMs required manual restart of the wrapper (since `/tmp/extended-bench-*` files are wiped by reboot).
@@ -127,7 +127,7 @@ Specifically called out by what this run measured (or couldn't):
 
 1. **Re-run Qwen3-Next-80B-A3B and Qwen3.6-27B-8bit on Extended tier** to eliminate the tier-asymmetry caveat for the top of the table. Likely to confirm both are 88–94% composite on a tier-equalized comparison.
 2. **GPQA-Diamond access** — request access at https://huggingface.co/datasets/Idavidrein/gpqa, then re-run Core. Every row currently has GPQA ungraded.
-3. **Investigate olmlx serve OOM/server-death** — see [issue #380](https://github.com/motsognirr/olmlx/issues/380). Likely fix: clear `PromptCacheStore` on model unload + call `mx.metal.clear_cache()` between models.
+3. **Investigate applerum serve OOM/server-death** — see [issue #380](https://github.com/motsognirr/applerum/issues/380). Likely fix: clear `PromptCacheStore` on model unload + call `mx.metal.clear_cache()` between models.
 4. **Re-run corrupted models** (gpt-oss-120b, Step-3.5-Flash) with a fresh server per model — wrapper now does this on failure cascade.
 5. **Same-version draft for A3B targets.** Qwen3.6-35B-A3B at 90% on shared GSM8K suggests speculative decoding could help, but no same-arch draft exists. Worth training a 0.6–1B Qwen3.6 draft.
 6. **Spectral-vs-TurboQuant KV-cache comparison.** Several Extended-tier models had `turboquant:4` in their `models.json` config; none of the current 23 has spectral calibration done. A focused comparison on 2–3 models would quantify the spectral-vs-turbo quality delta.
@@ -152,4 +152,4 @@ bash scripts/run_with_auto_restart.sh
 python scripts/build_extended_report.py docs/benchmarks/extended-2026-05/
 ```
 
-For a fresh run from scratch, the wrapper hits the configured models in `~/.olmlx/models.json` order, skipping any model that already has a `raw/<safe-name>.json`. Total compute on this 64 GB Apple Silicon machine was ~60 h wall-clock with 6 auto-restarts and 2 OOM-reboot recoveries.
+For a fresh run from scratch, the wrapper hits the configured models in `~/.applerum/models.json` order, skipping any model that already has a `raw/<safe-name>.json`. Total compute on this 64 GB Apple Silicon machine was ~60 h wall-clock with 6 auto-restarts and 2 OOM-reboot recoveries.

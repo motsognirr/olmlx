@@ -1,11 +1,11 @@
-"""Tests for olmlx.engine.edge0.gguf: the minimal GGUF container reader."""
+"""Tests for applerum.engine.edge0.gguf: the minimal GGUF container reader."""
 
 import struct
 
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0.gguf import GGUFFile
+from applerum.engine.edge0.gguf import GGUFFile
 
 
 def _string(text: str) -> bytes:

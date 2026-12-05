@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Promote `flash_prefetch` (toggle), `flash_speculative`, `flash_speculative_draft_model`, `flash_speculative_tokens` from `OLMLX_EXPERIMENTAL_*` to the supported `OLMLX_*` surface (#275, #276), and narrow `distributed_strategy` to tensor-only (#273).
+**Goal:** Promote `flash_prefetch` (toggle), `flash_speculative`, `flash_speculative_draft_model`, `flash_speculative_tokens` from `APPLERUM_EXPERIMENTAL_*` to the supported `APPLERUM_*` surface (#275, #276), and narrow `distributed_strategy` to tensor-only (#273).
 
-**Architecture:** Follow the existing Flash-dense / Flash-MoE promotion pattern exactly: move fields `ExperimentalSettings`→`Settings`; add per-model fields + resolution on `ModelConfig`; register the keys in `registry.PROMOTED_EXPERIMENTAL_KEYS` (and drop from `PER_MODEL_EXPERIMENTAL_KEYS`) so the standard migration error fires; add a `surface_legacy_*_env` shim; switch read sites in `model_manager.py`/`cli.py`; add `olmlx serve` flags; update README/USER_MANUAL/CLAUDE.md; add bench scenario definitions. The 4 prefetch *tuning* knobs (`flash_prefetch_confidence_threshold`/`_min_neurons`/`_max_neurons`/`_io_threads`) stay experimental.
+**Architecture:** Follow the existing Flash-dense / Flash-MoE promotion pattern exactly: move fields `ExperimentalSettings`→`Settings`; add per-model fields + resolution on `ModelConfig`; register the keys in `registry.PROMOTED_EXPERIMENTAL_KEYS` (and drop from `PER_MODEL_EXPERIMENTAL_KEYS`) so the standard migration error fires; add a `surface_legacy_*_env` shim; switch read sites in `model_manager.py`/`cli.py`; add `applerum serve` flags; update README/USER_MANUAL/CLAUDE.md; add bench scenario definitions. The 4 prefetch *tuning* knobs (`flash_prefetch_confidence_threshold`/`_min_neurons`/`_max_neurons`/`_io_threads`) stay experimental.
 
 **Tech Stack:** Python, pydantic-settings, pydantic v2, argparse, pytest.
 
@@ -18,7 +18,7 @@
 ## Task 1: Move the 4 promoted fields `ExperimentalSettings` → `Settings`
 
 **Files:**
-- Modify: `olmlx/config.py` (`Settings` ~line 147, `ExperimentalSettings` ~237-244)
+- Modify: `applerum/config.py` (`Settings` ~line 147, `ExperimentalSettings` ~237-244)
 - Test: `tests/test_config.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -28,14 +28,14 @@ Add to `tests/test_config.py`:
 ```python
 class TestFlashPrefetchSpeculativePromotion:
     def test_promoted_fields_on_settings_via_env(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_FLASH_PREFETCH", "true")
-        monkeypatch.setenv("OLMLX_FLASH_SPECULATIVE", "true")
+        monkeypatch.setenv("APPLERUM_FLASH_PREFETCH", "true")
+        monkeypatch.setenv("APPLERUM_FLASH_SPECULATIVE", "true")
         monkeypatch.setenv(
-            "OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL", "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
+            "APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL", "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
         )
-        monkeypatch.setenv("OLMLX_FLASH_SPECULATIVE_TOKENS", "6")
+        monkeypatch.setenv("APPLERUM_FLASH_SPECULATIVE_TOKENS", "6")
         s = Settings()
         assert s.flash_prefetch is True
         assert s.flash_speculative is True
@@ -45,7 +45,7 @@ class TestFlashPrefetchSpeculativePromotion:
     def test_flash_speculative_draft_model_rejects_blank(self):
         import pytest
         from pydantic import ValidationError
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         with pytest.raises(ValidationError):
             Settings(flash_speculative_draft_model="")
@@ -53,9 +53,9 @@ class TestFlashPrefetchSpeculativePromotion:
             Settings(flash_speculative_draft_model="   ")
 
     def test_prefetch_tuning_knobs_stay_experimental(self, monkeypatch):
-        from olmlx.config import ExperimentalSettings
+        from applerum.config import ExperimentalSettings
 
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_FLASH_PREFETCH_IO_THREADS", "8")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_IO_THREADS", "8")
         e = ExperimentalSettings()
         assert e.flash_prefetch_io_threads == 8
         # The promoted toggle is no longer an ExperimentalSettings field.
@@ -65,21 +65,21 @@ class TestFlashPrefetchSpeculativePromotion:
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_config.py::TestFlashPrefetchSpeculativePromotion -v`
-Expected: FAIL (`OLMLX_FLASH_PREFETCH` etc. are not yet `Settings` fields).
+Expected: FAIL (`APPLERUM_FLASH_PREFETCH` etc. are not yet `Settings` fields).
 
 - [ ] **Step 3: Add fields to `Settings`**
 
-In `olmlx/config.py`, after the Flash-MoE block (the `flash_moe_io_threads` field, ~line 147), add:
+In `applerum/config.py`, after the Flash-MoE block (the `flash_moe_io_threads` field, ~line 147), add:
 
 ```python
     # Flash prefetch — promoted toggle. Advanced prefetch tuning
     # (confidence_threshold, min/max_neurons, io_threads) stays on
     # ``ExperimentalSettings``. Controls both runtime prefetch and whether
-    # ``olmlx flash prepare`` trains the LookaheadBank.
+    # ``applerum flash prepare`` trains the LookaheadBank.
     flash_prefetch: bool = False
 
     # Flash + speculative decoding (SpeculativeFlashDecoder). Per-model
-    # overrides live on ``ModelConfig`` in ``olmlx.engine.registry``.
+    # overrides live on ``ModelConfig`` in ``applerum.engine.registry``.
     flash_speculative: bool = False
     flash_speculative_draft_model: Annotated[str, Field(min_length=1)] | None = None
     flash_speculative_tokens: Annotated[int, Field(gt=0)] = 4
@@ -105,7 +105,7 @@ In `Settings`, next to `validate_speculative_draft_model` (~line 183), add:
 
 - [ ] **Step 5: Remove the 4 promoted fields from `ExperimentalSettings`**
 
-In `olmlx/config.py`, delete these three lines from `ExperimentalSettings` (~242-244):
+In `applerum/config.py`, delete these three lines from `ExperimentalSettings` (~242-244):
 
 ```python
     flash_speculative: bool = False
@@ -123,7 +123,7 @@ Expected: PASS
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/config.py tests/test_config.py
+git add applerum/config.py tests/test_config.py
 git commit -m "feat(config): promote flash_prefetch + flash_speculative to Settings (#275, #276)"
 ```
 
@@ -132,7 +132,7 @@ git commit -m "feat(config): promote flash_prefetch + flash_speculative to Setti
 ## Task 2: Registry — promote keys, add ModelConfig fields + resolution
 
 **Files:**
-- Modify: `olmlx/engine/registry.py` (`PER_MODEL_EXPERIMENTAL_KEYS` ~26, `PROMOTED_EXPERIMENTAL_KEYS` ~56, `ResolvedFlashConfig` ~224, `ModelConfig` ~260, `resolved_flash` ~435, `from_entry` ~599/626, `to_entry` ~668)
+- Modify: `applerum/engine/registry.py` (`PER_MODEL_EXPERIMENTAL_KEYS` ~26, `PROMOTED_EXPERIMENTAL_KEYS` ~56, `ResolvedFlashConfig` ~224, `ModelConfig` ~260, `resolved_flash` ~435, `from_entry` ~599/626, `to_entry` ~668)
 - Test: `tests/test_registry.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -143,7 +143,7 @@ Add to `tests/test_registry.py`:
 class TestFlashPrefetchSpeculativePromotionRegistry:
     def test_promoted_keys_in_experimental_raise(self):
         import pytest
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         for key in ("flash_prefetch", "flash_speculative",
                     "flash_speculative_draft_model", "flash_speculative_tokens"):
@@ -155,7 +155,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
                 )
 
     def test_prefetch_tuning_keys_still_allowed_in_experimental(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig.from_entry(
             {"hf_path": "Qwen/Qwen3-8B",
@@ -164,7 +164,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
         assert mc.experimental == {"flash_prefetch_io_threads": 8}
 
     def test_promoted_fields_top_level_resolve(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig.from_entry({
             "hf_path": "Qwen/Qwen3-8B",
@@ -180,7 +180,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
         assert rf.flash_speculative_tokens == 5
 
     def test_to_entry_round_trips_promoted_fields(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         entry = {
             "hf_path": "Qwen/Qwen3-8B",
@@ -199,7 +199,7 @@ Expected: FAIL (keys still in `PER_MODEL_EXPERIMENTAL_KEYS`; `ResolvedFlashConfi
 
 - [ ] **Step 3: Update the key sets**
 
-In `olmlx/engine/registry.py`, remove these 4 lines from `PER_MODEL_EXPERIMENTAL_KEYS` (~39, 45-47):
+In `applerum/engine/registry.py`, remove these 4 lines from `PER_MODEL_EXPERIMENTAL_KEYS` (~39, 45-47):
 
 ```python
         "flash_prefetch",
@@ -222,7 +222,7 @@ Add to `PROMOTED_EXPERIMENTAL_KEYS` (~70, after the flash_moe entries):
 
 - [ ] **Step 4: Extend `ResolvedFlashConfig`**
 
-In `olmlx/engine/registry.py`, append 4 defaulted fields to the `ResolvedFlashConfig` NamedTuple (~240) and update its docstring to mention prefetch + flash-speculative:
+In `applerum/engine/registry.py`, append 4 defaulted fields to the `ResolvedFlashConfig` NamedTuple (~240) and update its docstring to mention prefetch + flash-speculative:
 
 ```python
     enabled: bool
@@ -361,7 +361,7 @@ Expected: PASS
 - [ ] **Step 10: Commit**
 
 ```bash
-git add olmlx/engine/registry.py tests/test_registry.py
+git add applerum/engine/registry.py tests/test_registry.py
 git commit -m "feat(registry): per-model flash_prefetch + flash_speculative, promote keys (#275, #276)"
 ```
 
@@ -370,8 +370,8 @@ git commit -m "feat(registry): per-model flash_prefetch + flash_speculative, pro
 ## Task 3: Switch read sites in `model_manager.py` and `cli.py`
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py` (`_load_flash_model` body ~2832-2901, incompat guards ~3061/3121/3144)
-- Modify: `olmlx/cli.py` (~2379)
+- Modify: `applerum/engine/model_manager.py` (`_load_flash_model` body ~2832-2901, incompat guards ~3061/3121/3144)
+- Modify: `applerum/cli.py` (~2379)
 - Test: `tests/test_flash_speculative.py` (integration assertion)
 
 The promoted fields now arrive via the `flash_config: ResolvedFlashConfig` parameter that `_load_flash_model` already receives. The 4 prefetch *tuning* fields keep reading from `model_exp`.
@@ -382,8 +382,8 @@ Add to `tests/test_flash_speculative.py` (a pure-resolution assertion, no model 
 
 ```python
 def test_resolved_flash_carries_speculative_and_prefetch(monkeypatch):
-    from olmlx.config import settings
-    from olmlx.engine.registry import ModelConfig
+    from applerum.config import settings
+    from applerum.engine.registry import ModelConfig
 
     monkeypatch.setattr(settings, "flash_speculative", True, raising=False)
     monkeypatch.setattr(
@@ -406,7 +406,7 @@ Expected: FAIL only if Task 2 incomplete; if Task 2 done it PASSES (this guards 
 
 - [ ] **Step 3: Switch `_load_flash_model` read sites**
 
-In `olmlx/engine/model_manager.py`, change these reads (keep tuning knobs on `model_exp`):
+In `applerum/engine/model_manager.py`, change these reads (keep tuning knobs on `model_exp`):
 
 - ~2832: `prefetch=model_exp.flash_prefetch,` → `prefetch=flash_config.prefetch,`
 - ~2850: `if model_exp.flash_prefetch and lookahead_path.exists():` → `if flash_config.prefetch and lookahead_path.exists():`
@@ -419,11 +419,11 @@ Leave ~2833-2836 (`flash_prefetch_confidence_threshold`/`_min_neurons`/`_max_neu
 
 - [ ] **Step 4: Switch the incompat guards**
 
-In `olmlx/engine/model_manager.py`, the Flash-MoE / VLM / both-speculative guards read `model_exp.flash_speculative` (~3061, ~3121, ~3144). These guards receive the resolved config too — change each `model_exp.flash_speculative` to the resolved flash-speculative value. **Verify the available variable name in each guard's scope** (it may be `flash_config` or a `resolved`/`spec` local). Use `grep -n "flash_speculative" olmlx/engine/model_manager.py` and replace each `model_exp.flash_speculative` read with the in-scope `ResolvedFlashConfig.flash_speculative`. If `flash_config` is not in scope at a guard, thread it in or resolve via the `model_config` already present.
+In `applerum/engine/model_manager.py`, the Flash-MoE / VLM / both-speculative guards read `model_exp.flash_speculative` (~3061, ~3121, ~3144). These guards receive the resolved config too — change each `model_exp.flash_speculative` to the resolved flash-speculative value. **Verify the available variable name in each guard's scope** (it may be `flash_config` or a `resolved`/`spec` local). Use `grep -n "flash_speculative" applerum/engine/model_manager.py` and replace each `model_exp.flash_speculative` read with the in-scope `ResolvedFlashConfig.flash_speculative`. If `flash_config` is not in scope at a guard, thread it in or resolve via the `model_config` already present.
 
 - [ ] **Step 5: Switch the cli.py prepare read site**
 
-In `olmlx/cli.py:2379`: `train_lookahead=experimental.flash_prefetch,` → `train_lookahead=settings.flash_prefetch,`. Confirm `settings` is imported in that scope (`grep -n "^from olmlx.config import\|import settings" olmlx/cli.py`); add to the import if missing.
+In `applerum/cli.py:2379`: `train_lookahead=experimental.flash_prefetch,` → `train_lookahead=settings.flash_prefetch,`. Confirm `settings` is imported in that scope (`grep -n "^from applerum.config import\|import settings" applerum/cli.py`); add to the import if missing.
 
 - [ ] **Step 6: Run the flash test suites**
 
@@ -433,7 +433,7 @@ Expected: PASS (no regressions; new assertion passes).
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py olmlx/cli.py tests/test_flash_speculative.py
+git add applerum/engine/model_manager.py applerum/cli.py tests/test_flash_speculative.py
 git commit -m "refactor(flash): read promoted prefetch/speculative from resolved config (#275, #276)"
 ```
 
@@ -442,9 +442,9 @@ git commit -m "refactor(flash): read promoted prefetch/speculative from resolved
 ## Task 4: Legacy env-var forwarding shim
 
 **Files:**
-- Modify: `olmlx/config.py` (add shim near `surface_legacy_flash_moe_env` ~552)
-- Modify: `olmlx/cli.py` (import alias ~21; call in `_apply_serve_overrides` ~595; calls at ~1775/2127/2641 if those forward flash)
-- Modify: `olmlx/engine/distributed_worker.py` (~187, ~199)
+- Modify: `applerum/config.py` (add shim near `surface_legacy_flash_moe_env` ~552)
+- Modify: `applerum/cli.py` (import alias ~21; call in `_apply_serve_overrides` ~595; calls at ~1775/2127/2641 if those forward flash)
+- Modify: `applerum/engine/distributed_worker.py` (~187, ~199)
 - Test: `tests/test_cli.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -455,34 +455,34 @@ Add to `tests/test_cli.py`:
 class TestLegacyFlashPrefetchSpeculativeForwarding:
     def test_legacy_prefetch_speculative_forwarded(self, monkeypatch, caplog):
         import logging
-        from olmlx.config import settings, surface_legacy_flash_prefetch_speculative_env
+        from applerum.config import settings, surface_legacy_flash_prefetch_speculative_env
 
         for k in ("flash_prefetch", "flash_speculative",
                   "flash_speculative_draft_model", "flash_speculative_tokens"):
-            monkeypatch.delenv("OLMLX_" + k.upper(), raising=False)
+            monkeypatch.delenv("APPLERUM_" + k.upper(), raising=False)
         monkeypatch.setattr(settings, "flash_prefetch", False, raising=False)
         monkeypatch.setattr(settings, "flash_speculative", False, raising=False)
         monkeypatch.setattr(settings, "flash_speculative_draft_model", None, raising=False)
         monkeypatch.setattr(settings, "flash_speculative_tokens", 4, raising=False)
 
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_FLASH_PREFETCH", "true")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE", "true")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", "d/m")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS", "6")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_FLASH_PREFETCH", "true")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE", "true")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL", "d/m")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS", "6")
         with caplog.at_level(logging.WARNING):
             surface_legacy_flash_prefetch_speculative_env()
         assert settings.flash_prefetch is True
         assert settings.flash_speculative is True
         assert settings.flash_speculative_draft_model == "d/m"
         assert settings.flash_speculative_tokens == 6
-        assert "OLMLX_FLASH_SPECULATIVE" in caplog.text
+        assert "APPLERUM_FLASH_SPECULATIVE" in caplog.text
 
     def test_new_env_var_wins_over_legacy(self, monkeypatch):
-        from olmlx.config import settings, surface_legacy_flash_prefetch_speculative_env
+        from applerum.config import settings, surface_legacy_flash_prefetch_speculative_env
 
         monkeypatch.setattr(settings, "flash_speculative_tokens", 4, raising=False)
-        monkeypatch.setenv("OLMLX_FLASH_SPECULATIVE_TOKENS", "9")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS", "6")
+        monkeypatch.setenv("APPLERUM_FLASH_SPECULATIVE_TOKENS", "9")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS", "6")
         # New var already drove Settings to 9 via env; legacy must not clobber.
         monkeypatch.setattr(settings, "flash_speculative_tokens", 9, raising=False)
         surface_legacy_flash_prefetch_speculative_env()
@@ -496,40 +496,40 @@ Expected: FAIL (`surface_legacy_flash_prefetch_speculative_env` does not exist).
 
 - [ ] **Step 3: Add the shim (mirrors `surface_legacy_flash_moe_env`)**
 
-In `olmlx/config.py`, after `surface_legacy_flash_moe_env` (~570), add a forward table + function modeled on the flash_moe shim (which already handles shell + `.env` and the "new var wins / non-default not clobbered" semantics). Reuse `_legacy_flash_moe_values_in_dotenv`'s parsing by generalizing it, OR add a parallel `.env` reader; the simplest is to add a dedicated table and a `_forward_legacy_*` loop identical in shape to `_forward_legacy_flash_moe_env`:
+In `applerum/config.py`, after `surface_legacy_flash_moe_env` (~570), add a forward table + function modeled on the flash_moe shim (which already handles shell + `.env` and the "new var wins / non-default not clobbered" semantics). Reuse `_legacy_flash_moe_values_in_dotenv`'s parsing by generalizing it, OR add a parallel `.env` reader; the simplest is to add a dedicated table and a `_forward_legacy_*` loop identical in shape to `_forward_legacy_flash_moe_env`:
 
 ```python
 _DEPRECATED_FLASH_PREFETCH_SPECULATIVE_ENV_VARS = (
-    "OLMLX_EXPERIMENTAL_FLASH_PREFETCH",
-    "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE",
-    "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL",
-    "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS",
+    "APPLERUM_EXPERIMENTAL_FLASH_PREFETCH",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS",
 )
 
 _LEGACY_FLASH_PREFETCH_SPECULATIVE_FORWARD: tuple[
     tuple[str, str, str, Callable[[str], Any]], ...
 ] = (
     (
-        "OLMLX_EXPERIMENTAL_FLASH_PREFETCH",
-        "OLMLX_FLASH_PREFETCH",
+        "APPLERUM_EXPERIMENTAL_FLASH_PREFETCH",
+        "APPLERUM_FLASH_PREFETCH",
         "flash_prefetch",
         lambda v: v.strip().lower() in ("1", "true", "yes", "on"),
     ),
     (
-        "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE",
-        "OLMLX_FLASH_SPECULATIVE",
+        "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE",
+        "APPLERUM_FLASH_SPECULATIVE",
         "flash_speculative",
         lambda v: v.strip().lower() in ("1", "true", "yes", "on"),
     ),
     (
-        "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL",
-        "OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL",
+        "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL",
+        "APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL",
         "flash_speculative_draft_model",
         str,
     ),
     (
-        "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS",
-        "OLMLX_FLASH_SPECULATIVE_TOKENS",
+        "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS",
+        "APPLERUM_FLASH_SPECULATIVE_TOKENS",
         "flash_speculative_tokens",
         int,
     ),
@@ -537,14 +537,14 @@ _LEGACY_FLASH_PREFETCH_SPECULATIVE_FORWARD: tuple[
 
 
 def surface_legacy_flash_prefetch_speculative_env() -> None:
-    """Forward legacy ``OLMLX_EXPERIMENTAL_FLASH_PREFETCH`` /
-    ``OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE*`` to the promoted
-    ``OLMLX_FLASH_PREFETCH`` / ``OLMLX_FLASH_SPECULATIVE*`` names.
+    """Forward legacy ``APPLERUM_EXPERIMENTAL_FLASH_PREFETCH`` /
+    ``APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE*`` to the promoted
+    ``APPLERUM_FLASH_PREFETCH`` / ``APPLERUM_FLASH_SPECULATIVE*`` names.
 
     Same "new var wins, non-default not clobbered" semantics as
     ``surface_legacy_flash_moe_env``. The four prefetch *tuning* env vars
     (``..._PREFETCH_CONFIDENCE_THRESHOLD`` etc.) keep the experimental
-    prefix and pass through untouched. Lives in ``olmlx.config`` so the
+    prefix and pass through untouched. Lives in ``applerum.config`` so the
     distributed worker can reuse it without importing argparse/uvicorn.
     """
     dotenv_values = _legacy_values_in_dotenv(
@@ -558,9 +558,9 @@ def surface_legacy_flash_prefetch_speculative_env() -> None:
         return
     logger.warning(
         "Deprecated env vars detected: %s. They will be honoured for this "
-        "release but should be renamed to OLMLX_FLASH_PREFETCH, "
-        "OLMLX_FLASH_SPECULATIVE, OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL, "
-        "OLMLX_FLASH_SPECULATIVE_TOKENS.",
+        "release but should be renamed to APPLERUM_FLASH_PREFETCH, "
+        "APPLERUM_FLASH_SPECULATIVE, APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL, "
+        "APPLERUM_FLASH_SPECULATIVE_TOKENS.",
         ", ".join(stale),
     )
     for legacy, new, attr, parse in _LEGACY_FLASH_PREFETCH_SPECULATIVE_FORWARD:
@@ -588,7 +588,7 @@ duplicating the `.env` parser. Update the one caller in
 
 - [ ] **Step 4: Wire call sites**
 
-In `olmlx/cli.py`, add the import alias next to the others (~21):
+In `applerum/cli.py`, add the import alias next to the others (~21):
 
 ```python
     surface_legacy_flash_prefetch_speculative_env as _surface_legacy_flash_prefetch_speculative_env,
@@ -600,7 +600,7 @@ Call it in `_apply_serve_overrides` right after `_surface_legacy_flash_moe_env()
     _surface_legacy_flash_prefetch_speculative_env()
 ```
 
-In `olmlx/engine/distributed_worker.py`, add to the import block (~187) and call after `surface_legacy_flash_moe_env()` (~199):
+In `applerum/engine/distributed_worker.py`, add to the import block (~187) and call after `surface_legacy_flash_moe_env()` (~199):
 
 ```python
         surface_legacy_flash_prefetch_speculative_env,
@@ -609,7 +609,7 @@ In `olmlx/engine/distributed_worker.py`, add to the import block (~187) and call
     surface_legacy_flash_prefetch_speculative_env()
 ```
 
-(The other `_surface_legacy_flash_env()` call sites at cli.py ~1775/2127/2641 are `cmd_chat`/`cmd_config_show`/`cmd_flash_info`; add the new call alongside each so those commands see the promoted values too. Verify with `grep -n "_surface_legacy_flash_moe_env()" olmlx/cli.py` and add the new call next to every `_surface_legacy_flash_moe_env()`.)
+(The other `_surface_legacy_flash_env()` call sites at cli.py ~1775/2127/2641 are `cmd_chat`/`cmd_config_show`/`cmd_flash_info`; add the new call alongside each so those commands see the promoted values too. Verify with `grep -n "_surface_legacy_flash_moe_env()" applerum/cli.py` and add the new call next to every `_surface_legacy_flash_moe_env()`.)
 
 - [ ] **Step 5: Run tests**
 
@@ -624,16 +624,16 @@ Expected: PASS
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/config.py olmlx/cli.py olmlx/engine/distributed_worker.py tests/test_cli.py
+git add applerum/config.py applerum/cli.py applerum/engine/distributed_worker.py tests/test_cli.py
 git commit -m "feat(config): legacy env-var forwarding for promoted flash prefetch/speculative (#275, #276)"
 ```
 
 ---
 
-## Task 5: `olmlx serve` CLI flags
+## Task 5: `applerum serve` CLI flags
 
 **Files:**
-- Modify: `olmlx/cli.py` (argparse `serve_p` ~2785; `_apply_serve_overrides` ~620)
+- Modify: `applerum/cli.py` (argparse `serve_p` ~2785; `_apply_serve_overrides` ~620)
 - Test: `tests/test_cli.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -644,8 +644,8 @@ Add to `tests/test_cli.py`:
 class TestServeFlashPrefetchSpeculativeFlags:
     def test_flags_apply_to_settings(self, monkeypatch):
         import argparse
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "flash_speculative", False, raising=False)
         monkeypatch.setattr(settings, "flash_prefetch", False, raising=False)
@@ -671,7 +671,7 @@ Expected: FAIL (overrides not applied).
 
 - [ ] **Step 3: Add argparse flags**
 
-In `olmlx/cli.py`, after the `--flash` argument (~2785), add:
+In `applerum/cli.py`, after the `--flash` argument (~2785), add:
 
 ```python
     serve_p.add_argument(
@@ -679,14 +679,14 @@ In `olmlx/cli.py`, after the `--flash` argument (~2785), add:
         dest="flash_prefetch",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Enable Flash speculative neuron prefetch (overrides OLMLX_FLASH_PREFETCH).",
+        help="Enable Flash speculative neuron prefetch (overrides APPLERUM_FLASH_PREFETCH).",
     )
     serve_p.add_argument(
         "--flash-speculative",
         dest="flash_speculative",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Enable Flash + speculative decoding (overrides OLMLX_FLASH_SPECULATIVE).",
+        help="Enable Flash + speculative decoding (overrides APPLERUM_FLASH_SPECULATIVE).",
     )
     serve_p.add_argument(
         "--flash-speculative-draft-model",
@@ -706,7 +706,7 @@ In `olmlx/cli.py`, after the `--flash` argument (~2785), add:
 
 - [ ] **Step 4: Apply in `_apply_serve_overrides`**
 
-In `olmlx/cli.py`, after the `flash_flag` block (~620), add:
+In `applerum/cli.py`, after the `flash_flag` block (~620), add:
 
 ```python
     fs = getattr(args, "flash_speculative", None)
@@ -731,7 +731,7 @@ Expected: PASS
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/cli.py tests/test_cli.py
+git add applerum/cli.py tests/test_cli.py
 git commit -m "feat(cli): add --flash-prefetch / --flash-speculative serve flags (#275, #276)"
 ```
 
@@ -740,8 +740,8 @@ git commit -m "feat(cli): add --flash-prefetch / --flash-speculative serve flags
 ## Task 6: Tensor-only distributed (#273 pipeline decision)
 
 **Files:**
-- Modify: `olmlx/config.py` (`distributed_strategy` ~92)
-- Modify: `olmlx/cli.py` (hostfile strategy guard ~1240)
+- Modify: `applerum/config.py` (`distributed_strategy` ~92)
+- Modify: `applerum/cli.py` (hostfile strategy guard ~1240)
 - Test: `tests/test_config.py`, `tests/test_distributed.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -753,13 +753,13 @@ class TestDistributedTensorOnly:
     def test_pipeline_strategy_rejected(self):
         import pytest
         from pydantic import ValidationError
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         with pytest.raises(ValidationError):
             Settings(distributed_strategy="pipeline")
 
     def test_tensor_strategy_accepted(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         assert Settings(distributed_strategy="tensor").distributed_strategy == "tensor"
 ```
@@ -771,7 +771,7 @@ Expected: FAIL (`pipeline` currently accepted).
 
 - [ ] **Step 3: Narrow the literal**
 
-In `olmlx/config.py:92`:
+In `applerum/config.py:92`:
 
 ```python
     distributed_strategy: Literal["tensor"] = "tensor"
@@ -781,7 +781,7 @@ Add a comment above it: `# Distributed inference is tensor-only. The dormant pip
 
 - [ ] **Step 4: Harden the hostfile strategy guard**
 
-In `olmlx/cli.py:~1240`, the guard currently accepts `("tensor", "pipeline")`. Change it to reject `pipeline` with an actionable message:
+In `applerum/cli.py:~1240`, the guard currently accepts `("tensor", "pipeline")`. Change it to reject `pipeline` with an actionable message:
 
 ```python
     if strategy != "tensor":
@@ -794,7 +794,7 @@ In `olmlx/cli.py:~1240`, the guard currently accepts `("tensor", "pipeline")`. C
         sys.exit(1)
 ```
 
-(Confirm the exact surrounding code with `sed -n '1236,1246p' olmlx/cli.py` before editing; match the existing `print`/`sys.exit` style.)
+(Confirm the exact surrounding code with `sed -n '1236,1246p' applerum/cli.py` before editing; match the existing `print`/`sys.exit` style.)
 
 - [ ] **Step 5: Run tests**
 
@@ -804,7 +804,7 @@ Expected: PASS. If a `test_distributed.py` test constructs `distributed_strategy
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/config.py olmlx/cli.py tests/test_config.py tests/test_distributed.py
+git add applerum/config.py applerum/cli.py tests/test_config.py tests/test_distributed.py
 git commit -m "feat(distributed): make distributed_strategy tensor-only (#273)"
 ```
 
@@ -813,7 +813,7 @@ git commit -m "feat(distributed): make distributed_strategy tensor-only (#273)"
 ## Task 7: Bench scenario definitions
 
 **Files:**
-- Modify: `olmlx/bench/scenarios.py` (after the `speculative` scenario ~210)
+- Modify: `applerum/bench/scenarios.py` (after the `speculative` scenario ~210)
 - Test: `tests/test_bench_scenarios.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -822,17 +822,17 @@ Add to `tests/test_bench_scenarios.py`:
 
 ```python
 def test_flash_prefetch_and_speculative_scenarios_present():
-    from olmlx.bench.scenarios import SCENARIOS
+    from applerum.bench.scenarios import SCENARIOS
 
     names = {s.name for s in SCENARIOS}
     assert "flash+prefetch" in names
     assert "flash+spec" in names
 
     by_name = {s.name: s for s in SCENARIOS}
-    assert by_name["flash+prefetch"].env_overrides.get("OLMLX_FLASH") == "true"
-    assert by_name["flash+prefetch"].env_overrides.get("OLMLX_FLASH_PREFETCH") == "true"
-    assert by_name["flash+spec"].env_overrides.get("OLMLX_FLASH") == "true"
-    assert by_name["flash+spec"].env_overrides.get("OLMLX_FLASH_SPECULATIVE") == "true"
+    assert by_name["flash+prefetch"].env_overrides.get("APPLERUM_FLASH") == "true"
+    assert by_name["flash+prefetch"].env_overrides.get("APPLERUM_FLASH_PREFETCH") == "true"
+    assert by_name["flash+spec"].env_overrides.get("APPLERUM_FLASH") == "true"
+    assert by_name["flash+spec"].env_overrides.get("APPLERUM_FLASH_SPECULATIVE") == "true"
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -842,22 +842,22 @@ Expected: FAIL (scenarios absent).
 
 - [ ] **Step 3: Add the scenarios**
 
-In `olmlx/bench/scenarios.py`, after the `flash+tq4` / `speculative` scenarios (~199-208), add:
+In `applerum/bench/scenarios.py`, after the `flash+tq4` / `speculative` scenarios (~199-208), add:
 
 ```python
     Scenario(
         name="flash+prefetch",
         description="Flash inference + speculative neuron prefetch",
-        env_overrides={"OLMLX_FLASH": "true", "OLMLX_FLASH_PREFETCH": "true"},
+        env_overrides={"APPLERUM_FLASH": "true", "APPLERUM_FLASH_PREFETCH": "true"},
         should_skip=_requires_flash,
     ),
     Scenario(
         name="flash+spec",
         description=(
             "Flash inference + speculative decoding "
-            "(set OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL to a draft model HF path)"
+            "(set APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL to a draft model HF path)"
         ),
-        env_overrides={"OLMLX_FLASH": "true", "OLMLX_FLASH_SPECULATIVE": "true"},
+        env_overrides={"APPLERUM_FLASH": "true", "APPLERUM_FLASH_SPECULATIVE": "true"},
         should_skip=_requires_flash,
     ),
 ```
@@ -872,7 +872,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/bench/scenarios.py tests/test_bench_scenarios.py
+git add applerum/bench/scenarios.py tests/test_bench_scenarios.py
 git commit -m "bench: add flash+prefetch and flash+spec scenario definitions (#275, #276)"
 ```
 
@@ -889,20 +889,20 @@ No automated test — this is prose. Verify with `grep`.
 
 - [ ] **Step 1: README env-var table + example**
 
-In `README.md`, replace the four `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE*` / `OLMLX_EXPERIMENTAL_FLASH_PREFETCH` rows (~358-361) with promoted names:
+In `README.md`, replace the four `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE*` / `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH` rows (~358-361) with promoted names:
 
 ```
-| `OLMLX_FLASH_SPECULATIVE` | `false` | Enable speculative decoding with draft model (requires Flash) |
-| `OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL` | `None` | Draft model name or HuggingFace path |
-| `OLMLX_FLASH_SPECULATIVE_TOKENS` | `4` | Candidate tokens per speculative step |
-| `OLMLX_FLASH_PREFETCH` | `false` | Enable speculative neuron prefetching |
+| `APPLERUM_FLASH_SPECULATIVE` | `false` | Enable speculative decoding with draft model (requires Flash) |
+| `APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL` | `None` | Draft model name or HuggingFace path |
+| `APPLERUM_FLASH_SPECULATIVE_TOKENS` | `4` | Candidate tokens per speculative step |
+| `APPLERUM_FLASH_PREFETCH` | `false` | Enable speculative neuron prefetching |
 ```
 
-Update the example block (~485-486) `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE` → `OLMLX_FLASH_SPECULATIVE`, and the draft-model line similarly.
+Update the example block (~485-486) `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE` → `APPLERUM_FLASH_SPECULATIVE`, and the draft-model line similarly.
 
 - [ ] **Step 2: README — decision matrix + prefetch docs + migration**
 
-Add a short subsection near the Flash docs covering: when to use dense vs dense+spec vs flash vs flash+spec (4-row matrix); Path A (cross-layer) vs Path B (draft-informed) prefetch and when each fires; the `LookaheadBank` opt-in (trained when `OLMLX_FLASH_PREFETCH=true` during `olmlx flash prepare`); a migration note that `OLMLX_EXPERIMENTAL_FLASH_PREFETCH` / `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE*` are deprecated (honoured one release) and renamed to the `OLMLX_FLASH_*` names; note that the 4 prefetch tuning knobs remain under `OLMLX_EXPERIMENTAL_FLASH_PREFETCH_*`. Add/adjust the distributed section to state inference is **tensor-only**.
+Add a short subsection near the Flash docs covering: when to use dense vs dense+spec vs flash vs flash+spec (4-row matrix); Path A (cross-layer) vs Path B (draft-informed) prefetch and when each fires; the `LookaheadBank` opt-in (trained when `APPLERUM_FLASH_PREFETCH=true` during `applerum flash prepare`); a migration note that `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH` / `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE*` are deprecated (honoured one release) and renamed to the `APPLERUM_FLASH_*` names; note that the 4 prefetch tuning knobs remain under `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_*`. Add/adjust the distributed section to state inference is **tensor-only**.
 
 - [ ] **Step 3: USER_MANUAL renames**
 
@@ -910,7 +910,7 @@ In `docs/USER_MANUAL.md`, `grep -n "EXPERIMENTAL_FLASH_SPECULATIVE\|EXPERIMENTAL
 
 - [ ] **Step 4: CLAUDE.md**
 
-In `CLAUDE.md`: in the "Speculative prefetch (experimental)" entry, drop "experimental" from the promoted toggle's wording (note the toggle `OLMLX_FLASH_PREFETCH` is promoted; the 4 tuning knobs remain `OLMLX_EXPERIMENTAL_FLASH_PREFETCH_*`). In the Flash-speculative coverage (under "Speculative decoding" / `engine/flash/speculative.py`), note `OLMLX_FLASH_SPECULATIVE*` is now the supported surface. In the "Distributed inference" entry, add that it is tensor-only and the `pipeline` strategy literal was removed (dormant pipeline code retained).
+In `CLAUDE.md`: in the "Speculative prefetch (experimental)" entry, drop "experimental" from the promoted toggle's wording (note the toggle `APPLERUM_FLASH_PREFETCH` is promoted; the 4 tuning knobs remain `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_*`). In the Flash-speculative coverage (under "Speculative decoding" / `engine/flash/speculative.py`), note `APPLERUM_FLASH_SPECULATIVE*` is now the supported surface. In the "Distributed inference" entry, add that it is tensor-only and the `pipeline` strategy literal was removed (dormant pipeline code retained).
 
 - [ ] **Step 5: Verify renames landed**
 
@@ -937,17 +937,17 @@ Expected: PASS. Investigate any failure that touches config/registry/cli/flash/d
 
 - [ ] **Step 2: ruff (per user memory: always before push)**
 
-Run: `uv run ruff check olmlx tests && uv run ruff format olmlx tests`
+Run: `uv run ruff check applerum tests && uv run ruff format applerum tests`
 Expected: clean. Commit any formatting changes.
 
 - [ ] **Step 3: Sanity-check the CLI help renders the new flags**
 
-Run: `uv run olmlx serve --help`
+Run: `uv run applerum serve --help`
 Expected: shows `--flash-prefetch`, `--flash-speculative`, `--flash-speculative-draft-model`, `--flash-speculative-tokens`.
 
 - [ ] **Step 4: Confirm no stray live references to old env names in code**
 
-Run: `grep -rn "EXPERIMENTAL_FLASH_PREFETCH\b\|EXPERIMENTAL_FLASH_SPECULATIVE" olmlx/ | grep -v "config.py"`
+Run: `grep -rn "EXPERIMENTAL_FLASH_PREFETCH\b\|EXPERIMENTAL_FLASH_SPECULATIVE" applerum/ | grep -v "config.py"`
 Expected: empty (only the shim in config.py references the legacy names).
 
 - [ ] **Step 5: Push and open PR**

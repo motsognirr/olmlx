@@ -4,7 +4,7 @@
 
 **Goal:** Enable prompt caching and grammar-constrained decoding on the VLM (image) inference path, give non-streaming VLM correct token counts, and document the speculative-on-VLM decision — closing #429.
 
-**Architecture:** mlx_vlm 0.4.4 natively supports `prompt_cache`, `logits_processors`, and a `PromptCacheState` cross-turn reuse mechanism. We lift olmlx's stale gates, add a tiny per-`cache_id` LRU of `PromptCacheState` objects (`VlmPromptCacheStore`, modeled on the speculative `_SpecCacheStore`), delete the image-dropping `input_ids` hack, and switch the non-streaming VLM path from `mlx_vlm.generate` to draining `mlx_vlm.stream_generate`.
+**Architecture:** mlx_vlm 0.4.4 natively supports `prompt_cache`, `logits_processors`, and a `PromptCacheState` cross-turn reuse mechanism. We lift applerum's stale gates, add a tiny per-`cache_id` LRU of `PromptCacheState` objects (`VlmPromptCacheStore`, modeled on the speculative `_SpecCacheStore`), delete the image-dropping `input_ids` hack, and switch the non-streaming VLM path from `mlx_vlm.generate` to draining `mlx_vlm.stream_generate`.
 
 **Tech Stack:** Python 3.11, MLX, mlx_vlm 0.4.4, FastAPI, pydantic-settings, pytest.
 
@@ -14,10 +14,10 @@
 
 ## File Structure
 
-- `olmlx/config.py` — new `vlm_prompt_cache_slots` setting.
-- `olmlx/engine/prompt_cache/vlm_state.py` — **new**: `VlmPromptCacheStore` (LRU of `cache_id → PromptCacheState`).
-- `olmlx/engine/model_manager.py` — new `LoadedModel.vlm_prompt_cache_store` field; create it for VLMs; clear on unload.
-- `olmlx/engine/inference.py` — lift grammar gate; extend `_resolve_model_vocab_size` for VLM; `_setup_vlm_prompt_cache` helper; remove `input_ids` hack; VLM cache branch in `_stream_completion`/`_full_completion`; `use_prompt_cache` gate; non-streaming VLM drain.
+- `applerum/config.py` — new `vlm_prompt_cache_slots` setting.
+- `applerum/engine/prompt_cache/vlm_state.py` — **new**: `VlmPromptCacheStore` (LRU of `cache_id → PromptCacheState`).
+- `applerum/engine/model_manager.py` — new `LoadedModel.vlm_prompt_cache_store` field; create it for VLMs; clear on unload.
+- `applerum/engine/inference.py` — lift grammar gate; extend `_resolve_model_vocab_size` for VLM; `_setup_vlm_prompt_cache` helper; remove `input_ids` hack; VLM cache branch in `_stream_completion`/`_full_completion`; `use_prompt_cache` gate; non-streaming VLM drain.
 - `tests/engine/test_vlm_prompt_cache_store.py` — **new**: unit tests for the store (mocked, no model).
 - `tests/engine/test_grammar_vlm_vocab.py` — **new**: unit test for VLM vocab resolution (mocked).
 - `tests/live/test_vlm_cache_grammar.py` — **new**: real_model live tests (grammar, cache reuse, token counts, image-drop regression).
@@ -28,12 +28,12 @@
 ## Task 1: Config knob `vlm_prompt_cache_slots`
 
 **Files:**
-- Modify: `olmlx/config.py` (after the `prompt_cache: bool = True` field, ~line 114)
+- Modify: `applerum/config.py` (after the `prompt_cache: bool = True` field, ~line 114)
 - Test: `tests/engine/test_vlm_prompt_cache_store.py` (created in Task 2 covers the default indirectly; no separate config test needed)
 
 - [ ] **Step 1: Add the setting**
 
-In `olmlx/config.py`, immediately after the `prompt_cache: bool = True` line (~line 114), add:
+In `applerum/config.py`, immediately after the `prompt_cache: bool = True` line (~line 114), add:
 
 ```python
     # Number of per-cache_id VLM KV-cache slots retained for cross-turn image-prefix
@@ -44,19 +44,19 @@ In `olmlx/config.py`, immediately after the `prompt_cache: bool = True` line (~l
 
 - [ ] **Step 2: Verify it loads**
 
-Run: `uv run python -c "from olmlx.config import settings; print(settings.vlm_prompt_cache_slots)"`
+Run: `uv run python -c "from applerum.config import settings; print(settings.vlm_prompt_cache_slots)"`
 Expected: `2`
 
 - [ ] **Step 3: Verify env override**
 
-Run: `OLMLX_VLM_PROMPT_CACHE_SLOTS=0 uv run python -c "from olmlx.config import settings; print(settings.vlm_prompt_cache_slots)"`
+Run: `APPLERUM_VLM_PROMPT_CACHE_SLOTS=0 uv run python -c "from applerum.config import settings; print(settings.vlm_prompt_cache_slots)"`
 Expected: `0`
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add olmlx/config.py
-git commit -m "feat(config): add OLMLX_VLM_PROMPT_CACHE_SLOTS (#429)"
+git add applerum/config.py
+git commit -m "feat(config): add APPLERUM_VLM_PROMPT_CACHE_SLOTS (#429)"
 ```
 
 ---
@@ -66,7 +66,7 @@ git commit -m "feat(config): add OLMLX_VLM_PROMPT_CACHE_SLOTS (#429)"
 A tiny LRU keyed by `cache_id`, holding `mlx_vlm.generate.PromptCacheState` objects. Modeled on `_SpecCacheStore` (capacity, `enabled()`, kill switch).
 
 **Files:**
-- Create: `olmlx/engine/prompt_cache/vlm_state.py`
+- Create: `applerum/engine/prompt_cache/vlm_state.py`
 - Test: `tests/engine/test_vlm_prompt_cache_store.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -76,7 +76,7 @@ Create `tests/engine/test_vlm_prompt_cache_store.py`:
 ```python
 """Unit tests for VlmPromptCacheStore (#429). No real model required."""
 
-from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
 
 class _FakeState:
@@ -161,11 +161,11 @@ def test_metrics_counters():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/engine/test_vlm_prompt_cache_store.py -q`
-Expected: FAIL — `ModuleNotFoundError: No module named 'olmlx.engine.prompt_cache.vlm_state'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'applerum.engine.prompt_cache.vlm_state'`
 
 - [ ] **Step 3: Write the implementation**
 
-Create `olmlx/engine/prompt_cache/vlm_state.py`:
+Create `applerum/engine/prompt_cache/vlm_state.py`:
 
 ```python
 """Per-cache_id LRU of mlx_vlm PromptCacheState objects for VLM prompt caching.
@@ -180,7 +180,7 @@ many ``PromptCacheState`` lineages are retained, keyed by the request's
 
 Mirrors the speculative ``_SpecCacheStore`` ergonomics: all inference is
 serialized under the inference lock, so no internal locking is needed;
-``capacity == 0`` is the kill switch (``OLMLX_VLM_PROMPT_CACHE_SLOTS=0``).
+``capacity == 0`` is the kill switch (``APPLERUM_VLM_PROMPT_CACHE_SLOTS=0``).
 
 v1 limits (documented in CLAUDE.md): in-memory only — no radix-takeover, no
 disk spill, no KV-quant.  At the small default slot count, keying on
@@ -260,7 +260,7 @@ Expected: PASS (7 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/vlm_state.py tests/engine/test_vlm_prompt_cache_store.py
+git add applerum/engine/prompt_cache/vlm_state.py tests/engine/test_vlm_prompt_cache_store.py
 git commit -m "feat(prompt_cache): VlmPromptCacheStore LRU for VLM KV reuse (#429)"
 ```
 
@@ -269,11 +269,11 @@ git commit -m "feat(prompt_cache): VlmPromptCacheStore LRU for VLM KV reuse (#42
 ## Task 3: Wire the store onto `LoadedModel`
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py` — `LoadedModel` dataclass (~line 490) and `__post_init__` (~line 533); unload clear (~line 773).
+- Modify: `applerum/engine/model_manager.py` — `LoadedModel` dataclass (~line 490) and `__post_init__` (~line 533); unload clear (~line 773).
 
 - [ ] **Step 1: Add the field**
 
-In `olmlx/engine/model_manager.py`, in the `LoadedModel` dataclass, immediately after the `prompt_cache_store` field (~line 490), add:
+In `applerum/engine/model_manager.py`, in the `LoadedModel` dataclass, immediately after the `prompt_cache_store` field (~line 490), add:
 
 ```python
     # Per-cache_id LRU of mlx_vlm PromptCacheState objects for cross-turn
@@ -289,7 +289,7 @@ In `__post_init__` (~line 533), after the existing `if self.prompt_cache_store i
 
 ```python
         if self.is_vlm and self.vlm_prompt_cache_store is None:
-            from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+            from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
             self.vlm_prompt_cache_store = VlmPromptCacheStore(
                 capacity=settings.vlm_prompt_cache_slots
@@ -321,7 +321,7 @@ Immediately after that block, add:
 Run:
 ```bash
 uv run python -c "
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine.model_manager import LoadedModel
 lm = LoadedModel(name='x', hf_path='x', model=object(), tokenizer=object(), is_vlm=True)
 print('store:', type(lm.vlm_prompt_cache_store).__name__, 'cap:', lm.vlm_prompt_cache_store.capacity)
 lm2 = LoadedModel(name='y', hf_path='y', model=object(), tokenizer=object(), is_vlm=False)
@@ -337,7 +337,7 @@ non-vlm store: None
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py
+git add applerum/engine/model_manager.py
 git commit -m "feat(model_manager): own VlmPromptCacheStore per VLM (#429)"
 ```
 
@@ -346,7 +346,7 @@ git commit -m "feat(model_manager): own VlmPromptCacheStore per VLM (#429)"
 ## Task 4: Grammar on VLM — lift gate + VLM vocab resolution
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` — `_resolve_model_vocab_size` (~line 76–114) and `_install_grammar_processor` (~line 138).
+- Modify: `applerum/engine/inference.py` — `_resolve_model_vocab_size` (~line 76–114) and `_install_grammar_processor` (~line 138).
 - Test: `tests/engine/test_grammar_vlm_vocab.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -358,7 +358,7 @@ Create `tests/engine/test_grammar_vlm_vocab.py`:
 
 import types
 
-from olmlx.engine.inference import _resolve_model_vocab_size
+from applerum.engine.inference import _resolve_model_vocab_size
 
 
 class _Weight:
@@ -395,7 +395,7 @@ Expected: FAIL on `test_resolves_vocab_under_language_model_for_vlm` (returns `N
 
 - [ ] **Step 3: Extend `_resolve_model_vocab_size`**
 
-In `olmlx/engine/inference.py`, the current loop owner tuple is:
+In `applerum/engine/inference.py`, the current loop owner tuple is:
 
 ```python
     for attr in ("lm_head", "embed_tokens"):
@@ -436,7 +436,7 @@ Update the function docstring (~lines 126–135): remove the sentence claiming V
 
     Returns ``True`` when grammar is active for the request. Works for both
     text and VLM models — mlx_vlm's ``generate_step`` accepts
-    ``logits_processors`` and olmlx forwards ``gen_kwargs`` to it (#429).
+    ``logits_processors`` and applerum forwards ``gen_kwargs`` to it (#429).
     Distributed mode is still rejected: workers don't receive the processor
     over the sideband and would diverge from rank-0. Tool-use requests are
     rejected: the JSON grammar masks the format-specific tool-call tokens
@@ -459,7 +459,7 @@ Expected: PASS (no new failures)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/engine/test_grammar_vlm_vocab.py
+git add applerum/engine/inference.py tests/engine/test_grammar_vlm_vocab.py
 git commit -m "feat(grammar): support VLM via logits_processors + language_model vocab (#429)"
 ```
 
@@ -468,11 +468,11 @@ git commit -m "feat(grammar): support VLM via logits_processors + language_model
 ## Task 5: `_setup_vlm_prompt_cache` helper + remove the `input_ids` hack
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` — add helper near `_setup_prompt_cache` (~line 2862); remove VLM `input_ids` branches inside `_setup_prompt_cache` (~lines 3065–3066, 3091–3092).
+- Modify: `applerum/engine/inference.py` — add helper near `_setup_prompt_cache` (~line 2862); remove VLM `input_ids` branches inside `_setup_prompt_cache` (~lines 3065–3066, 3091–3092).
 
 - [ ] **Step 1: Add the `_setup_vlm_prompt_cache` helper**
 
-In `olmlx/engine/inference.py`, immediately **before** `async def _setup_prompt_cache(` (~line 2862), add:
+In `applerum/engine/inference.py`, immediately **before** `async def _setup_prompt_cache(` (~line 2862), add:
 
 ```python
 def _setup_vlm_prompt_cache(
@@ -577,7 +577,7 @@ Expected: PASS (no new failures; the text path is unchanged).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py
+git add applerum/engine/inference.py
 git commit -m "feat(inference): _setup_vlm_prompt_cache; drop image-dropping input_ids hack (#429)"
 ```
 
@@ -586,7 +586,7 @@ git commit -m "feat(inference): _setup_vlm_prompt_cache; drop image-dropping inp
 ## Task 6: Wire the VLM cache branch + open the gate
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` — `use_prompt_cache` gate (~line 4506); VLM branch in `_stream_completion` cache setup (~line 3489); VLM branch in `_full_completion` cache setup (~line 3952).
+- Modify: `applerum/engine/inference.py` — `use_prompt_cache` gate (~line 4506); VLM branch in `_stream_completion` cache setup (~line 3489); VLM branch in `_full_completion` cache setup (~line 3952).
 
 - [ ] **Step 1: Open the `use_prompt_cache` gate for VLM**
 
@@ -749,7 +749,7 @@ reading the call site — it stays unchanged.
 
 - [ ] **Step 5: Surface VLM reuse on `/api/ps`**
 
-In `olmlx/routers/status.py`, find where `cache_metrics` is populated (~lines 67–70):
+In `applerum/routers/status.py`, find where `cache_metrics` is populated (~lines 67–70):
 
 ```python
         cache_metrics: dict[str, int] = {}
@@ -775,7 +775,7 @@ Expected: PASS (text path unchanged; VLM branches only execute under real_model)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/inference.py olmlx/routers/status.py
+git add applerum/engine/inference.py applerum/routers/status.py
 git commit -m "feat(inference): route VLM prompt caching through PromptCacheState (#429)"
 ```
 
@@ -788,7 +788,7 @@ Switching from `mlx_vlm.generate` (returns a bare `str`, discards counts) to dra
 > **Discrepancy to resolve here:** the comment at `inference.py:4102-4104` claims non-streaming VLM token counts "stay 0", but the committed live test `test_ollama_vlm_tools_with_image_produces_tool_call` asserts `prompt_eval_count > 200`. The token-count live test in Task 8 establishes the actual pre-change behavior; this change makes the counts correct regardless.
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` — both VLM `mlx_vlm.generate(...)` call sites in `_full_completion_inner` (~lines 4097–4115 and ~4148–4161).
+- Modify: `applerum/engine/inference.py` — both VLM `mlx_vlm.generate(...)` call sites in `_full_completion_inner` (~lines 4097–4115 and ~4148–4161).
 
 - [ ] **Step 1: Replace the `lm.is_vlm and images` branch**
 
@@ -897,7 +897,7 @@ Replace with:
 
 Confirm `_full_completion_inner`'s post-generation block (~lines 4220–4230) unpacks a `(gen_result, full_text)` tuple and reads `result.prompt_tokens` / `result.generation_tokens`. It does — no change needed. Run a syntax/import smoke:
 
-Run: `uv run python -c "import olmlx.engine.inference"`
+Run: `uv run python -c "import applerum.engine.inference"`
 Expected: no error.
 
 - [ ] **Step 4: Run the inference suite for regressions**
@@ -908,7 +908,7 @@ Expected: PASS (mocked VLM paths, if any, still work; real VLM exercised in Task
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py
+git add applerum/engine/inference.py
 git commit -m "feat(inference): non-streaming VLM drains stream_generate for counts + cache (#429)"
 ```
 
@@ -945,13 +945,13 @@ import json
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 VLM_MODEL = "mlx-community/gemma-4-26B-A4B-it-4bit"
 
 
 def _model_present() -> bool:
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return (settings.models_dir / _safe_dir_name(VLM_MODEL) / "config.json").exists()
 
@@ -977,18 +977,18 @@ def _png_data_uri_with_number(text: str = "42") -> str:
 
 async def _make_client(tmp_path, monkeypatch):
     """Build a real app + ModelManager over the real model store. Caller sets
-    OLMLX_VLM_PROMPT_CACHE_SLOTS via monkeypatch.setenv BEFORE calling this so
+    APPLERUM_VLM_PROMPT_CACHE_SLOTS via monkeypatch.setenv BEFORE calling this so
     the loaded model's VlmPromptCacheStore picks up the chosen capacity."""
     models_config = tmp_path / "models.json"
     models_config.write_text(json.dumps({}))
     aliases_path = tmp_path / "aliases.json"
     aliases_path.write_text("{}")
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", models_config)
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -997,7 +997,7 @@ async def _make_client(tmp_path, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry
@@ -1014,7 +1014,7 @@ async def _make_client(tmp_path, monkeypatch):
 @pytest.fixture
 async def live_client(tmp_path, monkeypatch):
     """Default client with VLM caching enabled (slots=2)."""
-    monkeypatch.setattr("olmlx.config.settings.vlm_prompt_cache_slots", 2)
+    monkeypatch.setattr("applerum.config.settings.vlm_prompt_cache_slots", 2)
     client, manager = await _make_client(tmp_path, monkeypatch)
     async with client:
         yield client
@@ -1111,7 +1111,7 @@ async def _ask(client, messages, cache_id):
             "temperature": 0,
             "stream": False,
         },
-        # cache_id is supplied via the x-cache-id header (olmlx/routers/openai.py).
+        # cache_id is supplied via the x-cache-id header (applerum/routers/openai.py).
         headers={"x-cache-id": cache_id},
         timeout=600,
     )
@@ -1142,7 +1142,7 @@ async def test_cached_and_uncached_outputs_match(tmp_path, monkeypatch):
     equals output with caching OFF (slots=0). Two independently-built clients so
     each model's VlmPromptCacheStore is created with the intended capacity."""
     # Caching ON.
-    monkeypatch.setattr("olmlx.config.settings.vlm_prompt_cache_slots", 2)
+    monkeypatch.setattr("applerum.config.settings.vlm_prompt_cache_slots", 2)
     client_on, manager_on = await _make_client(tmp_path, monkeypatch)
     async with client_on:
         cached = [
@@ -1154,7 +1154,7 @@ async def test_cached_and_uncached_outputs_match(tmp_path, monkeypatch):
     await manager_on.stop()
 
     # Caching OFF (slots=0): store disabled, fresh prefill every turn.
-    monkeypatch.setattr("olmlx.config.settings.vlm_prompt_cache_slots", 0)
+    monkeypatch.setattr("applerum.config.settings.vlm_prompt_cache_slots", 0)
     off_dir = tmp_path / "off"
     off_dir.mkdir()
     client_off, manager_off = await _make_client(off_dir, monkeypatch)
@@ -1199,7 +1199,7 @@ git commit -m "test(vlm): live cache + grammar + token-count coverage (#429)"
 In `CLAUDE.md`, find the **Structured outputs** bullet that ends with "VLM, distributed, and speculative paths skip with a warning". Update it to state that VLM is now supported:
 
 ```
-- **Structured outputs** (`engine/grammar.py`): … Compiled grammars cached per (tokenizer-id, spec-hash). **VLM now supported** (#429): mlx_vlm's `generate_step` accepts `logits_processors`, which olmlx forwards via `gen_kwargs`; `_resolve_model_vocab_size` descends into `model.language_model` to size the bitmask. Distributed and (non-VLM) speculative paths still skip with a warning — `logits_processors` isn't threaded through them.
+- **Structured outputs** (`engine/grammar.py`): … Compiled grammars cached per (tokenizer-id, spec-hash). **VLM now supported** (#429): mlx_vlm's `generate_step` accepts `logits_processors`, which applerum forwards via `gen_kwargs`; `_resolve_model_vocab_size` descends into `model.language_model` to size the bitmask. Distributed and (non-VLM) speculative paths still skip with a warning — `logits_processors` isn't threaded through them.
 ```
 
 - [ ] **Step 2: Update the prompt-caching note**
@@ -1207,7 +1207,7 @@ In `CLAUDE.md`, find the **Structured outputs** bullet that ends with "VLM, dist
 Find the **Prompt caching** bullet ("non-streaming VLM gated off (`mlx_vlm.generate` doesn't accept `prompt_cache`)") and replace that clause with the new VLM design:
 
 ```
-- **VLM prompt caching** (#429): both streaming and non-streaming VLM requests reuse the image-prefix KV across turns via mlx_vlm's native `PromptCacheState`, held in a per-`cache_id` LRU (`VlmPromptCacheStore`, `engine/prompt_cache/vlm_state.py`, `OLMLX_VLM_PROMPT_CACHE_SLOTS`, default 2, 0=off). mlx_vlm owns prefix matching / cache trimming / image-in-prefix detection and updates the state post-generation; olmlx only fetch-or-creates the state and reports approximate read/creation counts. Non-streaming VLM drains `mlx_vlm.stream_generate` (not `generate`) so `prompt_cache_state` + `logits_processors` thread through and token counts are real. **v1 limits:** in-memory only — no radix-takeover, no disk spill, no KV-quant for VLM; distributed VLM out of scope. The old text-path `input_ids` VLM hack (which silently dropped images on fresh requests) is removed.
+- **VLM prompt caching** (#429): both streaming and non-streaming VLM requests reuse the image-prefix KV across turns via mlx_vlm's native `PromptCacheState`, held in a per-`cache_id` LRU (`VlmPromptCacheStore`, `engine/prompt_cache/vlm_state.py`, `APPLERUM_VLM_PROMPT_CACHE_SLOTS`, default 2, 0=off). mlx_vlm owns prefix matching / cache trimming / image-in-prefix detection and updates the state post-generation; applerum only fetch-or-creates the state and reports approximate read/creation counts. Non-streaming VLM drains `mlx_vlm.stream_generate` (not `generate`) so `prompt_cache_state` + `logits_processors` thread through and token counts are real. **v1 limits:** in-memory only — no radix-takeover, no disk spill, no KV-quant for VLM; distributed VLM out of scope. The old text-path `input_ids` VLM hack (which silently dropped images on fresh requests) is removed.
 ```
 
 - [ ] **Step 3: Add the speculative-on-VLM decision (acceptance criterion 3)**
@@ -1238,7 +1238,7 @@ git commit -m "docs(claude-md): VLM prompt cache + grammar supported; speculativ
 
 - [ ] **Run the full non-real-model suite**
 
-Run: `uv run ruff check olmlx tests && uv run ruff format --check olmlx tests && uv run pytest -q -m "not real_model"`
+Run: `uv run ruff check applerum tests && uv run ruff format --check applerum tests && uv run pytest -q -m "not real_model"`
 Expected: lint clean, format clean, tests PASS (modulo the known full-suite SIGABRT flake — re-run targeted suites if it trips).
 
 - [ ] **Run the VLM live suite (machine with the model)**

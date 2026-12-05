@@ -1,4 +1,4 @@
-"""Unit tests for convert_to_mlx() in olmlx.engine.awq_gptq_converter."""
+"""Unit tests for convert_to_mlx() in applerum.engine.awq_gptq_converter."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from olmlx.engine.awq_gptq_converter import (
+from applerum.engine.awq_gptq_converter import (
     convert_to_mlx,
     converting_marker,
 )

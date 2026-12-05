@@ -27,8 +27,8 @@ def _run_in_thread(fn):
 
 
 def _make_cache(key_bits=4, value_bits=2, head_dim=128, layer=0):
-    from olmlx.engine.kvarn import KVarNRotation
-    from olmlx.engine.kvarn_cache import KVarNKVCache
+    from applerum.engine.kvarn import KVarNRotation
+    from applerum.engine.kvarn_cache import KVarNKVCache
 
     return KVarNKVCache(
         key_bits=key_bits,
@@ -56,7 +56,7 @@ class TestParseKvarnBits:
         ],
     )
     def test_valid(self, spec, expected):
-        from olmlx.engine.kvarn import parse_kvarn_bits
+        from applerum.engine.kvarn import parse_kvarn_bits
 
         assert parse_kvarn_bits(spec) == expected
 
@@ -77,7 +77,7 @@ class TestParseKvarnBits:
         ],
     )
     def test_invalid(self, spec):
-        from olmlx.engine.kvarn import parse_kvarn_bits
+        from applerum.engine.kvarn import parse_kvarn_bits
 
         with pytest.raises(ValueError):
             parse_kvarn_bits(spec)
@@ -86,31 +86,31 @@ class TestParseKvarnBits:
 class TestKvarnConfigValidation:
     @pytest.mark.parametrize("v", ["kvarn:k4v2", "kvarn:k2v4", "kvarn:4", "kvarn:2"])
     def test_accepted(self, v):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format(v) == v
 
     @pytest.mark.parametrize("v", ["kvarn:k4v3", "kvarn:8", "kvarn:", "kvarn"])
     def test_rejected(self, v):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         with pytest.raises(ValueError):
             validate_kv_cache_quant_format(v)
 
     def test_settings_env(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "kvarn:k4v2")
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "kvarn:k4v2")
         assert Settings(_env_file=None).kv_cache_quant == "kvarn:k4v2"
 
     def test_existing_methods_still_valid(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         for v in ("turboquant:2", "spectral:4", "shard:8"):
             assert validate_kv_cache_quant_format(v) == v
 
     def test_parse_kv_cache_quant_kv(self):
-        from olmlx.engine.kv_budget import _parse_kv_cache_quant_kv
+        from applerum.engine.kv_budget import _parse_kv_cache_quant_kv
 
         assert _parse_kv_cache_quant_kv("kvarn:k4v2") == ("kvarn", 4, 2)
         assert _parse_kv_cache_quant_kv("kvarn:4") == ("kvarn", 4, 4)
@@ -128,14 +128,14 @@ class TestChooseTile:
         [(128, 128), (64, 64), (256, 128), (512, 128), (96, 32), (80, 16), (72, None)],
     )
     def test_choose_tile(self, head_dim, tile):
-        from olmlx.engine.kvarn import choose_tile
+        from applerum.engine.kvarn import choose_tile
 
         assert choose_tile(head_dim) == tile
 
 
 class TestKVarNRotation:
     def test_orthogonal(self):
-        from olmlx.engine.kvarn import KVarNRotation
+        from applerum.engine.kvarn import KVarNRotation
 
         rot = KVarNRotation(head_dim=128, seed=0)
         m = rot.dense_matrix()
@@ -143,7 +143,7 @@ class TestKVarNRotation:
 
     def test_block_diagonal_tiles(self):
         """head_dim=256 → two independent 128-wide Hadamard tiles."""
-        from olmlx.engine.kvarn import KVarNRotation
+        from applerum.engine.kvarn import KVarNRotation
 
         rot = KVarNRotation(head_dim=256, seed=0)
         assert rot.tile == 128
@@ -155,7 +155,7 @@ class TestKVarNRotation:
         np.testing.assert_allclose(block, 1 / np.sqrt(128), rtol=1e-6)
 
     def test_seed_deterministic_and_distinct(self):
-        from olmlx.engine.kvarn import KVarNRotation
+        from applerum.engine.kvarn import KVarNRotation
 
         a = KVarNRotation(head_dim=64, seed=3).dense_matrix()
         b = KVarNRotation(head_dim=64, seed=3).dense_matrix()
@@ -164,7 +164,7 @@ class TestKVarNRotation:
         assert not np.array_equal(a, c)
 
     def test_unsupported_head_dim_raises(self):
-        from olmlx.engine.kvarn import KVarNRotation
+        from applerum.engine.kvarn import KVarNRotation
 
         with pytest.raises(ValueError, match="head_dim"):
             KVarNRotation(head_dim=72, seed=0)
@@ -172,7 +172,7 @@ class TestKVarNRotation:
     def test_eval_safe_from_other_thread(self):
         """Built on the event-loop thread, used on the generation worker
         (mlx thread-local streams, #499): must be materialized leaves."""
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_quantize
+        from applerum.engine.kvarn import KVarNRotation, kvarn_quantize
 
         built = _run_in_thread(lambda: KVarNRotation(head_dim=64, seed=1))
         rot = built["value"]
@@ -199,7 +199,11 @@ def _norms(x):
 class TestQuantizeDequantize:
     @pytest.mark.parametrize("bits", [2, 4])
     def test_shapes(self, bits):
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         rot = KVarNRotation(head_dim=128, seed=0)
         x = mx.random.normal((1, 4, 7, 128))
@@ -213,7 +217,7 @@ class TestQuantizeDequantize:
         assert out.dtype == mx.float16
 
     def test_stats_per_tile(self):
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_quantize
+        from applerum.engine.kvarn import KVarNRotation, kvarn_quantize
 
         rot = KVarNRotation(head_dim=96, seed=0)  # tile 32 → 3 tiles
         _, stats = kvarn_quantize(mx.random.normal((1, 1, 3, 96)), rot, bits=2)
@@ -223,7 +227,11 @@ class TestQuantizeDequantize:
     def test_norm_preserved_per_token(self, bits):
         """The headline property: per-token magnitude survives quantization
         (variance-normalized scale), even for wildly different token scales."""
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         mx.random.seed(0)
         rot = KVarNRotation(head_dim=128, seed=0)
@@ -236,8 +244,12 @@ class TestQuantizeDequantize:
     def test_turboquant_shrinks_where_kvarn_does_not(self):
         """Documents the motivation: Lloyd-Max reconstruction is biased toward
         smaller magnitudes; KVarN's scale undoes that bias."""
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
-        from olmlx.engine.turboquant import (
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
+        from applerum.engine.turboquant import (
             TurboQuantRotation,
             turboquant_dequantize,
             turboquant_quantize,
@@ -260,7 +272,11 @@ class TestQuantizeDequantize:
 
     @pytest.mark.parametrize("bits,min_cos", [(2, 0.9), (4, 0.99)])
     def test_reconstruction_quality(self, bits, min_cos):
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         mx.random.seed(2)
         rot = KVarNRotation(head_dim=128, seed=0)
@@ -274,7 +290,11 @@ class TestQuantizeDequantize:
         assert float(np.mean(cos)) > min_cos
 
     def test_4bit_better_than_2bit(self):
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         mx.random.seed(3)
         rot = KVarNRotation(head_dim=128, seed=0)
@@ -288,7 +308,11 @@ class TestQuantizeDequantize:
     def test_outlier_channel_handled(self):
         """A massive outlier channel (typical of keys) is spread by the
         Hadamard rotation instead of crushing the other coordinates."""
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         mx.random.seed(4)
         rot = KVarNRotation(head_dim=128, seed=0)
@@ -303,7 +327,11 @@ class TestQuantizeDequantize:
     @pytest.mark.parametrize("head_dim", [128, 256, 96])
     def test_tiled_rotation_matches_dense(self, head_dim):
         """The tile-wise kernels implement exactly x @ R.T / y @ R."""
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         mx.random.seed(5)
         rot = KVarNRotation(head_dim=head_dim, seed=7)
@@ -328,7 +356,7 @@ class TestQuantizeDequantize:
 
     @pytest.mark.parametrize("bits", [2, 4])
     def test_encode_recon_matches_dequantize(self, bits):
-        from olmlx.engine.kvarn import (
+        from applerum.engine.kvarn import (
             KVarNRotation,
             kvarn_dequantize,
             kvarn_encode,
@@ -348,7 +376,11 @@ class TestQuantizeDequantize:
         )
 
     def test_zero_vector_roundtrips_to_zero(self):
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         rot = KVarNRotation(head_dim=64, seed=0)
         x = mx.zeros((1, 1, 2, 64))
@@ -358,7 +390,11 @@ class TestQuantizeDequantize:
         np.testing.assert_allclose(np.array(out), 0.0, atol=1e-6)
 
     def test_bfloat16_input(self):
-        from olmlx.engine.kvarn import KVarNRotation, kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import (
+            KVarNRotation,
+            kvarn_dequantize,
+            kvarn_quantize,
+        )
 
         rot = KVarNRotation(head_dim=128, seed=0)
         x = mx.random.normal((1, 2, 3, 128)).astype(mx.bfloat16)
@@ -377,7 +413,7 @@ class TestKVarNKVCache:
     def test_inherits_turboquant_cache(self):
         """Subclassing inherits every cross-thread Metal-stream fix
         (deepcopy, dequant shed, packed-buffer materialization)."""
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         assert isinstance(_make_cache(), TurboQuantKVCache)
 
@@ -395,7 +431,7 @@ class TestKVarNKVCache:
         assert kn.shape == (1, 2, 5, 2) and vn.shape == (1, 2, 5, 2)
 
     def test_matches_standalone_dequantize(self):
-        from olmlx.engine.kvarn import kvarn_dequantize, kvarn_quantize
+        from applerum.engine.kvarn import kvarn_dequantize, kvarn_quantize
 
         c = _make_cache(key_bits=4, value_bits=2)
         k = mx.random.normal((1, 2, 3, 128))
@@ -505,7 +541,7 @@ def _mock_model(n_layers=2, head_dim=128):
 
 class TestMakeKvarnCache:
     def test_creates_kvarn_layers(self):
-        from olmlx.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
+        from applerum.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
 
         cache = make_kvarn_cache(_mock_model(3), key_bits=4, value_bits=2)
         assert len(cache) == 3
@@ -524,7 +560,7 @@ class TestMakeKvarnCache:
     def test_hybrid_preserves_non_kv_layers(self):
         from mlx_lm.models.cache import ArraysCache, KVCache
 
-        from olmlx.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
+        from applerum.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
 
         model = MagicMock()
         model.layers = [MagicMock() for _ in range(2)]
@@ -544,7 +580,7 @@ class TestMakeKvarnCache:
         from mlx_vlm.models.cache import KVCache as VlmKVCache
         from mlx_vlm.models.cache import RotatingKVCache as VlmRotating
 
-        from olmlx.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
+        from applerum.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
 
         class _ModelSpecificKVCache(VlmKVCache):
             pass
@@ -563,15 +599,15 @@ class TestMakeKvarnCache:
     def test_unsupported_head_dim_falls_back(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
+        from applerum.engine.kvarn_cache import KVarNKVCache, make_kvarn_cache
 
         cache = make_kvarn_cache(_mock_model(1, head_dim=72), key_bits=4, value_bits=2)
         assert isinstance(cache[0], KVCache)
         assert not isinstance(cache[0], KVarNKVCache)
 
     def test_prompt_cache_for_lm_dispatch(self):
-        from olmlx.engine.inference import _make_prompt_cache_for_lm
-        from olmlx.engine.kvarn_cache import KVarNKVCache
+        from applerum.engine.inference import _make_prompt_cache_for_lm
+        from applerum.engine.kvarn_cache import KVarNKVCache
 
         lm = MagicMock()
         lm.kv_cache_quant = "kvarn:k4v2"
@@ -582,23 +618,25 @@ class TestMakeKvarnCache:
         assert cache[0]._key_bits == 4 and cache[0]._value_bits == 2
 
     def test_lazy_state_flagged(self):
-        from olmlx.engine.inference import _cache_list_contains_lazy_state
+        from applerum.engine.inference import _cache_list_contains_lazy_state
 
         assert _cache_list_contains_lazy_state([_make_cache()]) is True
 
     def test_not_disk_serializable(self):
-        from olmlx.engine.cache_capabilities import _is_serializable_cache
+        from applerum.engine.cache_capabilities import _is_serializable_cache
 
         assert _is_serializable_cache([_make_cache()]) is False
 
     def test_bench_scenarios(self):
-        from olmlx.bench.scenarios import SCENARIOS
+        from applerum.bench.scenarios import SCENARIOS
 
         by_name = {s.name: s for s in SCENARIOS}
         assert by_name["kvarn-k4v2"].env_overrides == {
-            "OLMLX_KV_CACHE_QUANT": "kvarn:k4v2"
+            "APPLERUM_KV_CACHE_QUANT": "kvarn:k4v2"
         }
-        assert by_name["kvarn-2"].env_overrides == {"OLMLX_KV_CACHE_QUANT": "kvarn:2"}
+        assert by_name["kvarn-2"].env_overrides == {
+            "APPLERUM_KV_CACHE_QUANT": "kvarn:2"
+        }
 
 
 class TestKvarnBudgetEstimate:
@@ -618,7 +656,7 @@ class TestKvarnBudgetEstimate:
         return model
 
     def test_k4v2_ratio(self):
-        from olmlx.engine.kv_budget import estimate_kv_cache_bytes
+        from applerum.engine.kv_budget import estimate_kv_cache_bytes
 
         model = self._model()
         fp16 = estimate_kv_cache_bytes(model, 10000)
@@ -627,7 +665,7 @@ class TestKvarnBudgetEstimate:
         assert fp16 / kvarn == pytest.approx(512 / 624, rel=0.01)
 
     def test_symmetric_2(self):
-        from olmlx.engine.kv_budget import estimate_kv_cache_bytes
+        from applerum.engine.kv_budget import estimate_kv_cache_bytes
 
         model = self._model()
         fp16 = estimate_kv_cache_bytes(model, 10000)
@@ -659,7 +697,10 @@ class TestKvarnBudgetEstimate:
         ],
     )
     def test_incompatible_layer_charged_at_fp16(self, spec, quant_ratio, bad_head_dim):
-        from olmlx.engine.kv_budget import MEMORY_SAFETY_FACTOR, estimate_kv_cache_bytes
+        from applerum.engine.kv_budget import (
+            MEMORY_SAFETY_FACTOR,
+            estimate_kv_cache_bytes,
+        )
 
         model = self._layered_model([128, bad_head_dim])
         n = 1000
@@ -681,8 +722,8 @@ class TestPackedBufferMaterialization:
 
     @pytest.mark.parametrize("make", ["kvarn", "turboquant"])
     def test_packed_buffers_materialized_at_step_boundary(self, make):
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         if make == "kvarn":
             c = _make_cache(head_dim=64)
@@ -724,7 +765,7 @@ class TestRotationReuse:
     never crosses models."""
 
     def test_turboquant_rotations_shared_via_memo(self):
-        from olmlx.engine.turboquant_cache import make_turboquant_cache
+        from applerum.engine.turboquant_cache import make_turboquant_cache
 
         memo: dict = {}
         a = make_turboquant_cache(_mock_model(2), bits=4, rotation_memo=memo)
@@ -734,7 +775,7 @@ class TestRotationReuse:
         assert a[0].rotation_key is not a[1].rotation_key
 
     def test_kvarn_rotations_shared_via_memo(self):
-        from olmlx.engine.kvarn_cache import make_kvarn_cache
+        from applerum.engine.kvarn_cache import make_kvarn_cache
 
         memo: dict = {}
         a = make_kvarn_cache(_mock_model(2), 4, 2, rotation_memo=memo)
@@ -743,8 +784,8 @@ class TestRotationReuse:
         assert a[0].rotation_key is not a[0].rotation_value
 
     def test_prompt_cache_for_lm_memo_is_per_model(self):
-        from olmlx.engine.inference import _make_prompt_cache_for_lm
-        from olmlx.engine.loaded_model import LoadedModel
+        from applerum.engine.inference import _make_prompt_cache_for_lm
+        from applerum.engine.loaded_model import LoadedModel
 
         def _lm():
             return LoadedModel(
@@ -769,7 +810,10 @@ class TestVlmKvCacheClassImport:
         against (kv_cache_quant ignored on every VLM) with no log line."""
         import sys
 
-        from olmlx.engine.turboquant_cache import _is_plain_kv_cache, _vlm_kv_cache_cls
+        from applerum.engine.turboquant_cache import (
+            _is_plain_kv_cache,
+            _vlm_kv_cache_cls,
+        )
 
         _vlm_kv_cache_cls.cache_clear()
         monkeypatch.setitem(sys.modules, "mlx_vlm.models.cache", None)

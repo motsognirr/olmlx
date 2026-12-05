@@ -1,8 +1,8 @@
-"""Tests for olmlx.chat.tool_safety."""
+"""Tests for applerum.chat.tool_safety."""
 
 import pytest
 
-from olmlx.chat.tool_safety import ToolPolicy, ToolSafetyConfig, ToolSafetyPolicy
+from applerum.chat.tool_safety import ToolPolicy, ToolSafetyConfig, ToolSafetyPolicy
 
 
 class TestToolPolicy:

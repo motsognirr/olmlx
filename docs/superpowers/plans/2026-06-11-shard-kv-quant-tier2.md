@@ -23,7 +23,7 @@
 ### Task 1: Reference fused path (`shardquant_fused.py`)
 
 **Files:**
-- Create: `olmlx/engine/shardquant_fused.py`
+- Create: `applerum/engine/shardquant_fused.py`
 - Test: `tests/test_shardquant_fused.py`
 
 - [ ] **Step 1.1: Write the failing tests**
@@ -59,8 +59,8 @@ def _manual_sdpa_f32(q, k, v, scale):
 
 class TestMiddleRefOps:
     def test_weighted_v_ref_matches_literal_decompress(self):
-        from olmlx.engine.shardquant import shard_decompress_values
-        from olmlx.engine.shardquant_fused import shard_middle_weighted_v_ref
+        from applerum.engine.shardquant import shard_decompress_values
+        from applerum.engine.shardquant_fused import shard_middle_weighted_v_ref
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H, bits=4, sink=4, window=8)
@@ -80,7 +80,7 @@ class TestMiddleRefOps:
         assert mx.allclose(got, want, atol=1e-4), float(mx.abs(got - want).max())
 
     def test_scores_ref_matches_decompressed_keys(self):
-        from olmlx.engine.shardquant_fused import shard_middle_scores_ref
+        from applerum.engine.shardquant_fused import shard_middle_scores_ref
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H, bits=4, sink=4, window=8)
@@ -99,8 +99,8 @@ class TestFusedSdpaDecodeRef:
     @pytest.mark.parametrize("bits", [2, 4, 8])
     @pytest.mark.parametrize("rope", [True, False])
     def test_matches_tier1_attention(self, bits, rope):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import fused_sdpa_decode
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import fused_sdpa_decode
 
         D, H, nq = 64, 2, 4
         cache = _make_cache(D=D, H=H, bits=bits, rank=48, rope=rope)
@@ -134,11 +134,11 @@ class TestFusedSdpaDecodeRef:
 - [ ] **Step 1.2: Run tests to verify they fail**
 
 Run: `uv run pytest tests/test_shardquant_fused.py -x -q`
-Expected: FAIL — `ModuleNotFoundError: olmlx.engine.shardquant_fused` (or ImportError for `ShardFusedKV`).
+Expected: FAIL — `ModuleNotFoundError: applerum.engine.shardquant_fused` (or ImportError for `ShardFusedKV`).
 
 - [ ] **Step 1.3: Implement**
 
-Add to `olmlx/engine/shardquant_cache.py` (after the imports, before `ShardKVCache`):
+Add to `applerum/engine/shardquant_cache.py` (after the imports, before `ShardKVCache`):
 
 ```python
 from dataclasses import dataclass
@@ -158,7 +158,7 @@ class ShardFusedKV:
     v_exact: mx.array
 ```
 
-Create `olmlx/engine/shardquant_fused.py`:
+Create `applerum/engine/shardquant_fused.py`:
 
 ```python
 """Fused decode-path attention for ShardKVCache (#377 Tier 2).
@@ -177,7 +177,7 @@ from typing import TYPE_CHECKING
 import mlx.core as mx
 
 if TYPE_CHECKING:
-    from olmlx.engine.shardquant_cache import ShardFusedKV, ShardKVCache
+    from applerum.engine.shardquant_cache import ShardFusedKV, ShardKVCache
 
 __all__ = [
     "fused_sdpa_decode",
@@ -213,7 +213,7 @@ def shard_middle_weighted_v_ref(w: mx.array, cache: "ShardKVCache") -> mx.array:
     Returns:
         (B, H_kv, G, D) float32.
     """
-    from olmlx.engine.shardquant import vq_gather
+    from applerum.engine.shardquant import vq_gather
 
     m = cache._mid_len
     codes = cache._v_mid[..., :m, :]
@@ -284,7 +284,7 @@ Expected: PASS (all parametrizations).
 - [ ] **Step 1.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_fused.py olmlx/engine/shardquant_cache.py tests/test_shardquant_fused.py
+git add applerum/engine/shardquant_fused.py applerum/engine/shardquant_cache.py tests/test_shardquant_fused.py
 git commit -m "feat(shardquant): fused decode reference path + ShardFusedKV handle (#377 Tier 2)"
 ```
 
@@ -293,7 +293,7 @@ git commit -m "feat(shardquant): fused decode reference path + ShardFusedKV hand
 ### Task 2: ShardKVCache fused mode
 
 **Files:**
-- Modify: `olmlx/engine/shardquant_cache.py` (`__init__`, `update_and_fetch`, `make_shard_cache`)
+- Modify: `applerum/engine/shardquant_cache.py` (`__init__`, `update_and_fetch`, `make_shard_cache`)
 - Test: `tests/test_shardquant_fused.py` (append class)
 
 - [ ] **Step 2.1: Write the failing tests**
@@ -308,7 +308,7 @@ class TestFusedCacheMode:
         return cache
 
     def test_handle_returned_only_for_single_token_with_middle(self):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_cache import ShardFusedKV
 
         D, H = 64, 2
         cache = self._fused_cache(D=D, H=H)
@@ -362,7 +362,7 @@ class TestFusedCacheMode:
         # parameter exists and defaults off.
         import inspect
 
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         sig = inspect.signature(make_shard_cache)
         assert "fused" in sig.parameters
@@ -474,7 +474,7 @@ Expected: PASS — Tier-1 behavior unchanged (fused defaults off).
 - [ ] **Step 2.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_cache.py tests/test_shardquant_fused.py
+git add applerum/engine/shardquant_cache.py tests/test_shardquant_fused.py
 git commit -m "feat(shardquant): fused decode mode on ShardKVCache — handle return + materialize() (#377 Tier 2)"
 ```
 
@@ -483,7 +483,7 @@ git commit -m "feat(shardquant): fused decode mode on ShardKVCache — handle re
 ### Task 3: sdpa wrapper + per-model-module patch installer
 
 **Files:**
-- Modify: `olmlx/engine/shardquant_fused.py`, `olmlx/engine/shardquant_cache.py` (`make_shard_cache`)
+- Modify: `applerum/engine/shardquant_fused.py`, `applerum/engine/shardquant_cache.py` (`make_shard_cache`)
 - Test: `tests/test_shardquant_fused.py` (append class)
 
 - [ ] **Step 3.1: Write the failing tests**
@@ -521,7 +521,7 @@ class TestSdpaPatch:
         return Model(), mod
 
     def test_install_patches_and_is_idempotent(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         orig = mod.scaled_dot_product_attention
@@ -532,7 +532,7 @@ class TestSdpaPatch:
         assert mod.scaled_dot_product_attention is patched  # no double wrap
 
     def test_non_handle_calls_delegate_to_original(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         install_fused_sdpa(model)
@@ -543,8 +543,8 @@ class TestSdpaPatch:
         assert out is q and len(mod._calls) == 1
 
     def test_handle_dispatches_to_fused_path(self):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         install_fused_sdpa(model)
@@ -563,8 +563,8 @@ class TestSdpaPatch:
         assert len(mod._calls) == 0  # did not delegate
 
     def test_handle_with_sinks_or_mask_falls_back_via_materialize(self):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         install_fused_sdpa(model)
@@ -584,7 +584,7 @@ class TestSdpaPatch:
         assert keys.shape[2] == cache.offset
 
     def test_unpatched_consumer_fails_loud(self):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_cache import ShardFusedKV
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H)
@@ -599,7 +599,7 @@ class TestSdpaPatch:
             )
 
     def test_install_returns_zero_without_module_sdpa(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         class Layer:
             pass  # module = tests.* — has no scaled_dot_product_attention
@@ -617,7 +617,7 @@ Expected: FAIL — `install_fused_sdpa` doesn't exist.
 
 - [ ] **Step 3.3: Implement**
 
-Append to `olmlx/engine/shardquant_fused.py` (extend `__all__` with `"install_fused_sdpa"`):
+Append to `applerum/engine/shardquant_fused.py` (extend `__all__` with `"install_fused_sdpa"`):
 
 ```python
 import functools
@@ -626,14 +626,14 @@ import sys
 
 logger = logging.getLogger(__name__)
 
-_PATCH_MARKER = "_olmlx_shard_fused_patch"
+_PATCH_MARKER = "_applerum_shard_fused_patch"
 
 
 def _fused_wrapper(orig):
     @functools.wraps(orig)
     def wrapper(queries, keys, values, cache=None, scale=1.0, mask=None,
                 sinks=None, **kwargs):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_cache import ShardFusedKV
 
         if not isinstance(keys, ShardFusedKV):
             return orig(queries, keys, values, cache, scale, mask,
@@ -648,7 +648,7 @@ def _fused_wrapper(orig):
         return fused_sdpa_decode(queries, handle, scale)
 
     setattr(wrapper, _PATCH_MARKER, True)
-    wrapper._olmlx_orig = orig
+    wrapper._applerum_orig = orig
     return wrapper
 
 
@@ -685,7 +685,7 @@ In `make_shard_cache` (shardquant_cache.py), before the `caches = []` loop:
 
 ```python
     if fused:
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         if install_fused_sdpa(model) == 0:
             logger.warning(
@@ -704,7 +704,7 @@ Expected: PASS.
 - [ ] **Step 3.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_fused.py olmlx/engine/shardquant_cache.py tests/test_shardquant_fused.py
+git add applerum/engine/shardquant_fused.py applerum/engine/shardquant_cache.py tests/test_shardquant_fused.py
 git commit -m "feat(shardquant): handle-aware sdpa wrapper + per-module patch installer (#377 Tier 2)"
 ```
 
@@ -713,7 +713,7 @@ git commit -m "feat(shardquant): handle-aware sdpa wrapper + per-module patch in
 ### Task 4: K-score Metal kernel
 
 **Files:**
-- Create: `olmlx/engine/shardquant_kernels.py`
+- Create: `applerum/engine/shardquant_kernels.py`
 - Test: `tests/test_shardquant_kernels.py`
 
 - [ ] **Step 4.1: Write the failing tests**
@@ -749,8 +749,8 @@ class TestKScoreKernel:
     @pytest.mark.parametrize("rope", [True, False])
     @pytest.mark.parametrize("rank", [None, 48])  # None = full rank
     def test_matches_reference(self, bits, rope, rank):
-        from olmlx.engine.shardquant_fused import shard_middle_scores_ref
-        from olmlx.engine.shardquant_kernels import shard_middle_scores_kernel
+        from applerum.engine.shardquant_fused import shard_middle_scores_ref
+        from applerum.engine.shardquant_kernels import shard_middle_scores_kernel
 
         D, H, G = 64, 2, 3
         cache = _make_cache(D=D, H=H, bits=bits, rank=rank, rope=rope)
@@ -770,8 +770,8 @@ class TestKScoreKernel:
     def test_long_middle_capacity_padding(self):
         # mid_len far past one `step` growth, exercising the capacity-vs-
         # valid-length split and multiple threadgroup tiles.
-        from olmlx.engine.shardquant_fused import shard_middle_scores_ref
-        from olmlx.engine.shardquant_kernels import shard_middle_scores_kernel
+        from applerum.engine.shardquant_fused import shard_middle_scores_ref
+        from applerum.engine.shardquant_kernels import shard_middle_scores_kernel
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H, bits=4)
@@ -784,7 +784,7 @@ class TestKScoreKernel:
 
 class TestKernelGate:
     def test_supported_predicate(self):
-        from olmlx.engine.shardquant_kernels import kernels_supported
+        from applerum.engine.shardquant_kernels import kernels_supported
 
         D, H = 64, 2
         ok = _make_cache(D=D, H=H, bits=4)
@@ -805,7 +805,7 @@ Expected: FAIL — `shardquant_kernels` doesn't exist.
 
 - [ ] **Step 4.3: Implement**
 
-Create `olmlx/engine/shardquant_kernels.py`:
+Create `applerum/engine/shardquant_kernels.py`:
 
 ```python
 """Metal kernels for the fused shard decode path (#377 Tier 2).
@@ -837,7 +837,7 @@ from typing import TYPE_CHECKING
 import mlx.core as mx
 
 if TYPE_CHECKING:
-    from olmlx.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.shardquant_cache import ShardKVCache
 
 __all__ = [
     "kernels_supported",
@@ -962,7 +962,7 @@ _V_ACCUM_SRC = r"""
 @lru_cache(maxsize=8)
 def _k_scores_kernel(bits: int):
     return mx.fast.metal_kernel(
-        name=f"olmlx_shard_k_scores_b{bits}",
+        name=f"applerum_shard_k_scores_b{bits}",
         input_names=["q", "kcodes", "knorms", "basis", "cb", "kmean",
                      "freqs", "params"],
         output_names=["scores"],
@@ -973,7 +973,7 @@ def _k_scores_kernel(bits: int):
 @lru_cache(maxsize=1)
 def _v_accum_kernel():
     return mx.fast.metal_kernel(
-        name="olmlx_shard_v_accum",
+        name="applerum_shard_v_accum",
         input_names=["w", "vcodes", "vnorms", "vcb", "params"],
         output_names=["partials"],
         source=_V_ACCUM_SRC,
@@ -1133,7 +1133,7 @@ Expected: PASS (TestKScoreKernel + TestKernelGate).
 - [ ] **Step 4.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_kernels.py tests/test_shardquant_kernels.py
+git add applerum/engine/shardquant_kernels.py tests/test_shardquant_kernels.py
 git commit -m "feat(shardquant): K-score Metal kernel — packed-form Q·K with in-register re-rope (#377 Tier 2)"
 ```
 
@@ -1143,7 +1143,7 @@ git commit -m "feat(shardquant): K-score Metal kernel — packed-form Q·K with 
 
 **Files:**
 - Test: `tests/test_shardquant_kernels.py` (append class)
-- Modify (only if tests find bugs): `olmlx/engine/shardquant_kernels.py`
+- Modify (only if tests find bugs): `applerum/engine/shardquant_kernels.py`
 
 - [ ] **Step 5.1: Write the failing/validating tests**
 
@@ -1153,8 +1153,8 @@ Append to `tests/test_shardquant_kernels.py`:
 class TestVAccumKernel:
     @pytest.mark.parametrize("bits", [2, 4, 8])
     def test_matches_reference(self, bits):
-        from olmlx.engine.shardquant_fused import shard_middle_weighted_v_ref
-        from olmlx.engine.shardquant_kernels import (
+        from applerum.engine.shardquant_fused import shard_middle_weighted_v_ref
+        from applerum.engine.shardquant_kernels import (
             shard_middle_weighted_v_kernel,
         )
 
@@ -1175,8 +1175,8 @@ class TestVAccumKernel:
 
     def test_multi_chunk_partials(self, monkeypatch):
         # Force several j-chunks so the partial-sum reduction is exercised.
-        from olmlx.engine import shardquant_kernels as sk
-        from olmlx.engine.shardquant_fused import shard_middle_weighted_v_ref
+        from applerum.engine import shardquant_kernels as sk
+        from applerum.engine.shardquant_fused import shard_middle_weighted_v_ref
 
         monkeypatch.setattr(sk, "_V_JCHUNK", 16)
         D, H = 64, 2
@@ -1197,7 +1197,7 @@ Expected: PASS. If a parity test fails, debug against the reference (print max-a
 - [ ] **Step 5.3: Commit**
 
 ```bash
-git add tests/test_shardquant_kernels.py olmlx/engine/shardquant_kernels.py
+git add tests/test_shardquant_kernels.py applerum/engine/shardquant_kernels.py
 git commit -m "test(shardquant): V-accumulate kernel parity coverage (#377 Tier 2)"
 ```
 
@@ -1206,7 +1206,7 @@ git commit -m "test(shardquant): V-accumulate kernel parity coverage (#377 Tier 
 ### Task 6: Auto backend dispatch + end-to-end decode parity
 
 **Files:**
-- Modify: `olmlx/engine/shardquant_fused.py` (`_middle_scores`, `_middle_weighted_v`, `fused_sdpa_decode`)
+- Modify: `applerum/engine/shardquant_fused.py` (`_middle_scores`, `_middle_weighted_v`, `fused_sdpa_decode`)
 - Test: `tests/test_shardquant_fused.py` (append class)
 
 - [ ] **Step 6.1: Write the failing test**
@@ -1221,8 +1221,8 @@ class TestEndToEndDecodeParity:
         the Tier-1 materialized path at every step (middle grows each
         step, so capacity growth, rope positions, and handle reuse are all
         exercised)."""
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import fused_sdpa_decode
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import fused_sdpa_decode
 
         if backend == "auto" and not mx.metal.is_available():
             pytest.skip("auto backend needs Metal for the kernel path")
@@ -1262,14 +1262,14 @@ Replace `_middle_scores` / `_middle_weighted_v` and the `out = ...` line of `fus
 
 ```python
 def _use_kernels(cache: "ShardKVCache", head_dim: int) -> bool:
-    from olmlx.engine.shardquant_kernels import kernels_supported
+    from applerum.engine.shardquant_kernels import kernels_supported
 
     return kernels_supported(cache, head_dim)
 
 
 def _middle_scores(qg: mx.array, cache: "ShardKVCache", backend: str) -> mx.array:
     if backend == "auto" and _use_kernels(cache, qg.shape[-1]):
-        from olmlx.engine.shardquant_kernels import shard_middle_scores_kernel
+        from applerum.engine.shardquant_kernels import shard_middle_scores_kernel
 
         return shard_middle_scores_kernel(qg, cache)
     return shard_middle_scores_ref(qg, cache)
@@ -1282,7 +1282,7 @@ and in `fused_sdpa_decode`, replace the final block:
     w = mx.softmax(s, axis=-1)
     se = s_exact.shape[-1]
     if backend == "auto" and _use_kernels(cache, D):
-        from olmlx.engine.shardquant_kernels import (
+        from applerum.engine.shardquant_kernels import (
             shard_middle_weighted_v_kernel,
         )
 
@@ -1303,7 +1303,7 @@ Expected: PASS.
 - [ ] **Step 6.5: Commit**
 
 ```bash
-git add olmlx/engine/shardquant_fused.py tests/test_shardquant_fused.py
+git add applerum/engine/shardquant_fused.py tests/test_shardquant_fused.py
 git commit -m "feat(shardquant): auto kernel dispatch + multi-step decode parity (#377 Tier 2)"
 ```
 
@@ -1312,7 +1312,7 @@ git commit -m "feat(shardquant): auto kernel dispatch + multi-step decode parity
 ### Task 7: Config knob + engine threading
 
 **Files:**
-- Modify: `olmlx/config.py` (Settings), `olmlx/engine/inference.py` (`_make_shard_prompt_cache`)
+- Modify: `applerum/config.py` (Settings), `applerum/engine/inference.py` (`_make_shard_prompt_cache`)
 - Test: `tests/test_shardquant_fused.py` (append)
 
 - [ ] **Step 7.1: Write the failing test**
@@ -1322,14 +1322,14 @@ Append to `tests/test_shardquant_fused.py`:
 ```python
 class TestConfig:
     def test_shard_fused_setting_defaults_on(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         assert Settings().shard_fused is True
 
     def test_shard_fused_env_override(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_SHARD_FUSED", "false")
+        monkeypatch.setenv("APPLERUM_SHARD_FUSED", "false")
         assert Settings().shard_fused is False
 ```
 
@@ -1340,7 +1340,7 @@ Expected: FAIL — no `shard_fused` field.
 
 - [ ] **Step 7.3: Implement**
 
-In `olmlx/config.py`, next to the `kv_cache_quant` field (~line 179):
+In `applerum/config.py`, next to the `kv_cache_quant` field (~line 179):
 
 ```python
     # Fused Metal decode path for shard KV quant (#377 Tier 2): attention
@@ -1350,7 +1350,7 @@ In `olmlx/config.py`, next to the `kv_cache_quant` field (~line 179):
     shard_fused: bool = True
 ```
 
-In `olmlx/engine/inference.py`, `_make_shard_prompt_cache`:
+In `applerum/engine/inference.py`, `_make_shard_prompt_cache`:
 
 ```python
     cache_model = _get_model_for_cache(model, is_vlm)
@@ -1367,8 +1367,8 @@ Expected: PASS.
 - [ ] **Step 7.5: Commit**
 
 ```bash
-git add olmlx/config.py olmlx/engine/inference.py tests/test_shardquant_fused.py
-git commit -m "feat(shardquant): OLMLX_SHARD_FUSED setting, threaded to make_shard_cache (#377 Tier 2)"
+git add applerum/config.py applerum/engine/inference.py tests/test_shardquant_fused.py
+git commit -m "feat(shardquant): APPLERUM_SHARD_FUSED setting, threaded to make_shard_cache (#377 Tier 2)"
 ```
 
 ---
@@ -1388,7 +1388,7 @@ def test_fused_decode_matches_tier1_generation(calibrated_model_path):
     path token-for-token on a real model (same packed state, same math)."""
     from mlx_lm import load, stream_generate
 
-    from olmlx.engine.shardquant_cache import make_shard_cache
+    from applerum.engine.shardquant_cache import make_shard_cache
 
     model_path, calib_dir = calibrated_model_path
     model, tokenizer = load(str(model_path))
@@ -1422,7 +1422,7 @@ In `scripts/shard_ab_bench.py` `_make_cache`, after the `"shard"` branch:
 
 ```python
     if mode == "shard-fused":
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         return make_shard_cache(model, model_dir / "shard", bits=bits, fused=True)
 ```
@@ -1438,7 +1438,7 @@ In `main()`, change the `--modes` default to `"fp16,turboquant,spectral,shard,sh
 - [ ] **Step 8.3: Run the live test**
 
 Run: `uv run pytest tests/live/test_shard_quant_real.py -m real_model -v`
-Expected: PASS (3 tests). Skipped automatically if the model isn't downloaded — if so, pull it first: `uv run olmlx models pull mlx-community/Qwen3-0.6B-4bit`.
+Expected: PASS (3 tests). Skipped automatically if the model isn't downloaded — if so, pull it first: `uv run applerum models pull mlx-community/Qwen3-0.6B-4bit`.
 
 - [ ] **Step 8.4: Run the bench, record numbers**
 
@@ -1461,16 +1461,16 @@ git commit -m "test(shardquant): live fused parity + shard-fused bench mode (#37
 
 - [ ] **Step 9.1: Update CLAUDE.md**
 
-In the `shard:{2,4,8}` design-decision bullet, after the A/B sentence, append a Tier-2 sentence summarizing: fused decode path (default on, `OLMLX_SHARD_FUSED` kill switch), handle + per-model-module sdpa patch, two Metal kernels, automatic Tier-1 fallback (prefill/sinks/mask/unsupported shapes/CPU), no new cache state (trim/snapshot/deepcopy unchanged), and the measured bench numbers. Also update the Project Structure line for `engine/` (`shardquant*.py` already covers the new modules — adjust the parenthetical to mention the fused decode path).
+In the `shard:{2,4,8}` design-decision bullet, after the A/B sentence, append a Tier-2 sentence summarizing: fused decode path (default on, `APPLERUM_SHARD_FUSED` kill switch), handle + per-model-module sdpa patch, two Metal kernels, automatic Tier-1 fallback (prefill/sinks/mask/unsupported shapes/CPU), no new cache state (trim/snapshot/deepcopy unchanged), and the measured bench numbers. Also update the Project Structure line for `engine/` (`shardquant*.py` already covers the new modules — adjust the parenthetical to mention the fused decode path).
 
 - [ ] **Step 9.2: Amend the design doc**
 
-The design doc says per-model `models.json` override for `shard_fused` — v1 shipped the global env knob only. Edit the Config section to: "Global `OLMLX_SHARD_FUSED` only in v1; per-model override deferred until a need shows up."
+The design doc says per-model `models.json` override for `shard_fused` — v1 shipped the global env knob only. Edit the Config section to: "Global `APPLERUM_SHARD_FUSED` only in v1; per-model override deferred until a need shows up."
 
 - [ ] **Step 9.3: Lint + full targeted suite**
 
 ```bash
-uv run ruff check olmlx tests scripts && uv run ruff format --check olmlx tests scripts
+uv run ruff check applerum tests scripts && uv run ruff format --check applerum tests scripts
 uv run pytest tests/test_shardquant_fused.py tests/test_shardquant_kernels.py tests/test_shardquant_cache.py tests/test_shardquant.py tests/test_shardquant_integration.py tests/test_shardquant_calibrate.py tests/test_config.py -q
 uv run pytest -q -m "not real_model" -x
 ```

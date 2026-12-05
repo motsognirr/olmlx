@@ -1,13 +1,13 @@
-"""Tests for olmlx.models.store."""
+"""Tests for applerum.models.store."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from olmlx.engine.registry import KnownDraft, ModelRegistry
-from olmlx.models.manifest import ModelManifest
-from olmlx.models.store import (
+from applerum.engine.registry import KnownDraft, ModelRegistry
+from applerum.models.manifest import ModelManifest
+from applerum.models.store import (
     ModelStore,
     _dir_size,
     _extract_metadata,
@@ -37,7 +37,9 @@ class TestRegisterSpeculativeDraft:
     def _store(self, tmp_path, monkeypatch, config):
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         return ModelStore(reg), config_path
@@ -283,7 +285,7 @@ class TestModelStore:
         local_dir = mock_store.local_path("test/model")
         local_dir.mkdir(parents=True)
         # Register the mapping so resolve works
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mock_store.registry._mappings["test:latest"] = ModelConfig(hf_path="test/model")
         manifest = ModelManifest(name="test:latest", hf_path="test/model")
@@ -361,7 +363,9 @@ class TestModelStore:
         from unittest.mock import patch
 
         models_json = tmp_path / "models.json"
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_json)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", models_json
+        )
 
         with patch(
             "huggingface_hub.snapshot_download",
@@ -694,7 +698,7 @@ class TestEnsureDownloaded:
 class TestDeriveManifest:
     def test_derive_manifest_no_config(self, tmp_path):
         """_derive_manifest works even without config.json (returns empty metadata)."""
-        from olmlx.models.store import _derive_manifest
+        from applerum.models.store import _derive_manifest
 
         manifest = _derive_manifest(tmp_path, "test:latest", "test/model")
         assert manifest.name == "test:latest"
@@ -707,7 +711,7 @@ class TestDeriveManifest:
 
     def test_derive_manifest_with_config(self, tmp_path):
         """_derive_manifest reads metadata from config.json."""
-        from olmlx.models.store import _derive_manifest
+        from applerum.models.store import _derive_manifest
 
         config = {
             "model_type": "qwen2",
@@ -735,7 +739,7 @@ class TestShowWithoutManifest:
         }
         (local_dir / "config.json").write_text(json.dumps(config))
         # Register the mapping so resolve works
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mock_store.registry._mappings["test:latest"] = ModelConfig(hf_path="test/model")
 
@@ -752,7 +756,7 @@ class TestShowWithoutManifest:
         local_dir.mkdir(parents=True)
         config = {"model_type": "llama"}
         (local_dir / "config.json").write_text(json.dumps(config))
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mock_store.registry._mappings["test:latest"] = ModelConfig(hf_path="test/model")
 
@@ -778,7 +782,7 @@ class TestResolveModelDir:
         (local_dir / "manifest.json").write_text(
             json.dumps({"name": "test:latest", "hf_path": "test/model"})
         )
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mock_store.registry._mappings["test:latest"] = ModelConfig(hf_path="test/model")
 
@@ -793,7 +797,7 @@ class TestResolveModelDir:
         local_dir = mock_store.local_path("test/model")
         local_dir.mkdir(parents=True)
         (local_dir / "config.json").write_text("{}")
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mock_store.registry._mappings["test:latest"] = ModelConfig(hf_path="test/model")
 
@@ -921,7 +925,7 @@ class TestStaleManifestRefresh:
     HF = "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
 
     def _assert_refreshed(self, m: ModelManifest, local_dir: Path):
-        from olmlx.models.store import _ESTIMATOR_VERSION
+        from applerum.models.store import _ESTIMATOR_VERSION
 
         assert m.parameter_size == "494M"
         assert m.estimator_version == _ESTIMATOR_VERSION
@@ -948,7 +952,7 @@ class TestStaleManifestRefresh:
         self._assert_refreshed(result, local_dir)
 
     def test_list_local_does_not_rewrite_current_manifest(self, mock_store):
-        from olmlx.models.store import _ESTIMATOR_VERSION
+        from applerum.models.store import _ESTIMATOR_VERSION
 
         local_dir = _write_stale_model(mock_store, self.HF)
         path = local_dir / "manifest.json"
@@ -1000,7 +1004,7 @@ class TestStaleManifestRefresh:
         """A refresh failure the refresh doesn't guard itself (e.g. a
         PermissionError from the marker stat) must not escape: /api/ps and the
         load-time size lookup fall back to the stored manifest rather than 500."""
-        import olmlx.models.store as store_mod
+        import applerum.models.store as store_mod
 
         local_dir = _write_stale_model(mock_store, self.HF)
 
@@ -1021,7 +1025,7 @@ class TestStaleManifestRefresh:
         assert mock_store.read_manifest(tmp_path) is None
 
     def test_derive_manifest_stamps_estimator_version(self, tmp_path):
-        from olmlx.models.store import _ESTIMATOR_VERSION, _derive_manifest
+        from applerum.models.store import _ESTIMATOR_VERSION, _derive_manifest
 
         (tmp_path / "config.json").write_text(json.dumps(_QWEN25_05B_CONFIG))
         m = _derive_manifest(tmp_path, "x:latest", "x/y")
@@ -1031,7 +1035,7 @@ class TestStaleManifestRefresh:
     async def test_pull_stamps_current_estimator_version(self, mock_store):
         from unittest.mock import patch
 
-        from olmlx.models.store import _ESTIMATOR_VERSION
+        from applerum.models.store import _ESTIMATOR_VERSION
 
         with patch(
             "huggingface_hub.snapshot_download",
@@ -1098,7 +1102,7 @@ class TestModelDir:
     readers must find the converted directory."""
 
     def test_prefers_converted_dir(self, mock_store):
-        from olmlx.models.store import _converted_path
+        from applerum.models.store import _converted_path
 
         hf = "org/awq-model"
         converted = _converted_path(mock_store.models_dir, hf)

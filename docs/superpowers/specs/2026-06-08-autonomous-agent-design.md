@@ -2,15 +2,15 @@
 
 **Date:** 2026-06-08
 **Status:** Approved design, pending implementation
-**Topic:** Run the `olmlx` chat agent as an autonomous, self-directing agent in the style of the Nous Research *Hermes Agent* (self-improving loop + memory + skills + subagents), exposed over HTTP in the *OpenClaw* gateway style.
+**Topic:** Run the `applerum` chat agent as an autonomous, self-directing agent in the style of the Nous Research *Hermes Agent* (self-improving loop + memory + skills + subagents), exposed over HTTP in the *OpenClaw* gateway style.
 
 ## Goal
 
-Turn the existing interactive `olmlx chat` agent into an autonomous agent that pursues a high-level goal across many turns **without a human at each step**, accumulates knowledge over time, and is driven over an HTTP API.
+Turn the existing interactive `applerum chat` agent into an autonomous agent that pursues a high-level goal across many turns **without a human at each step**, accumulates knowledge over time, and is driven over an HTTP API.
 
 ## Context
 
-`olmlx`'s `ChatSession.send_message()` (`olmlx/chat/session.py`) is already a ReAct loop: generate → parse tool calls → execute tools → feed results back, repeating until the model emits no more tool calls or hits `max_turns` (default 25). It already has builtin tools (file read/write/edit, glob, grep, bash, web search/fetch, todo_write, create/read/update_plan, an `ask question` tool), MCP tools, on-demand markdown **skills** (`chat/skills.py`), tool-safety policies (`chat/tool_safety.py`), and an LLM judge for auto-approving tool calls (`chat/llm_judge.py`). It is driven interactively by the TUI — one human message per "turn".
+`applerum`'s `ChatSession.send_message()` (`applerum/chat/session.py`) is already a ReAct loop: generate → parse tool calls → execute tools → feed results back, repeating until the model emits no more tool calls or hits `max_turns` (default 25). It already has builtin tools (file read/write/edit, glob, grep, bash, web search/fetch, todo_write, create/read/update_plan, an `ask question` tool), MCP tools, on-demand markdown **skills** (`chat/skills.py`), tool-safety policies (`chat/tool_safety.py`), and an LLM judge for auto-approving tool calls (`chat/llm_judge.py`). It is driven interactively by the TUI — one human message per "turn".
 
 The gap between this and an *autonomous* agent is **self-direction**: pursuing a goal across many turns without human input, with the agent's own termination/safety conditions, plus Hermes-style persistence (cross-session memory, self-improving skills, subagent delegation).
 
@@ -31,7 +31,7 @@ The gap between this and an *autonomous* agent is **self-direction**: pursuing a
 
 ## Key constraint: the single inference lock
 
-`olmlx` serializes **all** generation behind one inference lock (single Metal GPU, single-user — see `CLAUDE.md` "Usage Context"). Therefore "parallel subagents" can orchestrate concurrently but their *generation* serializes on the GPU. Subagents are modeled as a **concurrency-limited queue**, not true wall-clock parallelism. This is honest and matches the existing backpressure model.
+`applerum` serializes **all** generation behind one inference lock (single Metal GPU, single-user — see `CLAUDE.md` "Usage Context"). Therefore "parallel subagents" can orchestrate concurrently but their *generation* serializes on the GPU. Subagents are modeled as a **concurrency-limited queue**, not true wall-clock parallelism. This is honest and matches the existing backpressure model.
 
 ## Architecture — Approach A: wrap & extend `ChatSession`
 
@@ -51,7 +51,7 @@ Owns the goal-pursuit loop around a `ChatSession`. Per iteration:
 
 **Continuation semantics (the one extension to the existing loop):** a stop *without* `finish` is not the end of the run — the orchestrator injects a continuation nudge ("you stopped without calling `finish`; continue toward the goal or call `finish` if complete"). This is the single behavioral change layered over `ChatSession`; the inner loop is otherwise unmodified. Supports **resume** from the last persisted checkpoint.
 
-**2. Persistence — `engine/agent/store.py` → SQLite at `~/.olmlx/agent.db`**
+**2. Persistence — `engine/agent/store.py` → SQLite at `~/.applerum/agent.db`**
 Tables:
 - `runs` — `id`, `goal`, `status` (queued/running/paused/finished/failed/cancelled), `config` (JSON), budget counters (iterations/tokens/elapsed), `created_at`/`updated_at`.
 - `events` / `checkpoints` — full message history per run, for resume + SSE replay.
@@ -61,15 +61,15 @@ Tables:
 All disk I/O is offloaded via `asyncio.to_thread`, matching the prompt-cache disk pattern (`engine/prompt_cache/`). No new threads owning the GPU.
 
 **3. Memory — `engine/agent/memory.py`**
-Hermes-style record/recall: FTS5 search + LLM summarization when the working set overflows. Exposed as `remember` / `recall` builtin tools and auto-injected into the system prompt as the tiered block. Survives restart and context truncation. Bounded by `OLMLX_AGENT_MEMORY_*` knobs.
+Hermes-style record/recall: FTS5 search + LLM summarization when the working set overflows. Exposed as `remember` / `recall` builtin tools and auto-injected into the system prompt as the tiered block. Survives restart and context truncation. Bounded by `APPLERUM_AGENT_MEMORY_*` knobs.
 
 **4. Skills (self-improving) — extend `chat/skills.py`**
 Add a writable path: a `create_skill` tool lets the agent author a markdown skill after a complex task; persisted to SQLite + the skills dir; loaded on demand by the existing loader (`load_skills_from_dir`). Closes the Hermes learning loop with minimal new code — the read path already exists.
 
 **5. Subagents — `engine/agent/delegate.py`**
-A `delegate` tool spawns a child `AgentRun` with an isolated goal and its own context; results return to the parent. **Bounded depth and fan-out** (`OLMLX_AGENT_MAX_SUBAGENT_DEPTH`, `OLMLX_AGENT_MAX_SUBAGENT_FANOUT`). Children share the inference lock — concurrency-limited queue, serialized generation. Children are themselves persisted runs (parent_id link), so the whole tree is resumable.
+A `delegate` tool spawns a child `AgentRun` with an isolated goal and its own context; results return to the parent. **Bounded depth and fan-out** (`APPLERUM_AGENT_MAX_SUBAGENT_DEPTH`, `APPLERUM_AGENT_MAX_SUBAGENT_FANOUT`). Children share the inference lock — concurrency-limited queue, serialized generation. Children are themselves persisted runs (parent_id link), so the whole tree is resumable.
 
-**6. HTTP surface — `routers/agent.py`** (registered in `app.py`, gated on `OLMLX_AGENT_ENABLED`)
+**6. HTTP surface — `routers/agent.py`** (registered in `app.py`, gated on `APPLERUM_AGENT_ENABLED`)
 - `POST /v1/agent/runs` — create + start (background `asyncio` task), returns run id.
 - `GET /v1/agent/runs/{id}` — status + budget usage.
 - `GET /v1/agent/runs/{id}/events` — SSE stream (replays persisted events, then live).
@@ -79,7 +79,7 @@ A `delegate` tool spawns a child `AgentRun` with an isolated goal and its own co
 
 A run registry tracks in-flight `asyncio` tasks. Runs execute under the existing inference lock (natural backpressure). Schemas live in `schemas/agent.py`.
 
-**7. Config — `config.py`, `OLMLX_AGENT_*` prefix**
+**7. Config — `config.py`, `APPLERUM_AGENT_*` prefix**
 `enabled` (default off), `db_path`, `max_iterations`, `token_budget`, `wallclock_timeout`, `max_subagent_depth`, `max_subagent_fanout`, `memory_max_entries` / `memory_recall_k`.
 
 ### Guardrails (all four requirements)
@@ -119,12 +119,12 @@ POST .../resume                 → rehydrate ChatSession from last checkpoint, 
 - **Orchestrator:** termination on each path (finish / each budget / stall) with a mocked `ChatSession`; resume from checkpoint reproduces state; continuation-nudge fires on stop-without-finish.
 - **Guardrails:** budget enforcement is independent of model output; tool-safety gating still applies in autonomous mode.
 - **Subagents:** depth/fanout bounds enforced; serialized execution under a mocked lock; parent_id linkage + resumability.
-- **Router:** create/get/list/cancel/resume happy paths + 422s; SSE replay-then-live; gated off when `OLMLX_AGENT_ENABLED=false`.
+- **Router:** create/get/list/cancel/resume happy paths + 422s; SSE replay-then-live; gated off when `APPLERUM_AGENT_ENABLED=false`.
 - **Live (real_model, outside `tests/integration/`):** a short end-to-end autonomous run against a small model reaching `finish`.
 
 ## Delivery — phased (parent epic + sub-tasks)
 
-This is six subsystems; land incrementally behind `OLMLX_AGENT_ENABLED` (default off):
+This is six subsystems; land incrementally behind `APPLERUM_AGENT_ENABLED` (default off):
 
 - **Phase 1 — Core loop + HTTP skeleton.** `engine/agent/` orchestrator with continuation/`finish` semantics, SQLite store (runs + checkpoints), `routers/agent.py` (create/get/list/cancel/resume + SSE), config, hard budgets, stall detection, tool-safety preserved, resume-on-restart. *This is a usable autonomous agent on its own.*
 - **Phase 2 — Persistent memory.** FTS5 memory table, `remember`/`recall` tools, tiered system-prompt injection, summarization-on-overflow.

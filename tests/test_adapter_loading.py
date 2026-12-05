@@ -14,9 +14,9 @@ import json
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.model_manager import ModelManager
-from olmlx.engine.registry import ModelRegistry
-from olmlx.models.store import ModelStore
+from applerum.engine.model_manager import ModelManager
+from applerum.engine.registry import ModelRegistry
+from applerum.models.store import ModelStore
 
 REAL_MODEL = "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
 
@@ -63,10 +63,12 @@ async def manager(tmp_path, monkeypatch):
     )
     models_dir = tmp_path / "models"
     models_dir.mkdir()
-    monkeypatch.setattr("olmlx.config.settings.models_dir", models_dir)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", models_dir)
-    monkeypatch.setattr("olmlx.engine.model_manager.settings.max_loaded_models", 4)
+    monkeypatch.setattr("applerum.config.settings.models_dir", models_dir)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
+    monkeypatch.setattr("applerum.models.store.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.engine.model_manager.settings.max_loaded_models", 4)
 
     reg = ModelRegistry()
     reg._aliases_path = tmp_path / "aliases.json"
@@ -134,7 +136,7 @@ async def test_unload_adapters_then_base(manager):
     await mgr.ensure_loaded("qwen:lora-a")
     assert mgr._loaded["qwen:latest"]._adapter_child_refs == 1
 
-    from olmlx.engine.model_manager import ActiveRequestsError
+    from applerum.engine.model_manager import ActiveRequestsError
 
     with pytest.raises(ActiveRequestsError):
         await mgr.unload("qwen")  # base pinned by the adapter

@@ -5,7 +5,7 @@ import struct
 import numpy as np
 import pytest
 
-from olmlx.utils.audio import (
+from applerum.utils.audio import (
     FORMAT_MEDIA_TYPES,
     SUPPORTED_FORMATS,
     UnsupportedFormatError,
@@ -66,7 +66,7 @@ async def test_ffmpeg_encode_mp3_produces_bytes():
     async def _chunks():
         yield pcm
 
-    from olmlx.utils.audio import ffmpeg_encode
+    from applerum.utils.audio import ffmpeg_encode
 
     out = b""
     async for b in ffmpeg_encode(_chunks(), fmt="mp3", sample_rate=24000):

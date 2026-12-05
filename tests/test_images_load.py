@@ -11,10 +11,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.engine import image_gen
-from olmlx.engine.model_manager import LoadedModel, ModelManager
-from olmlx.engine.registry import ModelRegistry
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.engine import image_gen
+from applerum.engine.model_manager import LoadedModel, ModelManager
+from applerum.engine.registry import ModelRegistry
+from applerum.engine.template_caps import TemplateCaps
 
 
 class _FakeMfluxConfig:
@@ -74,7 +74,7 @@ def registry(tmp_path, monkeypatch):
     }
     path = tmp_path / "models.json"
     path.write_text(json.dumps(cfg))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
     reg = ModelRegistry()
     reg.load()
     return reg
@@ -134,7 +134,7 @@ class TestModelKindFromEntry:
         }
         path = tmp_path / "models.json"
         path.write_text(json.dumps(cfg))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+        monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
         reg = ModelRegistry()
         reg.load()
         mgr, captured = self._manager(reg, monkeypatch)
@@ -155,7 +155,7 @@ class TestModelKindFromEntry:
 
 class TestResolveVariant:
     def test_exact_model_name_resolves(self, monkeypatch):
-        from olmlx.engine import image_gen
+        from applerum.engine import image_gen
 
         _stub_mflux(monkeypatch)
         variant, cfg = image_gen.resolve_image_variant("Qwen/Qwen-Image-2.1")
@@ -163,7 +163,7 @@ class TestResolveVariant:
         assert cfg is _AVAILABLE["qwen-image-2.1"]
 
     def test_qwen_image_alias_is_2512(self, monkeypatch):
-        from olmlx.engine import image_gen
+        from applerum.engine import image_gen
 
         _stub_mflux(monkeypatch)
         variant, cfg = image_gen.resolve_image_variant("Qwen/Qwen-Image-2512")
@@ -179,7 +179,7 @@ class TestResolveVariant:
         ],
     )
     def test_non_exact_or_unsupported_rejected(self, monkeypatch, hf_path):
-        from olmlx.engine import image_gen
+        from applerum.engine import image_gen
 
         _stub_mflux(monkeypatch)
         with pytest.raises(ValueError, match="not a supported image model"):
@@ -193,14 +193,14 @@ def _store_returning(local_dir):
 
 
 class TestLoadModelImage:
-    """Image models load from the olmlx ModelStore, never the HF cache."""
+    """Image models load from the applerum ModelStore, never the HF cache."""
 
     def test_load_passes_store_dir_to_mflux(self, registry, monkeypatch, tmp_path):
         fake_model = MagicMock()
         cls21 = MagicMock(return_value=fake_model)
         _stub_mflux(monkeypatch, qwen21_cls=cls21)
         mgr = _bare_manager(registry)
-        with patch("olmlx.engine.model_manager._materialize_image_model") as mat:
+        with patch("applerum.engine.model_manager._materialize_image_model") as mat:
             model, tok, is_vlm, caps, dec = mgr._load_model_image(
                 "Qwen/Qwen-Image-2.1",
                 registry.resolve("qwen-image:2.1"),
@@ -221,7 +221,7 @@ class TestLoadModelImage:
         cls = MagicMock(return_value=MagicMock())
         _stub_mflux(monkeypatch, qwen_image_cls=cls)
         mgr = _bare_manager(registry)
-        with patch("olmlx.engine.model_manager._materialize_image_model"):
+        with patch("applerum.engine.model_manager._materialize_image_model"):
             mgr._load_model_image(
                 "Qwen/Qwen-Image-2512",
                 registry.resolve("qwen-image:20b"),
@@ -309,7 +309,7 @@ class TestGuards:
         assert lm.is_image is False
 
     def test_batch_ineligible(self):
-        from olmlx.engine.inference import _batch_eligible
+        from applerum.engine.inference import _batch_eligible
 
         lm = self._image_lm()
         lm.batching = True
@@ -329,7 +329,7 @@ class TestGuards:
 
     def test_close_skips_grammar_drop(self):
         lm = self._image_lm()
-        with patch("olmlx.engine.grammar.drop_for_tokenizer") as drop:
+        with patch("applerum.engine.grammar.drop_for_tokenizer") as drop:
             ModelManager._close_loaded_model(lm)
         drop.assert_not_called()
 
@@ -338,7 +338,7 @@ class TestMfluxErrorTranslation:
     def test_missing_available_models_key_is_drift(self, monkeypatch):
         # A renamed AVAILABLE_MODELS key is mflux drift: surface it as the
         # "incompatible" error, not an opaque KeyError 500.
-        from olmlx.engine.model_manager import _translate_mflux_import_errors
+        from applerum.engine.model_manager import _translate_mflux_import_errors
 
         _stub_mflux(monkeypatch)
         monkeypatch.setitem(
@@ -351,7 +351,7 @@ class TestMfluxErrorTranslation:
                 image_gen.resolve_image_variant("Qwen/Qwen-Image-2.1")
 
     def test_missing_variant_class_is_drift(self, monkeypatch, tmp_path):
-        from olmlx.engine.model_manager import _translate_mflux_import_errors
+        from applerum.engine.model_manager import _translate_mflux_import_errors
 
         _stub_mflux(monkeypatch)
         del sys.modules[
@@ -364,7 +364,7 @@ class TestMfluxErrorTranslation:
     def test_find_spec_valueerror_does_not_escape(self, monkeypatch):
         # find_spec raises ValueError when sys.modules["mflux"] exists with
         # __spec__ = None; that must not replace the actionable error.
-        from olmlx.engine.model_manager import _translate_mflux_import_errors
+        from applerum.engine.model_manager import _translate_mflux_import_errors
 
         broken = types.ModuleType("mflux")
         broken.__spec__ = None
@@ -374,7 +374,7 @@ class TestMfluxErrorTranslation:
                 raise ImportError("No module named 'mflux.models.x'")
 
     def test_config_attribute_drift_is_reported(self, monkeypatch):
-        from olmlx.engine.model_manager import _translate_mflux_import_errors
+        from applerum.engine.model_manager import _translate_mflux_import_errors
 
         class _NoAliases:
             model_name = "Qwen/Qwen-Image-2.1"

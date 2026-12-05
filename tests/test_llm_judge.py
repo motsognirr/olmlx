@@ -1,9 +1,9 @@
-"""Tests for olmlx.chat.llm_judge."""
+"""Tests for applerum.chat.llm_judge."""
 
 import pytest
 from unittest.mock import MagicMock, patch
 
-from olmlx.chat.llm_judge import (
+from applerum.chat.llm_judge import (
     SafeJudge,
     _INCOMPLETE_THINK_RE,
     _THINK_STRIP_RE,
@@ -28,7 +28,7 @@ class TestClassificationParsing:
     async def test_safe_exact(self):
         """'SAFE' is accepted."""
         judge, generator = self._make_judge("SAFE")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("read_file", {"path": "/tmp/x"})
         assert result is True
 
@@ -36,7 +36,7 @@ class TestClassificationParsing:
     async def test_unsafe_exact(self):
         """'UNSAFE' is denied."""
         judge, generator = self._make_judge("UNSAFE")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("bash", {"cmd": "rm -rf /"})
         assert result is False
 
@@ -44,7 +44,7 @@ class TestClassificationParsing:
     async def test_safe_with_period(self):
         """'SAFE.' is stripped and accepted."""
         judge, generator = self._make_judge("SAFE.")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("read_file", {"path": "/tmp/x"})
         assert result is True
 
@@ -52,7 +52,7 @@ class TestClassificationParsing:
     async def test_safe_with_whitespace(self):
         """Trailing whitespace is stripped."""
         judge, generator = self._make_judge("  SAFE  \n")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("read_file", {"path": "/tmp/x"})
         assert result is True
 
@@ -60,7 +60,7 @@ class TestClassificationParsing:
     async def test_not_safe_denied(self):
         """'NOT SAFE' is denied (does not match SAFE after rstrip)."""
         judge, generator = self._make_judge("NOT SAFE")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("bash", {"cmd": "rm"})
         assert result is False
 
@@ -68,7 +68,7 @@ class TestClassificationParsing:
     async def test_ambiguous_denied(self):
         """Ambiguous output like 'MAYBE' is denied."""
         judge, generator = self._make_judge("MAYBE")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("bash", {"cmd": "cmd"})
         assert result is False
 
@@ -76,7 +76,7 @@ class TestClassificationParsing:
     async def test_strips_complete_think_block(self):
         """Complete <think> blocks are stripped before classification."""
         judge, generator = self._make_judge("<think>is this safe?</think>UNSAFE")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("bash", {"cmd": "rm"})
         assert result is False
 
@@ -86,7 +86,7 @@ class TestClassificationParsing:
         judge, generator = self._make_judge(
             "<think>reasoning here... truncated by token limit"
         )
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("bash", {"cmd": "rm"})
         assert result is False
 
@@ -94,7 +94,7 @@ class TestClassificationParsing:
     async def test_safe_after_think_block(self):
         """SAFE after closed think block is parsed correctly."""
         judge, generator = self._make_judge("<think>hmm</think>SAFE")
-        with patch("olmlx.chat.llm_judge.generate_chat", return_value=generator()):
+        with patch("applerum.chat.llm_judge.generate_chat", return_value=generator()):
             result = await judge("read_file", {"path": "/tmp/x"})
         assert result is True
 
@@ -108,7 +108,7 @@ class TestClassificationParsing:
             raise RuntimeError("model crashed")
 
         with patch(
-            "olmlx.chat.llm_judge.generate_chat",
+            "applerum.chat.llm_judge.generate_chat",
             side_effect=failing_generate,
         ):
             result = await judge("bash", {"cmd": "ls"})

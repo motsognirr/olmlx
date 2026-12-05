@@ -1,8 +1,8 @@
-"""Tests for olmlx.engine.tool_parser."""
+"""Tests for applerum.engine.tool_parser."""
 
 import json
 
-from olmlx.engine.tool_parser import (
+from applerum.engine.tool_parser import (
     _extract_think_blocks,
     _parse_json_call,
     _try_bare_json,

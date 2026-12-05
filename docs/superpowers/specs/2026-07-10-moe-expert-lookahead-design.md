@@ -74,7 +74,7 @@ hidden (H) → Linear(H, rank≈128, no bias) → ReLU → Linear(rank, num_expe
 
 ### 2. Training — separate CLI step
 
-`olmlx flash train-moe-lookahead` (precedent: `dflash` / `eagle` training
+`applerum flash train-moe-lookahead` (precedent: `dflash` / `eagle` training
 subcommands). Kept out of `moe-prepare` because bundling a 200 GB MoE is
 expensive and predictors must be retrainable post-hoc; `moe-prepare` grows a
 `--train-lookahead` convenience flag that chains both.
@@ -116,7 +116,7 @@ Per decode step:
 - **Teardown:** prefetcher closes before the store (existing flash invariant,
   enforced in the model-manager unload path).
 
-Gating: new `OLMLX_FLASH_MOE_PREFETCH` setting (default on); silently disabled
+Gating: new `APPLERUM_FLASH_MOE_PREFETCH` setting (default on); silently disabled
 when `<flash_dir>/moe_lookahead/` is absent.
 
 ### 4. Predictor-informed eviction
@@ -140,7 +140,7 @@ recently.
 
 ## Configuration
 
-New settings (pydantic-settings, `OLMLX_` prefix):
+New settings (pydantic-settings, `APPLERUM_` prefix):
 
 - `flash_moe_prefetch: bool = True` — master switch (no-op without trained heads)
 - `flash_moe_lookahead_margin: float = 1.5` — prefetch top-m multiplier

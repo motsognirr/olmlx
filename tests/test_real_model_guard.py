@@ -27,7 +27,7 @@ class TestRealModelGuard:
         # Nonexistent repo id: if the guard ever regresses, this fails
         # fast on a 404 instead of downloading a real model.
         with pytest.raises(pytest.fail.Exception, match="real_model"):
-            huggingface_hub.snapshot_download("olmlx-tests/no-such-repo")
+            huggingface_hub.snapshot_download("applerum-tests/no-such-repo")
 
     def test_hf_hub_download_raises_offline_error_without_marker(self):
         # Metadata fetches (config.json, chat templates) have designed
@@ -38,29 +38,31 @@ class TestRealModelGuard:
         from huggingface_hub.errors import LocalEntryNotFoundError
 
         with pytest.raises(LocalEntryNotFoundError, match="real-model guard"):
-            huggingface_hub.hf_hub_download("olmlx-tests/no-such-repo", "config.json")
+            huggingface_hub.hf_hub_download(
+                "applerum-tests/no-such-repo", "config.json"
+            )
 
     def test_model_info_raises_offline_error_without_marker(self):
         from huggingface_hub.errors import LocalEntryNotFoundError
 
         with pytest.raises(LocalEntryNotFoundError, match="real-model guard"):
-            huggingface_hub.model_info("olmlx-tests/no-such-repo")
+            huggingface_hub.model_info("applerum-tests/no-such-repo")
 
     def test_guard_is_installed_for_unmarked_tests(self):
         # The patched callables are tagged so this test (and humans
         # debugging a confusing failure) can tell guard from real.
-        assert getattr(mlx_lm.load, "_olmlx_real_model_guard", False)
-        assert getattr(mlx_vlm.load, "_olmlx_real_model_guard", False)
+        assert getattr(mlx_lm.load, "_applerum_real_model_guard", False)
+        assert getattr(mlx_vlm.load, "_applerum_real_model_guard", False)
         assert getattr(
-            huggingface_hub.snapshot_download, "_olmlx_real_model_guard", False
+            huggingface_hub.snapshot_download, "_applerum_real_model_guard", False
         )
 
     @pytest.mark.real_model
     def test_marked_test_bypasses_guard(self):
         # Deselected in CI; validates locally that the marker restores
         # the real entry points.
-        assert not getattr(mlx_lm.load, "_olmlx_real_model_guard", False)
-        assert not getattr(mlx_vlm.load, "_olmlx_real_model_guard", False)
+        assert not getattr(mlx_lm.load, "_applerum_real_model_guard", False)
+        assert not getattr(mlx_vlm.load, "_applerum_real_model_guard", False)
         assert not getattr(
-            huggingface_hub.snapshot_download, "_olmlx_real_model_guard", False
+            huggingface_hub.snapshot_download, "_applerum_real_model_guard", False
         )

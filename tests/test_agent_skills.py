@@ -6,17 +6,17 @@ persistence, and a learned skill being offered to a later run.
 
 import pytest
 
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
-from olmlx.chat.skills import (
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
+from applerum.chat.skills import (
     SkillManager,
     load_skills_from_dir,
     validate_skill_name,
     write_skill_file,
 )
-from olmlx.engine.agent.orchestrator import AgentContext
-from olmlx.engine.agent.store import AgentStore
-from olmlx.engine.agent.tools import AgentToolManager
+from applerum.engine.agent.orchestrator import AgentContext
+from applerum.engine.agent.store import AgentStore
+from applerum.engine.agent.tools import AgentToolManager
 
 
 @pytest.fixture
@@ -140,10 +140,10 @@ class TestCreateSkillTool:
 class TestOfferedToLaterRun:
     async def test_learned_skill_in_next_run_index(self, tmp_path, monkeypatch):
         """A skill authored by one run is offered to a later run's session."""
-        from olmlx.engine.agent.service import AgentService
+        from applerum.engine.agent.service import AgentService
 
         monkeypatch.setattr(
-            "olmlx.config.settings.agent_skills_dir", tmp_path / "skills"
+            "applerum.config.settings.agent_skills_dir", tmp_path / "skills"
         )
         store = AgentStore(tmp_path / "agent.db")
         service = AgentService(store=store, manager_getter=lambda: object())
@@ -166,10 +166,10 @@ class TestOfferedToLaterRun:
             store.close()
 
     async def test_materialize_skills_from_sqlite(self, tmp_path, monkeypatch):
-        from olmlx.engine.agent.service import AgentService
+        from applerum.engine.agent.service import AgentService
 
         monkeypatch.setattr(
-            "olmlx.config.settings.agent_skills_dir", tmp_path / "skills"
+            "applerum.config.settings.agent_skills_dir", tmp_path / "skills"
         )
         store = AgentStore(tmp_path / "agent.db")
         service = AgentService(store=store, manager_getter=lambda: object())

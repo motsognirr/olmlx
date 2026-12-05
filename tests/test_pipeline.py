@@ -12,7 +12,7 @@ class TestLayerAssignment:
     """Test layer index calculation for pipeline parallelism."""
 
     def test_even_split_2_ranks(self):
-        from olmlx.engine.pipeline import _compute_layer_range
+        from applerum.engine.pipeline import _compute_layer_range
 
         # 64 layers, 2 ranks, even split [32, 32]
         # rank 0 = last layers, rank 1 = first layers (DeepSeek convention)
@@ -25,7 +25,7 @@ class TestLayerAssignment:
         assert end == 32
 
     def test_uneven_split_2_ranks(self):
-        from olmlx.engine.pipeline import _compute_layer_range
+        from applerum.engine.pipeline import _compute_layer_range
 
         # 64 layers, rank 0 gets 44, rank 1 gets 20
         start, end = _compute_layer_range(rank=0, layer_counts=[44, 20])
@@ -37,7 +37,7 @@ class TestLayerAssignment:
         assert end == 20
 
     def test_even_split_3_ranks(self):
-        from olmlx.engine.pipeline import _compute_layer_range
+        from applerum.engine.pipeline import _compute_layer_range
 
         # 63 layers, 3 ranks, [21, 21, 21]
         start, end = _compute_layer_range(rank=0, layer_counts=[21, 21, 21])
@@ -53,7 +53,7 @@ class TestLayerAssignment:
         assert end == 21
 
     def test_uneven_split_3_ranks(self):
-        from olmlx.engine.pipeline import _compute_layer_range
+        from applerum.engine.pipeline import _compute_layer_range
 
         # 64 layers: [30, 20, 14]
         start, end = _compute_layer_range(rank=0, layer_counts=[30, 20, 14])
@@ -69,14 +69,14 @@ class TestLayerAssignment:
         assert end == 14
 
     def test_default_even_split(self):
-        from olmlx.engine.pipeline import _compute_layer_counts
+        from applerum.engine.pipeline import _compute_layer_counts
 
         # 64 layers, 2 ranks -> [32, 32]
         counts = _compute_layer_counts(64, 2)
         assert counts == [32, 32]
 
     def test_default_uneven_total(self):
-        from olmlx.engine.pipeline import _compute_layer_counts
+        from applerum.engine.pipeline import _compute_layer_counts
 
         # 65 layers, 2 ranks -> [33, 32] (extra goes to rank 0)
         counts = _compute_layer_counts(65, 2)
@@ -88,7 +88,7 @@ class TestLayerCountValidation:
     """Test validation of layer_counts parameter."""
 
     def test_layer_counts_wrong_sum(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=64)
         model = _make_mock_outer_model(inner)
@@ -98,7 +98,7 @@ class TestLayerCountValidation:
             apply_pipeline(model, group, layer_counts=[30, 20])
 
     def test_layer_counts_wrong_length(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=64)
         model = _make_mock_outer_model(inner)
@@ -112,7 +112,7 @@ class TestDoubleApply:
     """Test that apply_pipeline rejects double application."""
 
     def test_double_apply_raises(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -132,7 +132,7 @@ class TestUnsupportedModel:
     """Test error for models without standard structure."""
 
     def test_no_inner_model(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         model = SimpleNamespace()  # no .model attribute
         group = _make_mock_group(rank=0, size=2)
@@ -141,7 +141,7 @@ class TestUnsupportedModel:
             apply_pipeline(model, group)
 
     def test_inner_missing_layers(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = SimpleNamespace(embed_tokens=None, norm=None)  # no .layers
         model = SimpleNamespace(model=inner)
@@ -155,7 +155,7 @@ class TestMonkeyPatch:
     """Test that apply_pipeline correctly patches the model."""
 
     def test_pipeline_state_set(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -170,7 +170,7 @@ class TestMonkeyPatch:
         assert inner.num_layers == 4
 
     def test_non_owned_layers_nullified(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -185,7 +185,7 @@ class TestMonkeyPatch:
         assert len(inner.layers) == 8
 
     def test_rank1_layers(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -200,7 +200,7 @@ class TestMonkeyPatch:
         assert all(layer is not None for layer in inner.layers)
 
     def test_outer_layers_property_patched(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -214,7 +214,7 @@ class TestMonkeyPatch:
         assert all(layer is not None for layer in owned)
 
     def test_inner_call_replaced(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=8)
         original_call = inner.__call__
@@ -231,7 +231,7 @@ class TestPreShardedApplyPipeline:
     """Test apply_pipeline with pre_sharded=True (reduced model)."""
 
     def test_sets_start_idx_zero(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         # Simulate a pre-sharded rank 0 model with 4 layers (from original 8)
         inner = _make_mock_inner_model(num_layers=4)
@@ -247,7 +247,7 @@ class TestPreShardedApplyPipeline:
         assert inner.pipeline_size == 2
 
     def test_skips_nullification(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=4)
         model = _make_mock_outer_model(inner)
@@ -260,7 +260,7 @@ class TestPreShardedApplyPipeline:
         assert len(inner.layers) == 4
 
     def test_patches_call(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=4)
         original_call = inner.__call__
@@ -272,7 +272,7 @@ class TestPreShardedApplyPipeline:
         assert inner.__call__ != original_call
 
     def test_outer_layers_patched(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=4)
         model = _make_mock_outer_model(inner)
@@ -283,7 +283,7 @@ class TestPreShardedApplyPipeline:
         assert len(model.layers) == 4
 
     def test_gpt_oss_pre_sharded(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         # Pre-sharded gpt_oss rank 1 with 4 layers (from original 8)
         inner = _make_mock_gpt_oss_inner(num_layers=4)
@@ -298,7 +298,7 @@ class TestPreShardedApplyPipeline:
         assert len(inner._owned_layer_types) == 4
 
     def test_layer_count_mismatch_raises(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         # Model has 3 layers but layer_counts says rank 0 should have 4
         inner = _make_mock_inner_model(num_layers=3)
@@ -309,7 +309,7 @@ class TestPreShardedApplyPipeline:
             apply_pipeline(model, group, layer_counts=[4, 4], pre_sharded=True)
 
     def test_requires_layer_counts(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_inner_model(num_layers=4)
         model = _make_mock_outer_model(inner)
@@ -349,7 +349,7 @@ class TestGptOssDetection:
     """Test that gpt_oss models are detected."""
 
     def test_detects_gpt_oss(self):
-        from olmlx.engine.pipeline import _is_gpt_oss
+        from applerum.engine.pipeline import _is_gpt_oss
 
         inner = _make_mock_inner_model(num_layers=4)
         inner.layer_types = ["sliding_attention", "full_attention"] * 2
@@ -359,13 +359,13 @@ class TestGptOssDetection:
         assert _is_gpt_oss(inner) is True
 
     def test_not_gpt_oss_missing_layer_types(self):
-        from olmlx.engine.pipeline import _is_gpt_oss
+        from applerum.engine.pipeline import _is_gpt_oss
 
         inner = _make_mock_inner_model(num_layers=4)
         assert _is_gpt_oss(inner) is False
 
     def test_gpt_oss_not_detected_as_llama(self):
-        from olmlx.engine.pipeline import _is_llama_sliding_window
+        from applerum.engine.pipeline import _is_llama_sliding_window
 
         inner = _make_mock_inner_model(num_layers=4)
         inner.layer_types = ["sliding_attention", "full_attention"] * 2
@@ -380,7 +380,7 @@ class TestGptOssMonkeyPatch:
     """Test pipeline patching for gpt_oss models."""
 
     def test_gpt_oss_pipeline_state_set(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_gpt_oss_inner(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -395,7 +395,7 @@ class TestGptOssMonkeyPatch:
         assert inner.num_layers == 4
 
     def test_gpt_oss_layer_types_preserved(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_gpt_oss_inner(num_layers=8)
         model = _make_mock_outer_model(inner)
@@ -408,7 +408,7 @@ class TestGptOssMonkeyPatch:
         assert len(inner._owned_layer_types) == 4
 
     def test_gpt_oss_call_replaced(self):
-        from olmlx.engine.pipeline import apply_pipeline
+        from applerum.engine.pipeline import apply_pipeline
 
         inner = _make_mock_gpt_oss_inner(num_layers=8)
         original_call = inner.__call__
@@ -424,7 +424,7 @@ class TestLlamaDetection:
     """Test that Llama sliding window models are detected."""
 
     def test_detects_sliding_window(self):
-        from olmlx.engine.pipeline import _is_llama_sliding_window
+        from applerum.engine.pipeline import _is_llama_sliding_window
 
         inner = _make_mock_inner_model(num_layers=4)
         inner.sliding_window = 4096
@@ -432,13 +432,13 @@ class TestLlamaDetection:
         assert _is_llama_sliding_window(inner) is True
 
     def test_no_sliding_window(self):
-        from olmlx.engine.pipeline import _is_llama_sliding_window
+        from applerum.engine.pipeline import _is_llama_sliding_window
 
         inner = _make_mock_inner_model(num_layers=4)
         assert _is_llama_sliding_window(inner) is False
 
     def test_sliding_window_none(self):
-        from olmlx.engine.pipeline import _is_llama_sliding_window
+        from applerum.engine.pipeline import _is_llama_sliding_window
 
         inner = _make_mock_inner_model(num_layers=4)
         inner.sliding_window = None

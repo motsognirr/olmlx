@@ -15,28 +15,28 @@
 - Qwen3-Next mixed SWA + GDN composition (issue #396 — explicitly excluded; the probe must still reject this layout).
 - VLM models (mlx-vlm doesn't expose `prompt_progress_callback`; segment-boundary snapshot mechanism doesn't apply).
 - Distributed inference path (sideband protocol doesn't carry segment metadata; persistence remains disabled there).
-- Speculative decoders (cache integration with speculative paths is already gated off per `OLMLX_SPECULATIVE` notes in CLAUDE.md — leave gating as-is).
+- Speculative decoders (cache integration with speculative paths is already gated off per `APPLERUM_SPECULATIVE` notes in CLAUDE.md — leave gating as-is).
 - Whisper, embedding, and audio-transcription paths.
 
 ## File structure
 
 **New files:**
-- `olmlx/engine/prompt_cache/checkpoint.py` — `SegmentedPrompt` dataclass, `snapshot_cache_for_persistence()` helper (deepcopy + eager `mx.eval`), `iter_checkpoint_boundaries()`.
+- `applerum/engine/prompt_cache/checkpoint.py` — `SegmentedPrompt` dataclass, `snapshot_cache_for_persistence()` helper (deepcopy + eager `mx.eval`), `iter_checkpoint_boundaries()`.
 - `tests/test_prompt_cache_checkpoint.py` — unit tests for `SegmentedPrompt`, snapshot helper, boundary iteration.
 - `tests/test_prompt_cache_store_multi.py` — unit tests for the multi-checkpoint store extension.
 - `tests/test_inference_checkpoint_drive.py` — unit tests for the segmented-prefill drive logic in `_setup_prompt_cache`.
 - `tests/test_probe_cache_capabilities_v2.py` — unit tests for the updated probe.
 
 **Modified files:**
-- `olmlx/engine/prompt_cache/state.py` — extend `CachedPromptState` with `cache_type: Literal["system","user","assistant"]` and `is_checkpoint: bool`.
-- `olmlx/engine/prompt_cache/store.py` — allow multiple entries to share a `cache_id` prefix; add `insert_checkpoint()` and `fetch_nearest()` returning `(state, suffix_tokens)`; keep `get`/`set` for backward compatibility (assistant terminal entries).
-- `olmlx/engine/prompt_cache/radix.py` — add `find_all_at_or_below(tokens, min_depth)` returning every stored entry that is a strict prefix of `tokens`, for shorter-match lookup.
-- `olmlx/engine/inference.py` — `_setup_prompt_cache` reworked to consume `SegmentedPrompt`; new `_drive_segmented_prefill()` helper runs `model(...)` per segment with snapshots; `_store_prompt_cache_after_generation()` becomes a no-op for the new path (terminal snapshots already taken).
-- `olmlx/engine/model_manager.py` — `_PERSISTABLE_CACHE_CLASSES` adds `ArraysCache`; `_probe_cache_capabilities` adds explicit rejection of mixed `RotatingKVCache + ArraysCache` (Qwen3-Next) even though both members are individually persistable; flips persistence on for non-trimmable layouts when the new checkpoint path is the only consumer.
-- `olmlx/routers/openai.py` — tokenize messages segment-by-segment; build `SegmentedPrompt`; pass into `generate_chat`.
-- `olmlx/routers/anthropic.py` — same.
-- `olmlx/routers/chat.py` (Ollama `/api/chat`) — same.
-- `olmlx/routers/generate.py` (Ollama `/api/generate`) — generate has no segment structure; passes a single-segment `SegmentedPrompt`.
+- `applerum/engine/prompt_cache/state.py` — extend `CachedPromptState` with `cache_type: Literal["system","user","assistant"]` and `is_checkpoint: bool`.
+- `applerum/engine/prompt_cache/store.py` — allow multiple entries to share a `cache_id` prefix; add `insert_checkpoint()` and `fetch_nearest()` returning `(state, suffix_tokens)`; keep `get`/`set` for backward compatibility (assistant terminal entries).
+- `applerum/engine/prompt_cache/radix.py` — add `find_all_at_or_below(tokens, min_depth)` returning every stored entry that is a strict prefix of `tokens`, for shorter-match lookup.
+- `applerum/engine/inference.py` — `_setup_prompt_cache` reworked to consume `SegmentedPrompt`; new `_drive_segmented_prefill()` helper runs `model(...)` per segment with snapshots; `_store_prompt_cache_after_generation()` becomes a no-op for the new path (terminal snapshots already taken).
+- `applerum/engine/model_manager.py` — `_PERSISTABLE_CACHE_CLASSES` adds `ArraysCache`; `_probe_cache_capabilities` adds explicit rejection of mixed `RotatingKVCache + ArraysCache` (Qwen3-Next) even though both members are individually persistable; flips persistence on for non-trimmable layouts when the new checkpoint path is the only consumer.
+- `applerum/routers/openai.py` — tokenize messages segment-by-segment; build `SegmentedPrompt`; pass into `generate_chat`.
+- `applerum/routers/anthropic.py` — same.
+- `applerum/routers/chat.py` (Ollama `/api/chat`) — same.
+- `applerum/routers/generate.py` (Ollama `/api/generate`) — generate has no segment structure; passes a single-segment `SegmentedPrompt`.
 - `CLAUDE.md` — update the "Prompt caching" design-decision bullet to describe the new mechanism and which model families it unblocks.
 
 ---
@@ -49,13 +49,13 @@
 
 - [ ] **Step 1: Run the worktree creation command**
 
-Run: `git worktree add ../olmlx-checkpoint-port -b feat/prompt-cache-checkpoint`
+Run: `git worktree add ../applerum-checkpoint-port -b feat/prompt-cache-checkpoint`
 Expected: prints `Preparing worktree`, then `HEAD is now at <sha>`.
 
 - [ ] **Step 2: Switch into the worktree**
 
-Run: `cd ../olmlx-checkpoint-port`
-Expected: pwd ends in `olmlx-checkpoint-port`.
+Run: `cd ../applerum-checkpoint-port`
+Expected: pwd ends in `applerum-checkpoint-port`.
 
 - [ ] **Step 3: Confirm baseline tests pass**
 
@@ -69,14 +69,14 @@ Expected: all green. Baseline is clean before we touch anything.
 ### Task 1.1: Define `SegmentedPrompt` and the segment dataclass
 
 **Files:**
-- Create: `olmlx/engine/prompt_cache/checkpoint.py`
+- Create: `applerum/engine/prompt_cache/checkpoint.py`
 - Test: `tests/test_prompt_cache_checkpoint.py`
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 # tests/test_prompt_cache_checkpoint.py
-from olmlx.engine.prompt_cache.checkpoint import SegmentedPrompt, Segment
+from applerum.engine.prompt_cache.checkpoint import SegmentedPrompt, Segment
 
 def test_segmented_prompt_total_tokens_is_sum_of_segments():
     sp = SegmentedPrompt(
@@ -108,12 +108,12 @@ def test_segmented_prompt_empty_is_valid():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_prompt_cache_checkpoint.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.prompt_cache.checkpoint'`.
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.prompt_cache.checkpoint'`.
 
 - [ ] **Step 3: Write the minimal implementation**
 
 ```python
-# olmlx/engine/prompt_cache/checkpoint.py
+# applerum/engine/prompt_cache/checkpoint.py
 """Message-boundary checkpoint primitives for the prompt cache."""
 
 from __future__ import annotations
@@ -170,14 +170,14 @@ Expected: 3 passed.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/checkpoint.py tests/test_prompt_cache_checkpoint.py
+git add applerum/engine/prompt_cache/checkpoint.py tests/test_prompt_cache_checkpoint.py
 git commit -m "feat(prompt_cache): add SegmentedPrompt dataclass for message-boundary checkpoints"
 ```
 
 ### Task 1.2: Add `snapshot_cache_for_persistence()` (eager `mx.eval` + deepcopy)
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/checkpoint.py`
+- Modify: `applerum/engine/prompt_cache/checkpoint.py`
 - Test: `tests/test_prompt_cache_checkpoint.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -186,7 +186,7 @@ git commit -m "feat(prompt_cache): add SegmentedPrompt dataclass for message-bou
 # Append to tests/test_prompt_cache_checkpoint.py
 import mlx.core as mx
 from mlx_lm.models.cache import KVCache
-from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
+from applerum.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
 
 def test_snapshot_cache_returns_deepcopy_of_arrays():
     cache = [KVCache()]
@@ -243,7 +243,7 @@ Expected: FAIL with `ImportError: cannot import name 'snapshot_cache_for_persist
 - [ ] **Step 3: Write the implementation**
 
 ```python
-# Append to olmlx/engine/prompt_cache/checkpoint.py
+# Append to applerum/engine/prompt_cache/checkpoint.py
 import copy
 from typing import Any
 
@@ -293,7 +293,7 @@ Expected: 2 passed.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/checkpoint.py tests/test_prompt_cache_checkpoint.py
+git add applerum/engine/prompt_cache/checkpoint.py tests/test_prompt_cache_checkpoint.py
 git commit -m "feat(prompt_cache): add snapshot_cache_for_persistence with eager-eval option (#284)"
 ```
 
@@ -304,19 +304,19 @@ git commit -m "feat(prompt_cache): add snapshot_cache_for_persistence with eager
 ### Task 2.1: Extend `CachedPromptState` with `cache_type` and `is_checkpoint`
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/state.py`
+- Modify: `applerum/engine/prompt_cache/state.py`
 - Test: `tests/test_prompt_cache_checkpoint.py`
 
 - [ ] **Step 1: Read the existing state.py**
 
-Run: `cat olmlx/engine/prompt_cache/state.py`
+Run: `cat applerum/engine/prompt_cache/state.py`
 Expected: ~10 lines, a `CachedPromptState` dataclass with `tokens` and `cache`.
 
 - [ ] **Step 2: Write the failing test**
 
 ```python
 # Append to tests/test_prompt_cache_checkpoint.py
-from olmlx.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.state import CachedPromptState
 
 def test_cached_prompt_state_defaults_match_pre_checkpoint_behavior():
     """Existing call sites that pass only tokens+cache get assistant terminal."""
@@ -340,7 +340,7 @@ Expected: FAIL with `TypeError: ... unexpected keyword argument 'cache_type'`.
 - [ ] **Step 4: Update the dataclass**
 
 ```python
-# olmlx/engine/prompt_cache/state.py
+# applerum/engine/prompt_cache/state.py
 """Cached prompt state dataclass."""
 
 from __future__ import annotations
@@ -380,14 +380,14 @@ Expected: all green. (Existing call sites that pass `tokens=` and `cache=` only 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/state.py tests/test_prompt_cache_checkpoint.py
+git add applerum/engine/prompt_cache/state.py tests/test_prompt_cache_checkpoint.py
 git commit -m "feat(prompt_cache): tag CachedPromptState with cache_type and is_checkpoint"
 ```
 
 ### Task 2.2: Radix — add `find_strict_prefix()` for shorter-match lookup
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/radix.py`
+- Modify: `applerum/engine/prompt_cache/radix.py`
 - Test: `tests/test_prompt_cache_radix.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -425,7 +425,7 @@ Expected: FAIL with `AttributeError: 'PrefixCacheIndex' object has no attribute 
 
 - [ ] **Step 3: Implement `find_strict_prefix`**
 
-Append to `olmlx/engine/prompt_cache/radix.py`:
+Append to `applerum/engine/prompt_cache/radix.py`:
 
 ```python
     def find_strict_prefix(
@@ -473,14 +473,14 @@ Expected: all green.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/radix.py tests/test_prompt_cache_radix.py
+git add applerum/engine/prompt_cache/radix.py tests/test_prompt_cache_radix.py
 git commit -m "feat(prompt_cache): add find_strict_prefix for shorter-match checkpoint lookup"
 ```
 
 ### Task 2.3: Store — `insert_checkpoint()` + `fetch_nearest()`
 
 **Files:**
-- Modify: `olmlx/engine/prompt_cache/store.py`
+- Modify: `applerum/engine/prompt_cache/store.py`
 - Test: `tests/test_prompt_cache_store_multi.py` (new)
 
 - [ ] **Step 1: Write the failing test**
@@ -490,8 +490,8 @@ git commit -m "feat(prompt_cache): add find_strict_prefix for shorter-match chec
 """Tests for the multi-checkpoint extension of PromptCacheStore."""
 
 import pytest
-from olmlx.engine.prompt_cache.state import CachedPromptState
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.prompt_cache.state import CachedPromptState
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 
 def _state(tokens, *, cache_type="system", is_checkpoint=True):
@@ -560,7 +560,7 @@ Expected: FAIL with `AttributeError: 'PromptCacheStore' object has no attribute 
 
 - [ ] **Step 3: Implement `insert_checkpoint` and `fetch_nearest`**
 
-Add to `olmlx/engine/prompt_cache/store.py` (alongside the existing methods, after `find_by_prefix`):
+Add to `applerum/engine/prompt_cache/store.py` (alongside the existing methods, after `find_by_prefix`):
 
 ```python
     # -- Multi-checkpoint API ----------------------------------------------
@@ -620,7 +620,7 @@ Add to `olmlx/engine/prompt_cache/store.py` (alongside the existing methods, aft
 Add the import:
 
 ```python
-# At top of olmlx/engine/prompt_cache/store.py, with the other imports:
+# At top of applerum/engine/prompt_cache/store.py, with the other imports:
 import hashlib  # ALREADY ADDED via the staticmethod above — but if the
                 # import lints into the file header, move it there.
 ```
@@ -638,7 +638,7 @@ Expected: all green.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/prompt_cache/store.py tests/test_prompt_cache_store_multi.py
+git add applerum/engine/prompt_cache/store.py tests/test_prompt_cache_store_multi.py
 git commit -m "feat(prompt_cache): add insert_checkpoint + fetch_nearest for multi-entry checkpoint storage"
 ```
 
@@ -649,12 +649,12 @@ git commit -m "feat(prompt_cache): add insert_checkpoint + fetch_nearest for mul
 ### Task 3.1: Helper `tokenize_segmented_chat()` in `engine/inference.py`
 
 **Files:**
-- Modify: `olmlx/engine/inference.py`
+- Modify: `applerum/engine/inference.py`
 - Test: `tests/test_inference_checkpoint_drive.py` (new)
 
 - [ ] **Step 1: Read the existing tokenization helpers**
 
-Run: `grep -n "def _apply_chat_template\|def apply_chat_template_text\|def _tokenize" olmlx/engine/inference.py | head -20`
+Run: `grep -n "def _apply_chat_template\|def apply_chat_template_text\|def _tokenize" applerum/engine/inference.py | head -20`
 Expected: locates `_apply_chat_template` (~line 1617) and `apply_chat_template_text` (~line 1670).
 
 - [ ] **Step 2: Write the failing test**
@@ -667,8 +667,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from olmlx.engine.inference import tokenize_segmented_chat
-from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+from applerum.engine.inference import tokenize_segmented_chat
+from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
 
 
 class _FakeTokenizer:
@@ -730,7 +730,7 @@ Expected: FAIL with `ImportError: cannot import name 'tokenize_segmented_chat'`.
 
 - [ ] **Step 4: Implement the helper**
 
-Insert into `olmlx/engine/inference.py` near `apply_chat_template_text` (around line 1670):
+Insert into `applerum/engine/inference.py` near `apply_chat_template_text` (around line 1670):
 
 ```python
 def tokenize_segmented_chat(
@@ -756,7 +756,7 @@ def tokenize_segmented_chat(
     cleanly under the empty-messages prefix (some templates require a
     final user message).
     """
-    from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+    from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
 
     if not messages:
         return SegmentedPrompt(segments=[])
@@ -803,19 +803,19 @@ Expected: 2 passed.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_checkpoint_drive.py
+git add applerum/engine/inference.py tests/test_inference_checkpoint_drive.py
 git commit -m "feat(inference): add tokenize_segmented_chat for per-message segment boundaries"
 ```
 
 ### Task 3.2: Plumb `SegmentedPrompt` through the OpenAI chat router
 
 **Files:**
-- Modify: `olmlx/routers/openai.py`
+- Modify: `applerum/routers/openai.py`
 - Test: `tests/test_openai_router.py` (existing — add one focused test)
 
 - [ ] **Step 1: Locate the call site that runs apply_chat_template**
 
-Run: `grep -n "apply_chat_template_text\|_apply_chat_template\|generate_chat" olmlx/routers/openai.py | head -10`
+Run: `grep -n "apply_chat_template_text\|_apply_chat_template\|generate_chat" applerum/routers/openai.py | head -10`
 Expected: at least one call into `generate_chat` and (indirectly) into the apply helper.
 
 - [ ] **Step 2: Write the failing test**
@@ -830,10 +830,10 @@ def test_chat_completions_uses_segmented_tokenization(client, ...):
     SegmentedPrompt into generate_chat — not call apply_chat_template
     once on the full message list."""
     with patch(
-        "olmlx.engine.inference.tokenize_segmented_chat",
+        "applerum.engine.inference.tokenize_segmented_chat",
         wraps=...,  # spy that delegates to the real impl
     ) as spy, patch(
-        "olmlx.engine.inference.generate_chat"
+        "applerum.engine.inference.generate_chat"
     ) as gen:
         gen.return_value = ...  # mock streaming response
         client.post("/v1/chat/completions", json={
@@ -856,10 +856,10 @@ Expected: FAIL — the router doesn't yet call `tokenize_segmented_chat` and `ge
 
 - [ ] **Step 4: Update the router**
 
-In `olmlx/routers/openai.py`, find the chat completions handler. Replace the single `apply_chat_template_text(...)` call with:
+In `applerum/routers/openai.py`, find the chat completions handler. Replace the single `apply_chat_template_text(...)` call with:
 
 ```python
-from olmlx.engine.inference import tokenize_segmented_chat
+from applerum.engine.inference import tokenize_segmented_chat
 
 # ... inside the handler, after resolving messages and tokenizer:
 segmented = tokenize_segmented_chat(
@@ -888,14 +888,14 @@ Expected: all green.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/routers/openai.py olmlx/engine/inference.py tests/test_openai_router.py
+git add applerum/routers/openai.py applerum/engine/inference.py tests/test_openai_router.py
 git commit -m "feat(router): plumb SegmentedPrompt from OpenAI chat into generate_chat"
 ```
 
 ### Task 3.3: Same plumbing for the Anthropic router
 
 **Files:**
-- Modify: `olmlx/routers/anthropic.py`
+- Modify: `applerum/routers/anthropic.py`
 - Test: `tests/test_anthropic_router.py`
 
 - [ ] **Step 1: Mirror Task 3.2 in the Anthropic router**
@@ -907,14 +907,14 @@ Run the test, then the suite.
 - [ ] **Step 2: Commit**
 
 ```bash
-git add olmlx/routers/anthropic.py tests/test_anthropic_router.py
+git add applerum/routers/anthropic.py tests/test_anthropic_router.py
 git commit -m "feat(router): plumb SegmentedPrompt from Anthropic Messages into generate_chat"
 ```
 
 ### Task 3.4: Same plumbing for Ollama `/api/chat`
 
 **Files:**
-- Modify: `olmlx/routers/chat.py`
+- Modify: `applerum/routers/chat.py`
 - Test: `tests/test_chat_router.py`
 
 - [ ] **Step 1: Mirror Task 3.2 in the Ollama chat router**
@@ -922,21 +922,21 @@ git commit -m "feat(router): plumb SegmentedPrompt from Anthropic Messages into 
 Same test pattern, same router edit. Commit.
 
 ```bash
-git add olmlx/routers/chat.py tests/test_chat_router.py
+git add applerum/routers/chat.py tests/test_chat_router.py
 git commit -m "feat(router): plumb SegmentedPrompt from Ollama chat into generate_chat"
 ```
 
 ### Task 3.5: Single-segment `SegmentedPrompt` for `/api/generate`
 
 **Files:**
-- Modify: `olmlx/routers/generate.py`
+- Modify: `applerum/routers/generate.py`
 - Test: `tests/test_generate_router.py`
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 def test_generate_router_passes_single_segment_prompt(client, ...):
-    with patch("olmlx.engine.inference.generate_completion") as gen:
+    with patch("applerum.engine.inference.generate_completion") as gen:
         gen.return_value = ...
         client.post("/api/generate", json={
             "model": "test-model",
@@ -953,7 +953,7 @@ def test_generate_router_passes_single_segment_prompt(client, ...):
 In `routers/generate.py`, after tokenizing the prompt:
 
 ```python
-from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
 
 prompt_tokens = lm.tokenizer.encode(prompt_text)
 segmented = SegmentedPrompt(
@@ -968,7 +968,7 @@ Add the same `segmented_prompt` kwarg to `generate_completion` in `engine/infere
 
 ```bash
 uv run pytest tests/test_generate_router.py -v -k single_segment
-git add olmlx/routers/generate.py olmlx/engine/inference.py tests/test_generate_router.py
+git add applerum/routers/generate.py applerum/engine/inference.py tests/test_generate_router.py
 git commit -m "feat(router): pass single-segment SegmentedPrompt from /api/generate"
 ```
 
@@ -979,7 +979,7 @@ git commit -m "feat(router): pass single-segment SegmentedPrompt from /api/gener
 ### Task 4.1: Add `_drive_segmented_prefill()`
 
 **Files:**
-- Modify: `olmlx/engine/inference.py`
+- Modify: `applerum/engine/inference.py`
 - Test: `tests/test_inference_checkpoint_drive.py`
 
 This is the load-bearing change. The drive function:
@@ -994,9 +994,9 @@ This is the load-bearing change. The drive function:
 # Append to tests/test_inference_checkpoint_drive.py
 import mlx.core as mx
 from mlx_lm.models.cache import KVCache, make_prompt_cache
-from olmlx.engine.inference import _drive_segmented_prefill
-from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.inference import _drive_segmented_prefill
+from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 
 class _DummyModel:
@@ -1051,7 +1051,7 @@ Expected: FAIL with `ImportError: cannot import name '_drive_segmented_prefill'`
 
 - [ ] **Step 3: Implement the drive**
 
-Insert into `olmlx/engine/inference.py` (near `_setup_prompt_cache`):
+Insert into `applerum/engine/inference.py` (near `_setup_prompt_cache`):
 
 ```python
 def _drive_segmented_prefill(
@@ -1077,7 +1077,7 @@ def _drive_segmented_prefill(
     the prefilled cache is a no-op for the cache but produces the
     correct first-token logits.
     """
-    from olmlx.engine.prompt_cache.checkpoint import (
+    from applerum.engine.prompt_cache.checkpoint import (
         snapshot_cache_for_persistence,
     )
     import mlx.core as mx
@@ -1158,14 +1158,14 @@ Run, expect PASS, commit.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_checkpoint_drive.py
+git add applerum/engine/inference.py tests/test_inference_checkpoint_drive.py
 git commit -m "feat(inference): _drive_segmented_prefill snapshots at message boundaries"
 ```
 
 ### Task 4.2: Rework `_setup_prompt_cache` to consume `SegmentedPrompt`
 
 **Files:**
-- Modify: `olmlx/engine/inference.py`
+- Modify: `applerum/engine/inference.py`
 - Test: `tests/test_inference_checkpoint_drive.py`
 
 The existing `_setup_prompt_cache` handles the cache_id-keyed flat path. We add a new path that's taken when `segmented_prompt` is provided AND the cache layout uses the checkpoint mechanism (probe sets a new flag `uses_checkpoint_persistence: bool` — see Task 5.1).
@@ -1190,14 +1190,14 @@ In `_setup_prompt_cache`:
 - [ ] **Step 3: Run, expect PASS, commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_checkpoint_drive.py
+git add applerum/engine/inference.py tests/test_inference_checkpoint_drive.py
 git commit -m "feat(inference): route segmented prompts through the checkpoint path in _setup_prompt_cache"
 ```
 
 ### Task 4.3: Make `_store_prompt_cache_after_generation` a no-op for checkpoint-path requests
 
 **Files:**
-- Modify: `olmlx/engine/inference.py`
+- Modify: `applerum/engine/inference.py`
 - Test: `tests/test_inference_checkpoint_drive.py`
 
 When the checkpoint path was used, snapshots were already taken at each boundary during prefill — re-storing post-generation would just duplicate the work. The "assistant" terminal entry (post-generation) is intentionally NOT stored for non-trimmable models, because the flat path's lookup logic on the next request can't realign it (#343).
@@ -1221,7 +1221,7 @@ async def _store_prompt_cache_after_generation(lm, ...):
 - [ ] **Step 3: Run, expect PASS, commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference_checkpoint_drive.py
+git add applerum/engine/inference.py tests/test_inference_checkpoint_drive.py
 git commit -m "fix(inference): skip post-generation store when checkpoint path was used"
 ```
 
@@ -1232,7 +1232,7 @@ git commit -m "fix(inference): skip post-generation store when checkpoint path w
 ### Task 5.1: Add `uses_checkpoint_persistence` flag to `LoadedModel`
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py`
+- Modify: `applerum/engine/model_manager.py`
 - Test: `tests/test_probe_cache_capabilities_v2.py` (new)
 
 - [ ] **Step 1: Write the failing test**
@@ -1243,7 +1243,7 @@ git commit -m "fix(inference): skip post-generation store when checkpoint path w
 
 import pytest
 from mlx_lm.models.cache import ArraysCache, KVCache, RotatingKVCache
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine.model_manager import LoadedModel
 
 
 def test_loaded_model_defaults_uses_checkpoint_persistence_off():
@@ -1254,21 +1254,21 @@ def test_loaded_model_defaults_uses_checkpoint_persistence_off():
 - [ ] **Step 2: Add the field to `LoadedModel`**
 
 ```python
-# in olmlx/engine/model_manager.py, in the LoadedModel dataclass:
+# in applerum/engine/model_manager.py, in the LoadedModel dataclass:
 uses_checkpoint_persistence: bool = False
 ```
 
 - [ ] **Step 3: Run, expect PASS, commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_probe_cache_capabilities_v2.py
+git add applerum/engine/model_manager.py tests/test_probe_cache_capabilities_v2.py
 git commit -m "feat(model_manager): add uses_checkpoint_persistence flag on LoadedModel"
 ```
 
 ### Task 5.2: Probe sets the flag for ArraysCache-bearing and post-wrap-RotatingKVCache layouts
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py`
+- Modify: `applerum/engine/model_manager.py`
 - Test: `tests/test_probe_cache_capabilities_v2.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -1291,13 +1291,13 @@ def _fake_cache_with(*layer_types) -> list:
     ],
 )
 def test_probe_sets_uses_checkpoint_for_non_trimmable_only(layers, expected, monkeypatch):
-    from olmlx.engine.model_manager import ModelManager
+    from applerum.engine.model_manager import ModelManager
     lm = LoadedModel(name="x", hf_path="y", model=None, tokenizer=None)
     cache = _fake_cache_with(*layers)
     # Inject the fake cache into the probe path; the actual probe uses
     # make_prompt_cache(model), so monkeypatch it.
     monkeypatch.setattr(
-        "olmlx.engine.model_manager.make_prompt_cache",
+        "applerum.engine.model_manager.make_prompt_cache",
         lambda model: cache,
     )
     mgr = ModelManager.__new__(ModelManager)  # bypass init
@@ -1311,7 +1311,7 @@ def test_probe_sets_uses_checkpoint_for_non_trimmable_only(layers, expected, mon
 
 - [ ] **Step 2: Update `_probe_cache_capabilities`**
 
-In `olmlx/engine/model_manager.py`:
+In `applerum/engine/model_manager.py`:
 
 ```python
 # Add after _PERSISTABLE_CACHE_CLASSES:
@@ -1376,14 +1376,14 @@ lm.uses_checkpoint_persistence = ckpt_ok and not trim_ok
 - [ ] **Step 3: Run, expect PASS, commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_probe_cache_capabilities_v2.py
+git add applerum/engine/model_manager.py tests/test_probe_cache_capabilities_v2.py
 git commit -m "feat(model_manager): probe sets uses_checkpoint_persistence for non-trimmable layouts (#284, #343); excludes Qwen3-Next (#396)"
 ```
 
 ### Task 5.3: Probe also flips `supports_cache_persistence` on when `uses_checkpoint_persistence`
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py`
+- Modify: `applerum/engine/model_manager.py`
 - Test: `tests/test_probe_cache_capabilities_v2.py`
 
 The downstream code in `inference.py:_setup_prompt_cache` currently gates ALL cache lookup on `lm.supports_cache_persistence`. For the checkpoint path to engage we need this to be True even though the flat path's underlying cache types are non-trimmable.
@@ -1411,7 +1411,7 @@ lm.supports_cache_persistence = persist_ok or lm.uses_checkpoint_persistence
 - [ ] **Step 3: Run, expect PASS, commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_probe_cache_capabilities_v2.py
+git add applerum/engine/model_manager.py tests/test_probe_cache_capabilities_v2.py
 git commit -m "fix(model_manager): supports_cache_persistence reflects checkpoint path"
 ```
 
@@ -1511,12 +1511,12 @@ git commit -m "docs(CLAUDE.md): describe message-boundary checkpoint path"
 
 - [ ] **Step 1: ruff check**
 
-Run: `uv run ruff check olmlx tests`
+Run: `uv run ruff check applerum tests`
 Expected: clean.
 
 - [ ] **Step 2: ruff format**
 
-Run: `uv run ruff format olmlx tests`
+Run: `uv run ruff format applerum tests`
 Expected: a few files reformatted at most; review and commit any changes.
 
 - [ ] **Step 3: full pytest**
@@ -1553,10 +1553,10 @@ Expected: branch pushed.
 Run:
 
 ```bash
-gh pr create --repo motsognirr/olmlx --title "Message-boundary checkpoint prompt cache (fixes #284, #343)" --body "$(cat <<'EOF'
+gh pr create --repo motsognirr/applerum --title "Message-boundary checkpoint prompt cache (fixes #284, #343)" --body "$(cat <<'EOF'
 ## Summary
 
-Ports mlx-lm's message-boundary checkpoint mechanism into olmlx's `PromptCacheStore`, enabling cross-request prompt-cache reuse for hybrid models that the existing flat path couldn't safely persist:
+Ports mlx-lm's message-boundary checkpoint mechanism into applerum's `PromptCacheStore`, enabling cross-request prompt-cache reuse for hybrid models that the existing flat path couldn't safely persist:
 
 - Pure SSM / `ArraysCache` layouts (Qwen3.5 text tower, Nemotron-H, Jamba) — closes #284. Eager `mx.eval` before snapshot materializes lazy `gated_delta_kernel` outputs so the stored state is reusable from any worker thread.
 - Pure sliding-window / `RotatingKVCache` layouts (Gemma 3, GPT-OSS) — closes #343. The strict-prefix lookup never needs to trim, sidestepping the post-wrap non-trimmability that previously discarded every multi-turn cache.

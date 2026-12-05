@@ -1,11 +1,11 @@
-"""Tests for flash inference integration with olmlx config and ModelManager."""
+"""Tests for flash inference integration with applerum config and ModelManager."""
 
 from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
 
-from olmlx.config import ExperimentalSettings, Settings
+from applerum.config import ExperimentalSettings, Settings
 
 
 class TestFlashSettings:
@@ -27,10 +27,10 @@ class TestFlashSettings:
 
     def test_env_override(self):
         env = {
-            "OLMLX_FLASH": "true",
-            "OLMLX_FLASH_SPARSITY_THRESHOLD": "0.3",
-            "OLMLX_FLASH_MIN_ACTIVE_NEURONS": "64",
-            "OLMLX_EXPERIMENTAL_FLASH_WINDOW_SIZE": "10",
+            "APPLERUM_FLASH": "true",
+            "APPLERUM_FLASH_SPARSITY_THRESHOLD": "0.3",
+            "APPLERUM_FLASH_MIN_ACTIVE_NEURONS": "64",
+            "APPLERUM_EXPERIMENTAL_FLASH_WINDOW_SIZE": "10",
         }
         with patch.dict("os.environ", env, clear=False):
             s = Settings()
@@ -43,8 +43,8 @@ class TestFlashSettings:
     def test_min_greater_than_max_rejected(self):
         """Inverted neuron range at the Settings level is caught at parse time."""
         env = {
-            "OLMLX_FLASH_MIN_ACTIVE_NEURONS": "1000",
-            "OLMLX_FLASH_MAX_ACTIVE_NEURONS": "100",
+            "APPLERUM_FLASH_MIN_ACTIVE_NEURONS": "1000",
+            "APPLERUM_FLASH_MAX_ACTIVE_NEURONS": "100",
         }
         with patch.dict("os.environ", env, clear=False):
             with pytest.raises(ValidationError, match="must be <="):
@@ -53,8 +53,8 @@ class TestFlashSettings:
     def test_min_equals_max_accepted(self):
         """Boundary: min == max is valid (a fixed-neuron-count regime)."""
         env = {
-            "OLMLX_FLASH_MIN_ACTIVE_NEURONS": "256",
-            "OLMLX_FLASH_MAX_ACTIVE_NEURONS": "256",
+            "APPLERUM_FLASH_MIN_ACTIVE_NEURONS": "256",
+            "APPLERUM_FLASH_MAX_ACTIVE_NEURONS": "256",
         }
         with patch.dict("os.environ", env, clear=False):
             s = Settings()
@@ -71,7 +71,7 @@ class TestModelManagerFlashDetection:
     @pytest.fixture(autouse=True)
     def _import_mm(self):
         """Lazy import to avoid import-time hang when running other tests."""
-        from olmlx.engine.model_manager import LoadedModel, ModelManager
+        from applerum.engine.model_manager import LoadedModel, ModelManager
 
         self.ModelManager = ModelManager
         self.LoadedModel = LoadedModel

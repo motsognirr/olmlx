@@ -24,8 +24,8 @@ manually instead — see §2).
 - **Scope:** full issue breadth — inference, speculative/dflash/eagle, flash,
   disk cache, and MCP tool calls.
 - **Dependency:** optional `[otel]` extra + **lazy import**. Nothing OTel is
-  imported unless `OLMLX_TRACING` is on.
-- **Config:** single `OLMLX_TRACING=true` toggle (default off). All
+  imported unless `APPLERUM_TRACING` is on.
+- **Config:** single `APPLERUM_TRACING=true` toggle (default off). All
   endpoint/protocol/headers/sampling come from the **native `OTEL_*` env vars**
   the OTLP exporter and SDK already honor (`OTEL_EXPORTER_OTLP_ENDPOINT`,
   `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_TRACES_SAMPLER`, `OTEL_SERVICE_NAME`,
@@ -52,10 +52,10 @@ Public surface:
 
 - `init_tracing(settings) -> None` — called from lifespan startup **only when
   `settings.tracing`**. Lazily `import`s `opentelemetry` + the SDK, builds a
-  `TracerProvider` with `Resource(service.name = OTEL_SERVICE_NAME or "olmlx")`,
+  `TracerProvider` with `Resource(service.name = OTEL_SERVICE_NAME or "applerum")`,
   attaches a `BatchSpanProcessor` (async export — never blocks the inference
   thread) wrapping an `OTLPSpanExporter` (HTTP/protobuf; reads native `OTEL_*`).
-  Sets `_ENABLED = True`, `_TRACER = provider.get_tracer("olmlx")`. Installs the
+  Sets `_ENABLED = True`, `_TRACER = provider.get_tracer("applerum")`. Installs the
   logging filter (below). Idempotent.
 - `shutdown_tracing() -> None` — `provider.shutdown()` (flushes the batch
   processor) in lifespan shutdown. Resets module state so repeated
@@ -157,7 +157,7 @@ so a log line can be pivoted to its trace. The filter reads
 
 ### 5. Config & dependencies
 
-- `config.py`: add `tracing: bool = False` (→ `OLMLX_TRACING`). No other tracing
+- `config.py`: add `tracing: bool = False` (→ `APPLERUM_TRACING`). No other tracing
   fields — endpoint/protocol/headers/sampling/service-name are native `OTEL_*`.
 - `pyproject.toml`:
   ```toml
@@ -187,7 +187,7 @@ Tests use OTel's `InMemorySpanExporter` to capture spans and assert tree shape +
 attributes without a live collector. They `pytest.importorskip("opentelemetry")`
 so they skip cleanly when the `[otel]` extra isn't installed (CI installs it).
 
-- **Off-path is truly free (AC #2):** with `OLMLX_TRACING` unset, assert
+- **Off-path is truly free (AC #2):** with `APPLERUM_TRACING` unset, assert
   `span(...)` returns the no-op singleton and that `opentelemetry` is **not** in
   `sys.modules` after a representative inference call. Guards the
   no-import-when-disabled criterion directly.

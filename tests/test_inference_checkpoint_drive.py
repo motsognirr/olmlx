@@ -9,15 +9,15 @@ from mlx_lm.models.cache import ArraysCache, KVCache, RotatingKVCache
 
 import pytest
 
-from olmlx.engine.inference import (
+from applerum.engine.inference import (
     _drive_segmented_prefill,
     _message_boundary_token_ids,
     _store_prompt_cache_after_generation,
     tokenize_segmented_chat,
 )
-from olmlx.engine.model_manager import LoadedModel
-from olmlx.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
-from olmlx.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.model_manager import LoadedModel
+from applerum.engine.prompt_cache.checkpoint import Segment, SegmentedPrompt
+from applerum.engine.prompt_cache.store import PromptCacheStore
 
 
 class _FakeTokenizer:
@@ -132,7 +132,7 @@ def test_drive_resolves_generation_stream_at_call_time(monkeypatch):
     #499)."""
     import importlib
 
-    import olmlx.engine.inference as inf
+    import applerum.engine.inference as inf
 
     mlg = importlib.import_module("mlx_lm.generate")
 
@@ -172,7 +172,7 @@ def test_drive_resolves_generation_stream_at_call_time(monkeypatch):
 def test_async_mlx_stream_runs_deferred_prefill_in_worker_thread(monkeypatch):
     """The deferred prefill closure must run on the SAME thread that decodes
     (the CancellableStream worker), before generation starts."""
-    import olmlx.utils.streaming as streaming_mod
+    import applerum.utils.streaming as streaming_mod
 
     events: list[tuple[str, int]] = []
 
@@ -227,7 +227,7 @@ def test_drive_subchunks_long_prefill(monkeypatch):
     Pure sliding-window layouts are sub-chunked the same way (see
     ``test_drive_subchunks_pure_rotating_prefill``).
     """
-    import olmlx.engine.inference as inf
+    import applerum.engine.inference as inf
 
     monkeypatch.setattr(inf, "_PREFILL_CHUNK", 2)
 
@@ -680,8 +680,8 @@ def test_setup_prompt_cache_drives_segments_when_lm_uses_checkpoint_path(monkeyp
     """When lm.uses_checkpoint_persistence is True and messages+tokenizer
     are provided, _setup_prompt_cache routes through the checkpoint path
     and the returned suffix is the one-token tail."""
-    from olmlx.engine import inference as inference_mod
-    from olmlx.engine.inference import _setup_prompt_cache
+    from applerum.engine import inference as inference_mod
+    from applerum.engine.inference import _setup_prompt_cache
 
     tok = _FakeTokenizer()
     messages = [
@@ -729,8 +729,8 @@ def test_deferred_checkpoint_prefill_records_its_time_and_tokens(monkeypatch):
     """The drive replaces mlx-lm's prefill, so mlx-lm's prompt_tps covers only
     the last token. The deferred closure must record the drive's own wall time
     and token count, or the server reports a 30 s prefill as ~0.1 s."""
-    from olmlx.engine import inference as inference_mod
-    from olmlx.engine.inference import _setup_prompt_cache
+    from applerum.engine import inference as inference_mod
+    from applerum.engine.inference import _setup_prompt_cache
 
     clock = {"ns": 0}
 
@@ -799,8 +799,8 @@ def test_cancelled_checkpoint_drive_claims_no_tokens(monkeypatch):
     """A cancel makes the drive return early with only a prefix prefilled.
     Its time is real, but claiming the whole span as prefilled tokens would
     report a fictitious prefill rate for a request that never finished."""
-    from olmlx.engine import inference as inference_mod
-    from olmlx.engine.inference import _setup_prompt_cache
+    from applerum.engine import inference as inference_mod
+    from applerum.engine.inference import _setup_prompt_cache
 
     monkeypatch.setattr(inference_mod, "_PREFILL_CHUNK", 2)
     cancel = threading.Event()
@@ -1178,13 +1178,13 @@ def test_setup_prompt_cache_single_segment_request_still_uses_existing_checkpoin
     single-segment guard before consulting fetch_nearest, so
     single-message requests got zero benefit from existing checkpoints.
     """
-    from olmlx.engine.inference import _setup_prompt_cache
-    from olmlx.engine.model_manager import LoadedModel
-    from olmlx.engine.prompt_cache.checkpoint import (
+    from applerum.engine.inference import _setup_prompt_cache
+    from applerum.engine.model_manager import LoadedModel
+    from applerum.engine.prompt_cache.checkpoint import (
         snapshot_cache_for_persistence,
     )
-    from olmlx.engine.prompt_cache.state import CachedPromptState
-    from olmlx.engine.prompt_cache.store import PromptCacheStore
+    from applerum.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.store import PromptCacheStore
 
     tok = _FakeTokenizer()
     # Single-message request: just one user turn — yields 1 segment under
@@ -1220,7 +1220,7 @@ def test_setup_prompt_cache_single_segment_request_still_uses_existing_checkpoin
         supports_cache_persistence=True,
     )
     monkeypatch.setattr(
-        "olmlx.engine.inference._make_prompt_cache_for_lm",
+        "applerum.engine.inference._make_prompt_cache_for_lm",
         lambda lm: [KVCache()],
     )
     gen_kwargs: dict = {}
@@ -1291,7 +1291,7 @@ def test_drive_handles_mixed_rotating_arrays_layout():
     each layer independently, so the joint snapshot survives a continued
     forward pass on the snapshot without disturbing the original.
     """
-    from olmlx.engine.prompt_cache.checkpoint import (
+    from applerum.engine.prompt_cache.checkpoint import (
         snapshot_cache_for_persistence,
     )
 
@@ -1449,7 +1449,7 @@ def test_drive_cancel_mid_chunk1_does_not_insert_partial_checkpoint(monkeypatch)
     Otherwise a retry warm-starts with ``already_covered == boundary`` while
     the cache only holds a prefix, and the skipped context is never prefilled.
     """
-    import olmlx.engine.inference as inf
+    import applerum.engine.inference as inf
 
     monkeypatch.setattr(inf, "_PREFILL_CHUNK", 2)
     cancel = threading.Event()
@@ -1484,7 +1484,7 @@ def test_drive_cancel_mid_chunk1_does_not_insert_partial_checkpoint(monkeypatch)
 def test_insert_checkpoint_refuses_cache_shorter_than_key():
     """#761 item 1 guard: a checkpoint whose KV depth disagrees with its token
     key is refused rather than served as covering the whole key."""
-    from olmlx.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.state import CachedPromptState
 
     store = PromptCacheStore(max_slots=8)
     layer = KVCache()
@@ -1502,7 +1502,7 @@ def test_insert_checkpoint_refuses_cache_shorter_than_key():
 def test_fetch_nearest_drops_checkpoint_shorter_than_key():
     """#766 review: entries that bypass insert_checkpoint (disk restore, spills
     from before the guard) must not be served as covering their whole key."""
-    from olmlx.engine.prompt_cache.state import CachedPromptState
+    from applerum.engine.prompt_cache.state import CachedPromptState
 
     store = PromptCacheStore(max_slots=8)
     layer = KVCache()
@@ -1521,7 +1521,7 @@ def test_drive_subchunks_pure_rotating_prefill(monkeypatch):
     bf16 noise (Gemma 4 at 19k tokens: KL 3.6e-7, identical greedy output), and
     one forward made the sliding layers attend over the whole prompt: a 19k
     Gemma 4 prefill took 54 s instead of 29 s."""
-    import olmlx.engine.inference as inf
+    import applerum.engine.inference as inf
 
     monkeypatch.setattr(inf, "_PREFILL_CHUNK", 2)
     model = _DummyModel()
@@ -1599,7 +1599,7 @@ def test_drive_pure_rotating_cancel_before_prefill_skips_snapshot():
 def test_async_mlx_stream_skips_generation_after_cancelled_prefill(monkeypatch):
     """#766 review: a cancel during the deferred prefill must not go on to
     decode from a cache that covers only a prefix of the prompt."""
-    import olmlx.utils.streaming as streaming_mod
+    import applerum.utils.streaming as streaming_mod
 
     generated: list[int] = []
 
@@ -1628,7 +1628,7 @@ def test_checkpoint_kv_depth_unknown_when_layers_disagree():
     """#766 review: a layout whose offset-bearing layers disagree (e.g. a
     model-specific cache with a different offset meaning) must not make every
     checkpoint insert be refused; the guard only applies to a clear depth."""
-    from olmlx.engine.prompt_cache.store import _checkpoint_kv_depth
+    from applerum.engine.prompt_cache.store import _checkpoint_kv_depth
 
     a, b = SimpleNamespace(offset=4), SimpleNamespace(offset=2)
     assert _checkpoint_kv_depth([a, a]) == 4
@@ -1655,8 +1655,8 @@ def test_checkpoint_path_next_turn_reuses_whole_previous_final_message(monkeypat
     re-prefilled the whole first message, and every later turn re-prefilled
     the previous turn's final message (in an agent loop, the tool result).
     """
-    from olmlx.engine import inference as inference_mod
-    from olmlx.engine.inference import _setup_prompt_cache
+    from applerum.engine import inference as inference_mod
+    from applerum.engine.inference import _setup_prompt_cache
 
     monkeypatch.setattr(
         inference_mod, "_make_prompt_cache_for_lm", lambda m: [KVCache()]
@@ -1803,8 +1803,8 @@ def test_setup_drives_pure_rotating_single_message(monkeypatch):
     """A pure sliding-window layout takes the drive for a single message
     followed by a generation prompt, like any other layout: the drive
     sub-chunks now, and the end of that message is what turn 2 reuses."""
-    from olmlx.engine import inference as inference_mod
-    from olmlx.engine.inference import _setup_prompt_cache
+    from applerum.engine import inference as inference_mod
+    from applerum.engine.inference import _setup_prompt_cache
 
     monkeypatch.setattr(
         inference_mod,
@@ -1867,8 +1867,8 @@ def test_drive_aborts_with_memory_error_past_the_memory_limit(monkeypatch):
 
 
 def test_checkpoint_setup_passes_the_memory_limit_to_the_drive(monkeypatch):
-    from olmlx.engine import inference as inference_mod
-    from olmlx.engine.inference import _setup_prompt_cache
+    from applerum.engine import inference as inference_mod
+    from applerum.engine.inference import _setup_prompt_cache
 
     monkeypatch.setattr(
         inference_mod, "_make_prompt_cache_for_lm", lambda m: [KVCache()]
@@ -1910,7 +1910,7 @@ def test_checkpoint_setup_passes_the_memory_limit_to_the_drive(monkeypatch):
 def test_prefill_memory_limit_follows_the_memory_limit_fraction(monkeypatch):
     from unittest.mock import MagicMock
 
-    from olmlx.engine import inference as inference_mod
+    from applerum.engine import inference as inference_mod
 
     monkeypatch.setattr(
         inference_mod.memory_utils, "get_system_memory_bytes", lambda: 1_000
@@ -1986,7 +1986,7 @@ def test_drive_skips_a_snapshot_whose_copy_would_pass_the_memory_limit(monkeypat
 
 
 def test_prefill_memory_limit_accepts_a_float_system_memory(monkeypatch):
-    from olmlx.engine import inference as inference_mod
+    from applerum.engine import inference as inference_mod
 
     monkeypatch.setattr(
         inference_mod.memory_utils, "get_system_memory_bytes", lambda: 1_000.0
@@ -2032,8 +2032,8 @@ def test_chunked_prefill_with_snapshot_matches_one_forward_on_wrapped_window():
     """
     from mlx_lm.models import gemma3_text
 
-    from olmlx.engine.kv_budget import _is_pure_rotating_cache
-    from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
+    from applerum.engine.kv_budget import _is_pure_rotating_cache
+    from applerum.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
 
     mx.random.seed(0)
     args = gemma3_text.ModelArgs(

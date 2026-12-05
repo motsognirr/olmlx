@@ -27,8 +27,8 @@ def _manual_sdpa_f32(q, k, v, scale):
 
 class TestMiddleRefOps:
     def test_weighted_v_ref_matches_literal_decompress(self):
-        from olmlx.engine.shardquant import shard_decompress_values
-        from olmlx.engine.shardquant_fused import shard_middle_weighted_v_ref
+        from applerum.engine.shardquant import shard_decompress_values
+        from applerum.engine.shardquant_fused import shard_middle_weighted_v_ref
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H, bits=4, sink=4, window=8)
@@ -55,7 +55,7 @@ class TestMiddleRefOps:
         assert mx.allclose(got, want, atol=3e-3), float(mx.abs(got - want).max())
 
     def test_scores_ref_matches_decompressed_keys(self):
-        from olmlx.engine.shardquant_fused import shard_middle_scores_ref
+        from applerum.engine.shardquant_fused import shard_middle_scores_ref
 
         D, H = 64, 2
         cache = _make_cache(D=D, H=H, bits=4, sink=4, window=8)
@@ -75,8 +75,8 @@ class TestFusedSdpaDecodeRef:
     @pytest.mark.parametrize("bits", [2, 4, 8])
     @pytest.mark.parametrize("rope", [True, False])
     def test_matches_tier1_attention(self, bits, rope):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import fused_sdpa_decode
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import fused_sdpa_decode
 
         D, H, nq = 64, 2, 4
         cache = _make_cache(D=D, H=H, bits=bits, rank=48, rope=rope)
@@ -112,7 +112,7 @@ class TestFusedCacheMode:
         return cache
 
     def test_handle_returned_only_for_single_token_with_middle(self):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_cache import ShardFusedKV
 
         D, H = 64, 2
         cache = self._fused_cache(D=D, H=H)
@@ -171,7 +171,7 @@ class TestFusedCacheMode:
     def test_make_shard_cache_fused_parameter(self):
         import inspect
 
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         sig = inspect.signature(make_shard_cache)
         assert "fused" in sig.parameters
@@ -208,7 +208,7 @@ class TestSdpaPatch:
         return Model(), mod
 
     def test_install_patches_and_is_idempotent(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         orig = mod.scaled_dot_product_attention
@@ -219,7 +219,7 @@ class TestSdpaPatch:
         assert mod.scaled_dot_product_attention is patched  # no double wrap
 
     def test_non_handle_calls_delegate_to_original(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         install_fused_sdpa(model)
@@ -230,8 +230,8 @@ class TestSdpaPatch:
         assert out is q and len(mod._calls) == 1
 
     def test_handle_dispatches_to_fused_path(self):
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         install_fused_sdpa(model)
@@ -250,7 +250,7 @@ class TestSdpaPatch:
         assert len(mod._calls) == 0  # did not delegate
 
     def test_handle_with_sinks_falls_back_via_materialize(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         model, mod = self._model_with_module()
         install_fused_sdpa(model)
@@ -281,7 +281,7 @@ class TestSdpaPatch:
             mx.fast.scaled_dot_product_attention(q, h, h, scale=1.0, mask=None)
 
     def test_install_returns_zero_without_module_sdpa(self):
-        from olmlx.engine.shardquant_fused import install_fused_sdpa
+        from applerum.engine.shardquant_fused import install_fused_sdpa
 
         class Layer:
             pass  # module = tests.* — has no scaled_dot_product_attention
@@ -294,14 +294,14 @@ class TestSdpaPatch:
 
 class TestConfig:
     def test_shard_fused_setting_defaults_on(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         assert Settings().shard_fused is True
 
     def test_shard_fused_env_override(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_SHARD_FUSED", "false")
+        monkeypatch.setenv("APPLERUM_SHARD_FUSED", "false")
         assert Settings().shard_fused is False
 
 
@@ -312,13 +312,13 @@ class TestEndToEndDecodeParity:
         the Tier-1 materialized path at every step (middle grows each step,
         so capacity growth, rope positions, and handle reuse are all
         exercised)."""
-        from olmlx.engine.shardquant_cache import ShardFusedKV
-        from olmlx.engine.shardquant_fused import fused_sdpa_decode
+        from applerum.engine.shardquant_cache import ShardFusedKV
+        from applerum.engine.shardquant_fused import fused_sdpa_decode
 
         if backend == "auto":
             # Forces the GPU default device (skips without Metal) so
             # kernels_supported() actually takes the kernel path under
-            # OLMLX_TESTS_CPU_DEVICE=1 (tests/__init__.py).
+            # APPLERUM_TESTS_CPU_DEVICE=1 (tests/__init__.py).
             request.getfixturevalue("metal_default_device")
 
         D, H, nq = 64, 2, 4

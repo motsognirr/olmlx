@@ -1,8 +1,8 @@
-"""Tests for olmlx.bench.results."""
+"""Tests for applerum.bench.results."""
 
 import pytest
 
-from olmlx.bench.results import (
+from applerum.bench.results import (
     PromptResult,
     RunResult,
     ScenarioResult,
@@ -105,7 +105,7 @@ class TestScenarioResult:
         sr = ScenarioResult(
             scenario_name="flash",
             scenario_description="Flash inference",
-            env_overrides={"OLMLX_FLASH": "true"},
+            env_overrides={"APPLERUM_FLASH": "true"},
             prompt_results=[],
             skipped=True,
             skip_reason="No flash layout",
@@ -597,7 +597,7 @@ class TestBuildLeaderboard:
     def test_entry_equality_ignores_run_dir(self):
         from pathlib import Path
 
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         common = dict(
             model="m",
@@ -658,7 +658,7 @@ class TestBuildLeaderboard:
 
 class TestFormatLeaderboard:
     def _entries(self, n: int):
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         return [
             LeaderboardEntry(
@@ -693,7 +693,7 @@ class TestFormatLeaderboard:
     def test_long_model_name_does_not_break_alignment(self):
         from pathlib import Path
 
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         long_name = "mlx-community/Meta-Llama-3.1-70B-Instruct-8bit-some-suffix"
         entries = [
@@ -718,7 +718,7 @@ class TestFormatLeaderboard:
     def test_long_scenario_name_does_not_break_alignment(self):
         from pathlib import Path
 
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         long_scenario = "a-really-long-scenario-name-that-overflows"
         entries = [
@@ -744,7 +744,7 @@ class TestFormatLeaderboard:
         # widening the Git column past the ':<10' header pad.
         from pathlib import Path
 
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         entries = [
             LeaderboardEntry(
@@ -764,7 +764,7 @@ class TestFormatLeaderboard:
     def test_large_fails_total_does_not_break_alignment(self):
         from pathlib import Path
 
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         entries = [
             LeaderboardEntry(
@@ -785,7 +785,7 @@ class TestFormatLeaderboard:
     def test_full_length_git_sha_does_not_break_alignment(self):
         from pathlib import Path
 
-        from olmlx.bench.results import LeaderboardEntry
+        from applerum.bench.results import LeaderboardEntry
 
         full_sha = "a" * 40
         entries = [

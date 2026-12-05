@@ -42,11 +42,11 @@ New helper function alongside existing `Options` model:
 
 ```python
 def validate_token_limit(v: int, field_name: str) -> int:
-    from olmlx.config import settings
+    from applerum.config import settings
     if v > settings.max_tokens_limit:
         raise ValueError(
             f"{field_name} {v} exceeds configured limit {settings.max_tokens_limit} "
-            f"(set OLMLX_MAX_TOKENS_LIMIT to increase)"
+            f"(set APPLERUM_MAX_TOKENS_LIMIT to increase)"
         )
     return v
 ```

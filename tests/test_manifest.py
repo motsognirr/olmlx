@@ -1,8 +1,8 @@
-"""Tests for olmlx.models.manifest."""
+"""Tests for applerum.models.manifest."""
 
 import json
 
-from olmlx.models.manifest import ModelManifest
+from applerum.models.manifest import ModelManifest
 
 
 class TestModelManifest:

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make `olmlx flash prepare mlx-community/Step-3.5-Flash-6bit` succeed and `olmlx serve` produce correct output for the model under Flash-MoE.
+**Goal:** Make `applerum flash prepare mlx-community/Step-3.5-Flash-6bit` succeed and `applerum serve` produce correct output for the model under Flash-MoE.
 
 **Architecture:** Three small additive changes — recognize `moe_num_experts` as an expert-count alias in MoE detection/prep, parse `moe_layers_enum` for explicit MoE layer indexing in the bundler, and probe `share_expert` (singular) as a shared-expert fallback in the runtime DeepSeek-style replacement. Tests are unit-level against synthetic configs/safetensors; end-to-end is verified manually.
 
@@ -14,9 +14,9 @@
 
 ## File Map
 
-- Modify: `olmlx/engine/flash/moe_prepare.py` — `is_moe_model()` and expert-count read in `prepare_moe_for_flash()`.
-- Modify: `olmlx/engine/flash/moe_bundler.py` — `_detect_moe_layers()` adds `moe_layers_enum` branch.
-- Modify: `olmlx/engine/flash/flash_moe_model.py` — `_FlashMoEDeepSeek.__init__` falls back to `share_expert`.
+- Modify: `applerum/engine/flash/moe_prepare.py` — `is_moe_model()` and expert-count read in `prepare_moe_for_flash()`.
+- Modify: `applerum/engine/flash/moe_bundler.py` — `_detect_moe_layers()` adds `moe_layers_enum` branch.
+- Modify: `applerum/engine/flash/flash_moe_model.py` — `_FlashMoEDeepSeek.__init__` falls back to `share_expert`.
 - Modify: `tests/test_flash_moe_integration.py` — add `is_moe_model` test for `moe_num_experts`.
 - Modify: `tests/test_flash_moe_bundler.py` — add bundler test for `moe_layers_enum`.
 - Modify: `tests/test_flash_moe_model.py` — add runtime test for `share_expert` (singular) fallback.
@@ -26,7 +26,7 @@
 ## Task 1: Recognize `moe_num_experts` in `is_moe_model()`
 
 **Files:**
-- Modify: `olmlx/engine/flash/moe_prepare.py:28-32`
+- Modify: `applerum/engine/flash/moe_prepare.py:28-32`
 - Test: `tests/test_flash_moe_integration.py` (new test in `TestIsMoeModel`)
 
 - [ ] **Step 1.1: Write the failing test**
@@ -36,7 +36,7 @@ Add to `tests/test_flash_moe_integration.py` inside `class TestIsMoeModel`:
 ```python
     def test_step3p5_moe_detected(self, tmp_path):
         """Step-3.5 uses 'moe_num_experts' instead of the other aliases."""
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         config = {
             "model_type": "step3p5",
@@ -54,7 +54,7 @@ Expected: FAIL — `assert False is True` (the existing OR-chain doesn't see `mo
 
 - [ ] **Step 1.3: Implement**
 
-In `olmlx/engine/flash/moe_prepare.py`, change `is_moe_model`:
+In `applerum/engine/flash/moe_prepare.py`, change `is_moe_model`:
 
 ```python
     return (
@@ -73,7 +73,7 @@ Expected: PASS (all tests in class, including the new one).
 - [ ] **Step 1.5: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_prepare.py tests/test_flash_moe_integration.py
+git add applerum/engine/flash/moe_prepare.py tests/test_flash_moe_integration.py
 git commit -m "feat(flash-moe): recognize moe_num_experts in is_moe_model"
 ```
 
@@ -82,7 +82,7 @@ git commit -m "feat(flash-moe): recognize moe_num_experts in is_moe_model"
 ## Task 2: Read `moe_num_experts` in `prepare_moe_for_flash()`
 
 **Files:**
-- Modify: `olmlx/engine/flash/moe_prepare.py:78-82`
+- Modify: `applerum/engine/flash/moe_prepare.py:78-82`
 - Test: `tests/test_flash_moe_integration.py` (new test in `TestPrepareMoeForFlash`)
 
 - [ ] **Step 2.1: Write the failing test**
@@ -108,7 +108,7 @@ Add to `tests/test_flash_moe_integration.py` inside `class TestPrepareMoeForFlas
             "num_experts_per_tok": 2,
         }))
 
-        from olmlx.engine.flash.moe_prepare import prepare_moe_for_flash
+        from applerum.engine.flash.moe_prepare import prepare_moe_for_flash
 
         output_dir = tmp_path / "flash_moe"
         prepare_moe_for_flash(str(model_dir), output_dir)
@@ -124,7 +124,7 @@ Expected: FAIL — either `num_experts` is `None` (the OR-chain returns `None`),
 
 - [ ] **Step 2.3: Implement**
 
-In `olmlx/engine/flash/moe_prepare.py`:
+In `applerum/engine/flash/moe_prepare.py`:
 
 ```python
     num_experts = (
@@ -143,7 +143,7 @@ Expected: still FAIL, but now with a different error — bundler raises because 
 - [ ] **Step 2.5: Commit (test stays failing until Task 3)**
 
 ```bash
-git add olmlx/engine/flash/moe_prepare.py tests/test_flash_moe_integration.py
+git add applerum/engine/flash/moe_prepare.py tests/test_flash_moe_integration.py
 git commit -m "feat(flash-moe): read moe_num_experts in prepare_moe_for_flash"
 ```
 
@@ -152,7 +152,7 @@ git commit -m "feat(flash-moe): read moe_num_experts in prepare_moe_for_flash"
 ## Task 3: Parse `moe_layers_enum` in `_detect_moe_layers()`
 
 **Files:**
-- Modify: `olmlx/engine/flash/moe_bundler.py:256-291`
+- Modify: `applerum/engine/flash/moe_bundler.py:256-291`
 - Test: `tests/test_flash_moe_bundler.py` (new test class)
 
 - [ ] **Step 3.1: Write the failing test**
@@ -164,7 +164,7 @@ class TestDetectMoeLayersEnum:
     """Step-3.5-Flash declares MoE layers via explicit moe_layers_enum string."""
 
     def test_moe_layers_enum_parsed(self, tmp_path):
-        from olmlx.engine.flash.moe_bundler import _detect_moe_layers
+        from applerum.engine.flash.moe_bundler import _detect_moe_layers
 
         config = {
             "num_hidden_layers": 6,
@@ -177,7 +177,7 @@ class TestDetectMoeLayersEnum:
 
     def test_moe_layers_enum_empty_string_falls_through(self, tmp_path):
         """Empty moe_layers_enum falls back to freq-based detection."""
-        from olmlx.engine.flash.moe_bundler import _detect_moe_layers
+        from applerum.engine.flash.moe_bundler import _detect_moe_layers
 
         config = {
             "num_hidden_layers": 4,
@@ -195,7 +195,7 @@ Expected: FAIL — `test_moe_layers_enum_parsed` returns `[0,1,2,3,4,5]` (freq p
 
 - [ ] **Step 3.3: Implement**
 
-In `olmlx/engine/flash/moe_bundler.py`, edit `_detect_moe_layers` — insert a new branch above the freq/offset logic and below the `hybrid_override_pattern` branch:
+In `applerum/engine/flash/moe_bundler.py`, edit `_detect_moe_layers` — insert a new branch above the freq/offset logic and below the `hybrid_override_pattern` branch:
 
 ```python
     # Step-3.5: explicit comma-separated MoE layer indices.
@@ -224,7 +224,7 @@ Expected: PASS — no regressions in existing freq-based / `hybrid_override_patt
 - [ ] **Step 3.7: Commit**
 
 ```bash
-git add olmlx/engine/flash/moe_bundler.py tests/test_flash_moe_bundler.py
+git add applerum/engine/flash/moe_bundler.py tests/test_flash_moe_bundler.py
 git commit -m "feat(flash-moe): support moe_layers_enum for explicit MoE layer indexing"
 ```
 
@@ -233,7 +233,7 @@ git commit -m "feat(flash-moe): support moe_layers_enum for explicit MoE layer i
 ## Task 4: Probe `share_expert` (singular) in `_FlashMoEDeepSeek`
 
 **Files:**
-- Modify: `olmlx/engine/flash/flash_moe_model.py:53-70`
+- Modify: `applerum/engine/flash/flash_moe_model.py:53-70`
 - Test: `tests/test_flash_moe_model.py` (new test)
 
 - [ ] **Step 4.1: Inspect existing test patterns**
@@ -254,7 +254,7 @@ class TestFlashMoEDeepSeekShareExpertSingular:
         import mlx.core as mx
         import mlx.nn as nn
 
-        from olmlx.engine.flash.flash_moe_model import _FlashMoEDeepSeek
+        from applerum.engine.flash.flash_moe_model import _FlashMoEDeepSeek
 
         class FakeGate(nn.Module):
             def __call__(self, x):
@@ -295,7 +295,7 @@ Expected: FAIL — `self.shared_experts` is `None` (it only checks the plural at
 
 - [ ] **Step 4.4: Implement**
 
-In `olmlx/engine/flash/flash_moe_model.py`, change `_FlashMoEDeepSeek.__init__`:
+In `applerum/engine/flash/flash_moe_model.py`, change `_FlashMoEDeepSeek.__init__`:
 
 ```python
     def __init__(self, original_moe, flash_moe: FlashMoE):
@@ -322,7 +322,7 @@ Expected: PASS — DeepSeek-style models (with `shared_experts` plural) still wo
 - [ ] **Step 4.7: Commit**
 
 ```bash
-git add olmlx/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
+git add applerum/engine/flash/flash_moe_model.py tests/test_flash_moe_model.py
 git commit -m "feat(flash-moe): probe share_expert (singular) for Step-3.5 compat"
 ```
 
@@ -342,12 +342,12 @@ Expected: all PASS.
 
 - [ ] **Step 5.3: Manual prep run**
 
-Run: `uv run olmlx flash prepare mlx-community/Step-3.5-Flash-6bit`
-Expected: completes without error; populates `~/.olmlx/models/mlx-community_Step-3.5-Flash-6bit/flash_moe/` with `flash_moe_config.json`, `flash_moe_layout.json`, and 42 `.flashexperts` files (one per MoE layer 3..44). Verify with: `uv run olmlx flash info mlx-community/Step-3.5-Flash-6bit`.
+Run: `uv run applerum flash prepare mlx-community/Step-3.5-Flash-6bit`
+Expected: completes without error; populates `~/.applerum/models/mlx-community_Step-3.5-Flash-6bit/flash_moe/` with `flash_moe_config.json`, `flash_moe_layout.json`, and 42 `.flashexperts` files (one per MoE layer 3..44). Verify with: `uv run applerum flash info mlx-community/Step-3.5-Flash-6bit`.
 
 - [ ] **Step 5.4: Manual serve smoke test**
 
-Run: `uv run olmlx` and in another terminal `curl http://localhost:11434/api/chat -d '{"model":"mlx-community/Step-3.5-Flash-6bit:latest","messages":[{"role":"user","content":"Say hello in one word."}],"stream":false}'`
+Run: `uv run applerum` and in another terminal `curl http://localhost:11434/api/chat -d '{"model":"mlx-community/Step-3.5-Flash-6bit:latest","messages":[{"role":"user","content":"Say hello in one word."}],"stream":false}'`
 Expected: a coherent one-word response. If output is gibberish, the share_expert fallback may not be wiring correctly — debug before proceeding.
 
 - [ ] **Step 5.5: Update CLAUDE.md if needed**

@@ -1,6 +1,6 @@
 """Tests for the Responses-API state store."""
 
-from olmlx.engine.responses_state import ResponsesStore
+from applerum.engine.responses_state import ResponsesStore
 
 
 def test_put_get_roundtrip():

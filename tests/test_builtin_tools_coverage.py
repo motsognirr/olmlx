@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.chat.builtin_tools.
+"""Regression coverage for applerum.chat.builtin_tools.
 
 Targets currently-uncovered branches: path-traversal guards, file-size limit,
 read_directory, question/TodoWrite handlers, glob truncation, grep error/
@@ -12,14 +12,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.chat.builtin_tools import (
+from applerum.chat.builtin_tools import (
     BuiltinToolManager,
     _GLOB_MAX_RESULTS,
     _is_private_ip,
     _resolve_path,
 )
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
 
 
 @pytest.fixture
@@ -90,7 +90,7 @@ class TestReadFileEdges:
 
     @pytest.mark.asyncio
     async def test_file_too_large_is_user_error(self, manager, tmp_path):
-        from olmlx.chat import builtin_tools
+        from applerum.chat import builtin_tools
 
         f = tmp_path / "big.txt"
         f.write_text("x\n")
@@ -187,7 +187,7 @@ class TestGrepBranches:
             return proc
 
         with patch(
-            "olmlx.chat.builtin_tools.asyncio.create_subprocess_exec",
+            "applerum.chat.builtin_tools.asyncio.create_subprocess_exec",
             side_effect=fake_create,
         ):
             result = await manager.call_tool("grep", {"pattern": "(", "path": "."})
@@ -214,7 +214,7 @@ class TestGrepBranches:
             return proc
 
         with patch(
-            "olmlx.chat.builtin_tools.asyncio.create_subprocess_exec",
+            "applerum.chat.builtin_tools.asyncio.create_subprocess_exec",
             side_effect=fake_create,
         ):
             result = await manager.call_tool("grep", {"pattern": "hit", "path": "."})
@@ -227,7 +227,7 @@ class TestGrepBranches:
             raise FileNotFoundError(cmd[0])
 
         with patch(
-            "olmlx.chat.builtin_tools.asyncio.create_subprocess_exec",
+            "applerum.chat.builtin_tools.asyncio.create_subprocess_exec",
             side_effect=fake_create,
         ):
             result = await manager.call_tool("grep", {"pattern": "x", "path": "."})
@@ -236,7 +236,7 @@ class TestGrepBranches:
 
     @pytest.mark.asyncio
     async def test_grep_output_truncated(self, manager):
-        from olmlx.chat import builtin_tools
+        from applerum.chat import builtin_tools
 
         async def fake_create(*cmd, **kwargs):
             proc = MagicMock()
@@ -250,7 +250,7 @@ class TestGrepBranches:
 
         with patch.object(builtin_tools, "_GREP_MAX_BYTES", 100):
             with patch(
-                "olmlx.chat.builtin_tools.asyncio.create_subprocess_exec",
+                "applerum.chat.builtin_tools.asyncio.create_subprocess_exec",
                 side_effect=fake_create,
             ):
                 result = await manager.call_tool("grep", {"pattern": "y", "path": "."})
@@ -439,7 +439,7 @@ class TestBashBranches:
     @pytest.mark.asyncio
     async def test_bash_spawn_oserror(self, manager):
         with patch(
-            "olmlx.chat.builtin_tools.asyncio.create_subprocess_shell",
+            "applerum.chat.builtin_tools.asyncio.create_subprocess_shell",
             side_effect=OSError("no shell"),
         ):
             result = await manager.call_tool("bash", {"command": "echo hi"})
@@ -455,7 +455,7 @@ class TestBashBranches:
         import errno
 
         with patch(
-            "olmlx.chat.builtin_tools.asyncio.create_subprocess_shell",
+            "applerum.chat.builtin_tools.asyncio.create_subprocess_shell",
             side_effect=OSError(errno.ENOENT, "No such file or directory"),
         ):
             result = await manager.call_tool("bash", {"command": "echo hi"})

@@ -1,10 +1,10 @@
-"""Tests for olmlx.engine.panel."""
+"""Tests for applerum.engine.panel."""
 
 import pytest
 
-from olmlx.engine import panel as panel_mod
-from olmlx.engine.grammar import GrammarSpec
-from olmlx.engine.panel import (
+from applerum.engine import panel as panel_mod
+from applerum.engine.grammar import GrammarSpec
+from applerum.engine.panel import (
     build_judge_messages,
     first_user_text,
     merge_tool_calls,
@@ -12,8 +12,8 @@ from olmlx.engine.panel import (
     select_members,
     serialize_tool_calls_qwen,
 )
-from olmlx.engine.registry import PanelConfig
-from olmlx.engine.tool_parser import parse_model_output
+from applerum.engine.registry import PanelConfig
+from applerum.engine.tool_parser import parse_model_output
 
 
 def _panel() -> PanelConfig:
@@ -166,17 +166,17 @@ class TestJudgePrompt:
                     }
                 ],
             },
-            {"role": "tool", "tool_call_id": "call_1", "content": "PREFIX=OLMLX_"},
+            {"role": "tool", "tool_call_id": "call_1", "content": "PREFIX=APPLERUM_"},
         ]
-        out = build_judge_messages(original, ["m1"], ["the prefix is OLMLX_"])
+        out = build_judge_messages(original, ["m1"], ["the prefix is APPLERUM_"])
         # No assistant tool_calls and no tool-role messages leak through.
         assert not any("tool_calls" in m for m in out)
         assert not any(m["role"] == "tool" for m in out)
         blob = " ".join(m["content"] for m in out)
         assert "read the config" in blob  # request preserved
-        assert "PREFIX=OLMLX_" in blob  # tool RESULT preserved
+        assert "PREFIX=APPLERUM_" in blob  # tool RESULT preserved
         assert "read_file" in blob  # which call produced it
-        assert "the prefix is OLMLX_" in blob  # candidate
+        assert "the prefix is APPLERUM_" in blob  # candidate
 
     def test_handles_empty_candidate_answer(self):
         out = build_judge_messages([{"role": "user", "content": "q"}], ["m1"], [""])
@@ -185,7 +185,7 @@ class TestJudgePrompt:
 
 
 def _make_panel():
-    from olmlx.engine.registry import PanelConfig
+    from applerum.engine.registry import PanelConfig
 
     return PanelConfig.from_entry(
         "p:latest",
@@ -316,7 +316,7 @@ _TOOL = '<tool_call>\n{"name": "search", "arguments": {"q": "x"}}\n</tool_call>'
 
 
 def _panel_with_stop(cond):
-    from olmlx.engine.registry import PanelConfig
+    from applerum.engine.registry import PanelConfig
 
     return PanelConfig.from_entry(
         "p:latest",
@@ -652,12 +652,12 @@ class TestPanelGenerateChatStream:
 
 class TestRouterDispatch:
     def test_openai_router_imports_panel_dispatch(self):
-        from olmlx.routers import openai as openai_router
+        from applerum.routers import openai as openai_router
 
         assert hasattr(openai_router, "panel_generate_chat")
 
     def test_ollama_router_imports_panel_dispatch(self):
-        from olmlx.routers import chat as chat_router
+        from applerum.routers import chat as chat_router
 
         assert hasattr(chat_router, "panel_generate_chat")
 
@@ -813,9 +813,9 @@ class TestRouterDispatchBehavioral:
         import json as _json
 
         from httpx import ASGITransport, AsyncClient
-        from olmlx.app import create_app
-        from olmlx.engine.registry import ModelRegistry
-        from olmlx.utils.timing import TimingStats
+        from applerum.app import create_app
+        from applerum.engine.registry import ModelRegistry
+        from applerum.utils.timing import TimingStats
 
         # Build a registry that exposes a panel model.
         import tempfile
@@ -836,7 +836,7 @@ class TestRouterDispatchBehavioral:
             cfg_path = pathlib.Path(td) / "models.json"
             cfg_path.write_text(_json.dumps(config))
             monkeypatch.setattr(
-                "olmlx.engine.registry.settings.models_config", cfg_path
+                "applerum.engine.registry.settings.models_config", cfg_path
             )
             reg = ModelRegistry()
             reg.load()
@@ -867,9 +867,9 @@ class TestRouterDispatchBehavioral:
             }
 
         monkeypatch.setattr(
-            "olmlx.routers.openai.panel_generate_chat", fake_panel_generate_chat
+            "applerum.routers.openai.panel_generate_chat", fake_panel_generate_chat
         )
-        monkeypatch.setattr("olmlx.routers.openai.generate_chat", fake_generate_chat)
+        monkeypatch.setattr("applerum.routers.openai.generate_chat", fake_generate_chat)
 
         app = create_app()
         app.state.registry = reg
@@ -907,8 +907,8 @@ class TestRouterDispatchBehavioral:
         from httpx import ASGITransport, AsyncClient
         from unittest.mock import MagicMock
 
-        from olmlx.app import create_app
-        from olmlx.utils.timing import TimingStats
+        from applerum.app import create_app
+        from applerum.utils.timing import TimingStats
 
         reg = _registry_with_panel(monkeypatch)
         received: list[dict] = []
@@ -920,7 +920,7 @@ class TestRouterDispatchBehavioral:
             return {"text": "panel answer", "done": True, "stats": TimingStats()}
 
         monkeypatch.setattr(
-            "olmlx.routers.anthropic.panel_generate_chat", fake_panel_generate_chat
+            "applerum.routers.anthropic.panel_generate_chat", fake_panel_generate_chat
         )
 
         app = create_app()
@@ -951,7 +951,7 @@ def _registry_with_panel(monkeypatch):
     import pathlib
     import tempfile
 
-    from olmlx.engine.registry import ModelRegistry
+    from applerum.engine.registry import ModelRegistry
 
     config = {
         "small": "org/small",
@@ -967,7 +967,7 @@ def _registry_with_panel(monkeypatch):
     with tempfile.TemporaryDirectory() as td:
         cfg = pathlib.Path(td) / "models.json"
         cfg.write_text(_json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", cfg)
+        monkeypatch.setattr("applerum.engine.registry.settings.models_config", cfg)
         reg = ModelRegistry()
         reg.load()
     return reg
@@ -979,7 +979,7 @@ class TestPanelModelListing:
         from unittest.mock import MagicMock
 
         from httpx import ASGITransport, AsyncClient
-        from olmlx.app import create_app
+        from applerum.app import create_app
 
         app = create_app()
         app.state.registry = _registry_with_panel(monkeypatch)
@@ -998,7 +998,7 @@ class TestPanelModelListing:
         from unittest.mock import MagicMock
 
         from httpx import ASGITransport, AsyncClient
-        from olmlx.app import create_app
+        from applerum.app import create_app
 
         app = create_app()
         app.state.registry = _registry_with_panel(monkeypatch)

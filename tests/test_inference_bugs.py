@@ -6,12 +6,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import olmlx.engine.inference as _inf_mod
-from olmlx.engine.inference import (
+import applerum.engine.inference as _inf_mod
+from applerum.engine.inference import (
     estimate_kv_cache_bytes,
     _inference_ref,
 )
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine.model_manager import LoadedModel
 
 
 # ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ class TestActiveRefsLock:
         assert isinstance(real_lm._active_refs_lock, type(threading.Lock()))
 
         # Verify _inference_ref works with the lock
-        with patch("olmlx.engine.inference.parse_keep_alive", return_value=300.0):
+        with patch("applerum.engine.inference.parse_keep_alive", return_value=300.0):
             with _inference_ref(real_lm):
                 assert real_lm.active_refs == 1
         assert real_lm.active_refs == 0
@@ -73,7 +73,7 @@ class TestActiveRefsLock:
             try:
                 barrier.wait(timeout=5)
                 with patch(
-                    "olmlx.engine.inference.parse_keep_alive", return_value=300.0
+                    "applerum.engine.inference.parse_keep_alive", return_value=300.0
                 ):
                     with _inference_ref(real_lm):
                         time.sleep(0.01)
@@ -101,7 +101,7 @@ class TestTokenCountUsesInferenceRef:
     @pytest.mark.asyncio
     async def test_anthropic_count_tokens_uses_inference_ref(self):
         """Token count endpoint should use _inference_ref context manager."""
-        import olmlx.routers.anthropic as anthropic_mod
+        import applerum.routers.anthropic as anthropic_mod
 
         # Check that the source code does NOT contain manual active_refs manipulation
         import inspect
@@ -353,7 +353,7 @@ class TestDeferredCleanupLockPerLoop:
         assert task.done() and not task.cancelled()
 
         _inf_mod._deferred_cleanup_tasks[loop] = task
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.inference"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.inference"):
             await _inf_mod._reset_inference_state()
 
         assert _inf_mod._deferred_cleanup_tasks.get(loop) is None, (
@@ -393,7 +393,7 @@ class TestDeferredCleanupLockPerLoop:
         _inf_mod._deferred_cleanup_tasks[loop] = task
         await body_started.wait()
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.inference"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.inference"):
             await _inf_mod._reset_inference_state()
 
         assert _inf_mod._deferred_cleanup_tasks.get(loop) is None
@@ -422,7 +422,7 @@ class TestDeferredCleanupLockPerLoop:
         task = asyncio.create_task(boom())
         _inf_mod._deferred_cleanup_tasks[loop] = task
         try:
-            with caplog.at_level(logging.ERROR, logger="olmlx.engine.inference"):
+            with caplog.at_level(logging.ERROR, logger="applerum.engine.inference"):
                 await _inf_mod._await_deferred_cleanup()
 
             assert any(
@@ -580,8 +580,8 @@ class TestDrainAndJoinBlocksNewInference:
         introspection would miss.
         """
         from unittest.mock import AsyncMock, patch
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.sync_mode = "none"
@@ -593,7 +593,7 @@ class TestDrainAndJoinBlocksNewInference:
         )
 
         # Minimal stream so generate_chat returns.
-        from olmlx.utils.streaming import CancellableStream, StreamToken
+        from applerum.utils.streaming import CancellableStream, StreamToken
 
         mock_stream = MagicMock(spec=CancellableStream)
         mock_stream.drain_and_join = AsyncMock()
@@ -622,14 +622,16 @@ class TestDrainAndJoinBlocksNewInference:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
+            patch(
+                "applerum.engine.inference.make_prompt_cache",
                 MagicMock(return_value=[MagicMock()]),
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            patch("olmlx.utils.memory.is_memory_pressure_high", return_value=True),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            patch("applerum.utils.memory.is_memory_pressure_high", return_value=True),
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -738,7 +740,7 @@ class TestInferenceRefKeepAlive:
     # Work around by restoring the real function before each test.
     @staticmethod
     def setup_method() -> None:
-        import olmlx.engine.model_manager as _mm
+        import applerum.engine.model_manager as _mm
 
         _inf_mod.parse_keep_alive = _mm.parse_keep_alive  # type: ignore[attr-defined]
 
@@ -879,8 +881,8 @@ class TestStopSequenceCachePoisoning:
     @pytest.mark.asyncio
     async def test_stop_cancels_worker_and_skips_cache_store(self, mock_manager):
         from unittest.mock import AsyncMock, patch
-        from olmlx.engine.inference import generate_chat
-        from olmlx.utils.streaming import CancellableStream, StreamToken
+        from applerum.engine.inference import generate_chat
+        from applerum.utils.streaming import CancellableStream, StreamToken
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -942,17 +944,19 @@ class TestStopSequenceCachePoisoning:
         lm.prompt_cache_store.remove = remove_spy
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
+            patch(
+                "applerum.engine.inference.make_prompt_cache",
                 MagicMock(return_value=[MagicMock()]),
             ),
             patch(
-                "olmlx.engine.inference._store_prompt_cache_after_generation",
+                "applerum.engine.inference._store_prompt_cache_after_generation",
                 store_spy,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768

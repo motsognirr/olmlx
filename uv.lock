@@ -136,6 +136,111 @@ wheels = [
 ]
 
 [[package]]
+name = "applerum"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi", marker = "sys_platform == 'darwin'" },
+    { name = "huggingface-hub", marker = "sys_platform == 'darwin'" },
+    { name = "jinja2", marker = "sys_platform == 'darwin'" },
+    { name = "mcp", marker = "sys_platform == 'darwin'" },
+    { name = "mlx", marker = "sys_platform == 'darwin'" },
+    { name = "mlx-lm", marker = "sys_platform == 'darwin'" },
+    { name = "mlx-vlm", marker = "sys_platform == 'darwin'" },
+    { name = "mlx-whisper", marker = "sys_platform == 'darwin'" },
+    { name = "numba", marker = "sys_platform == 'darwin'" },
+    { name = "prometheus-client", marker = "sys_platform == 'darwin'" },
+    { name = "pydantic", marker = "sys_platform == 'darwin'" },
+    { name = "pydantic-settings", marker = "sys_platform == 'darwin'" },
+    { name = "rich", marker = "sys_platform == 'darwin'" },
+    { name = "transformers", marker = "sys_platform == 'darwin'" },
+    { name = "uvicorn", extra = ["standard"], marker = "sys_platform == 'darwin'" },
+    { name = "xgrammar", marker = "sys_platform == 'darwin'" },
+]
+
+[package.optional-dependencies]
+audio = [
+    { name = "misaki", extra = ["en"], marker = "sys_platform == 'darwin'" },
+    { name = "mlx-audio", marker = "sys_platform == 'darwin'" },
+]
+image = [
+    { name = "mflux", marker = "sys_platform == 'darwin'" },
+]
+otel = [
+    { name = "opentelemetry-exporter-otlp-proto-http", marker = "sys_platform == 'darwin'" },
+    { name = "opentelemetry-sdk", marker = "sys_platform == 'darwin'" },
+]
+search = [
+    { name = "ddgs", marker = "sys_platform == 'darwin'" },
+]
+voice = [
+    { name = "misaki", extra = ["en"], marker = "sys_platform == 'darwin'" },
+    { name = "mlx-audio", marker = "sys_platform == 'darwin'" },
+    { name = "sounddevice", marker = "sys_platform == 'darwin'" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "datasets", marker = "sys_platform == 'darwin'" },
+    { name = "en-core-web-sm", marker = "sys_platform == 'darwin'" },
+    { name = "httpx", marker = "sys_platform == 'darwin'" },
+    { name = "matplotlib", marker = "sys_platform == 'darwin'" },
+    { name = "openai", marker = "sys_platform == 'darwin'" },
+    { name = "opentelemetry-exporter-otlp-proto-http", marker = "sys_platform == 'darwin'" },
+    { name = "opentelemetry-sdk", marker = "sys_platform == 'darwin'" },
+    { name = "pyright", marker = "sys_platform == 'darwin'" },
+    { name = "pytest", marker = "sys_platform == 'darwin'" },
+    { name = "pytest-asyncio", marker = "sys_platform == 'darwin'" },
+    { name = "pytest-cov", marker = "sys_platform == 'darwin'" },
+    { name = "ruff", marker = "sys_platform == 'darwin'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "applerum", extras = ["audio"], marker = "extra == 'voice'" },
+    { name = "ddgs", marker = "extra == 'search'", specifier = ">=9.0" },
+    { name = "fastapi", specifier = ">=0.104" },
+    { name = "huggingface-hub", specifier = ">=0.20" },
+    { name = "jinja2", specifier = ">=3.0" },
+    { name = "mcp", specifier = ">=1.28.1" },
+    { name = "mflux", marker = "extra == 'image'", specifier = ">=0.20.0,<0.21" },
+    { name = "misaki", extras = ["en"], marker = "extra == 'audio'", specifier = ">=0.9.4" },
+    { name = "mlx", specifier = ">=0.32.4,<0.33" },
+    { name = "mlx-audio", marker = "extra == 'audio'", specifier = ">=0.4.5" },
+    { name = "mlx-lm", specifier = ">=0.31.3,<0.32" },
+    { name = "mlx-vlm", specifier = ">=0.8.3,<0.9" },
+    { name = "mlx-whisper", specifier = ">=0.4.3" },
+    { name = "numba", specifier = ">=0.60" },
+    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.27" },
+    { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.27" },
+    { name = "prometheus-client", specifier = ">=0.20" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "pydantic-settings", specifier = ">=2.0" },
+    { name = "rich", specifier = ">=13.0" },
+    { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.4.6" },
+    { name = "transformers", specifier = ">=5.14.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.24" },
+    { name = "xgrammar", specifier = ">=0.2.1" },
+]
+provides-extras = ["search", "otel", "audio", "image", "voice"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "datasets", specifier = ">=3.0" },
+    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "matplotlib", specifier = ">=3.9" },
+    { name = "openai", specifier = ">=1.66" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
+    { name = "opentelemetry-sdk", specifier = ">=1.27" },
+    { name = "pyright", specifier = ">=1.1.380" },
+    { name = "pytest", specifier = ">=9.0.2" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "pytest-cov", specifier = ">=7.0.0" },
+    { name = "ruff", specifier = ">=0.9" },
+]
+
+[[package]]
 name = "attrs"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1440,111 +1545,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/44/53/f481bef68011740f8849418d82db07230e825013f31f4eef5ba5b805316a/numpy-2.4.6-pp311-pypy311_pp73-macosx_11_0_arm64.whl", hash = "sha256:d6da64deb6b8ed903e7560180a92f2d804ee1ba5eeb849ac2748b8c1aba1f6d7", size = 14889064, upload-time = "2026-05-18T23:36:53.879Z" },
     { url = "https://files.pythonhosted.org/packages/7f/57/42ed575c10ced8af951d426bc4e1f8aff16fd851db33f067036215a7f860/numpy-2.4.6-pp311-pypy311_pp73-macosx_14_0_arm64.whl", hash = "sha256:68a5124b13fa6cc2086764a20005d30bc0548146f7f5322f02fce212ca14317f", size = 5394157, upload-time = "2026-05-18T23:36:57.194Z" },
     { url = "https://files.pythonhosted.org/packages/6a/ef/f66cc724fcc36c1e364c67f51ae9146090b8b584f27d58b97fdae3edd737/numpy-2.4.6-pp311-pypy311_pp73-macosx_14_0_x86_64.whl", hash = "sha256:948424b06129ce883307e8cff868c31396d8dc7630a59c61d70d98dbe70f222c", size = 6708728, upload-time = "2026-05-18T23:36:59.575Z" },
-]
-
-[[package]]
-name = "olmlx"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi", marker = "sys_platform == 'darwin'" },
-    { name = "huggingface-hub", marker = "sys_platform == 'darwin'" },
-    { name = "jinja2", marker = "sys_platform == 'darwin'" },
-    { name = "mcp", marker = "sys_platform == 'darwin'" },
-    { name = "mlx", marker = "sys_platform == 'darwin'" },
-    { name = "mlx-lm", marker = "sys_platform == 'darwin'" },
-    { name = "mlx-vlm", marker = "sys_platform == 'darwin'" },
-    { name = "mlx-whisper", marker = "sys_platform == 'darwin'" },
-    { name = "numba", marker = "sys_platform == 'darwin'" },
-    { name = "prometheus-client", marker = "sys_platform == 'darwin'" },
-    { name = "pydantic", marker = "sys_platform == 'darwin'" },
-    { name = "pydantic-settings", marker = "sys_platform == 'darwin'" },
-    { name = "rich", marker = "sys_platform == 'darwin'" },
-    { name = "transformers", marker = "sys_platform == 'darwin'" },
-    { name = "uvicorn", extra = ["standard"], marker = "sys_platform == 'darwin'" },
-    { name = "xgrammar", marker = "sys_platform == 'darwin'" },
-]
-
-[package.optional-dependencies]
-audio = [
-    { name = "misaki", extra = ["en"], marker = "sys_platform == 'darwin'" },
-    { name = "mlx-audio", marker = "sys_platform == 'darwin'" },
-]
-image = [
-    { name = "mflux", marker = "sys_platform == 'darwin'" },
-]
-otel = [
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "sys_platform == 'darwin'" },
-    { name = "opentelemetry-sdk", marker = "sys_platform == 'darwin'" },
-]
-search = [
-    { name = "ddgs", marker = "sys_platform == 'darwin'" },
-]
-voice = [
-    { name = "misaki", extra = ["en"], marker = "sys_platform == 'darwin'" },
-    { name = "mlx-audio", marker = "sys_platform == 'darwin'" },
-    { name = "sounddevice", marker = "sys_platform == 'darwin'" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "datasets", marker = "sys_platform == 'darwin'" },
-    { name = "en-core-web-sm", marker = "sys_platform == 'darwin'" },
-    { name = "httpx", marker = "sys_platform == 'darwin'" },
-    { name = "matplotlib", marker = "sys_platform == 'darwin'" },
-    { name = "openai", marker = "sys_platform == 'darwin'" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "sys_platform == 'darwin'" },
-    { name = "opentelemetry-sdk", marker = "sys_platform == 'darwin'" },
-    { name = "pyright", marker = "sys_platform == 'darwin'" },
-    { name = "pytest", marker = "sys_platform == 'darwin'" },
-    { name = "pytest-asyncio", marker = "sys_platform == 'darwin'" },
-    { name = "pytest-cov", marker = "sys_platform == 'darwin'" },
-    { name = "ruff", marker = "sys_platform == 'darwin'" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "ddgs", marker = "extra == 'search'", specifier = ">=9.0" },
-    { name = "fastapi", specifier = ">=0.104" },
-    { name = "huggingface-hub", specifier = ">=0.20" },
-    { name = "jinja2", specifier = ">=3.0" },
-    { name = "mcp", specifier = ">=1.28.1" },
-    { name = "mflux", marker = "extra == 'image'", specifier = ">=0.20.0,<0.21" },
-    { name = "misaki", extras = ["en"], marker = "extra == 'audio'", specifier = ">=0.9.4" },
-    { name = "mlx", specifier = ">=0.32.4,<0.33" },
-    { name = "mlx-audio", marker = "extra == 'audio'", specifier = ">=0.4.5" },
-    { name = "mlx-lm", specifier = ">=0.31.3,<0.32" },
-    { name = "mlx-vlm", specifier = ">=0.8.3,<0.9" },
-    { name = "mlx-whisper", specifier = ">=0.4.3" },
-    { name = "numba", specifier = ">=0.60" },
-    { name = "olmlx", extras = ["audio"], marker = "extra == 'voice'" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.27" },
-    { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.27" },
-    { name = "prometheus-client", specifier = ">=0.20" },
-    { name = "pydantic", specifier = ">=2.0" },
-    { name = "pydantic-settings", specifier = ">=2.0" },
-    { name = "rich", specifier = ">=13.0" },
-    { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.4.6" },
-    { name = "transformers", specifier = ">=5.14.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.24" },
-    { name = "xgrammar", specifier = ">=0.2.1" },
-]
-provides-extras = ["search", "otel", "audio", "image", "voice"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "datasets", specifier = ">=3.0" },
-    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "matplotlib", specifier = ">=3.9" },
-    { name = "openai", specifier = ">=1.66" },
-    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.27" },
-    { name = "opentelemetry-sdk", specifier = ">=1.27" },
-    { name = "pyright", specifier = ">=1.1.380" },
-    { name = "pytest", specifier = ">=9.0.2" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "pytest-cov", specifier = ">=7.0.0" },
-    { name = "ruff", specifier = ">=0.9" },
 ]
 
 [[package]]

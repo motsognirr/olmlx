@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.manage."""
+"""Tests for applerum.routers.manage."""
 
 import pytest
 
@@ -108,7 +108,7 @@ class TestManageRouter:
 
     @pytest.mark.asyncio
     async def test_delete_model_success(self, app_client, tmp_path):
-        from olmlx.models.manifest import ModelManifest
+        from applerum.models.manifest import ModelManifest
 
         # Create a model directory with manifest
         models_dir = tmp_path / "models"
@@ -408,7 +408,7 @@ class TestCreateParity:
         assert resp.status_code == 200, resp.text
         mc = registry.resolve("helper")
         assert mc.system == "Be terse."
-        # num_ctx has no olmlx equivalent: ignored, not a 400.
+        # num_ctx has no applerum equivalent: ignored, not a 400.
         assert mc.options == {"temperature": 0.3, "stop": ["END"]}
 
     async def test_from_only_is_plain_alias(self, app_client, registry):
@@ -469,7 +469,7 @@ class TestDeleteParity:
     async def test_delete_alias_keeps_base_weights(
         self, app_client, registry, tmp_path
     ):
-        from olmlx.models.manifest import ModelManifest
+        from applerum.models.manifest import ModelManifest
 
         store = app_client._transport.app.state.model_store
         model_dir = store.local_path("Qwen/Qwen3-8B-MLX")

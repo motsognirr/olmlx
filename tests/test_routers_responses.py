@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.responses and its schemas."""
+"""Tests for applerum.routers.responses and its schemas."""
 
 import asyncio
 import json
@@ -6,10 +6,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.engine.responses_state import get_store
-from olmlx.schemas.responses import ResponsesRequest
-from olmlx.utils.timing import TimingStats
-from olmlx.routers.responses import (
+from applerum.engine.responses_state import get_store
+from applerum.schemas.responses import ResponsesRequest
+from applerum.utils.timing import TimingStats
+from applerum.routers.responses import (
     _build_input_messages,
     _convert_tools,
     _grammar_from_text_format,
@@ -155,7 +155,7 @@ class TestNonStreamingText:
         stats = TimingStats(prompt_eval_count=5, eval_count=3)
         mock_result = {"text": "Hello there.", "done": True, "stats": stats}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -184,7 +184,7 @@ class TestNonStreamingText:
             "stats": TimingStats(),
         }
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -202,7 +202,7 @@ class TestNonStreamingFeatures:
         raw = '<tool_call>{"name": "get_weather", "arguments": {"city": "SF"}}</tool_call>'
         mock_result = {"text": raw, "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -237,7 +237,7 @@ class TestNonStreamingFeatures:
             "thinking_expected": True,
         }
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -255,7 +255,7 @@ class TestNonStreamingFeatures:
     async def test_structured_output_threads_grammar(self, app_client):
         mock_result = {"text": "{}", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -279,7 +279,7 @@ class TestNonStreamingFeatures:
     async def test_image_input_threads_images(self, app_client):
         mock_result = {"text": "a cat", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -332,7 +332,7 @@ class TestStateContinuation:
     async def test_response_is_stored(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -345,7 +345,7 @@ class TestStateContinuation:
     async def test_store_false_skips(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -359,7 +359,7 @@ class TestStateContinuation:
     async def test_continuation_prepends_history_and_threads_cache_id(self, app_client):
         first = {"text": "Blue.", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = first
             r1 = await app_client.post(
@@ -370,7 +370,7 @@ class TestStateContinuation:
 
         second = {"text": "Because.", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = second
             await app_client.post(
@@ -401,7 +401,7 @@ class TestStateContinuation:
         async def post(json_body):
             mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
             with patch(
-                "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+                "applerum.routers.responses.generate_chat", new_callable=AsyncMock
             ) as mock_gen:
                 mock_gen.return_value = mock_result
                 resp = await app_client.post("/v1/responses", json=json_body)
@@ -414,7 +414,7 @@ class TestStateContinuation:
 
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             await app_client.post(
@@ -434,7 +434,7 @@ class TestStateContinuation:
         # Turn 1 with instructions.
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             r1 = await app_client.post(
@@ -445,7 +445,7 @@ class TestStateContinuation:
 
         # Turn 2 continuation with NO instructions -> no system message at all.
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             await app_client.post(
@@ -459,7 +459,7 @@ class TestStateContinuation:
     async def test_instructions_replace_not_stack_on_continuation(self, app_client):
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             r1 = await app_client.post(
@@ -469,7 +469,7 @@ class TestStateContinuation:
         id1 = r1.json()["id"]
 
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             await app_client.post(
@@ -515,7 +515,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={"model": "qwen3", "input": "hi", "stream": True},
@@ -548,7 +548,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -574,7 +574,7 @@ class TestStreaming:
 
     @pytest.mark.asyncio
     async def test_stream_stores_response(self, app_client):
-        from olmlx.engine.responses_state import get_store
+        from applerum.engine.responses_state import get_store
 
         get_store().clear()
 
@@ -585,7 +585,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={"model": "qwen3", "input": "hi", "stream": True},
@@ -609,7 +609,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={"model": "qwen3", "input": "hi", "stream": True},
@@ -630,7 +630,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={"model": "qwen3", "input": "hi", "stream": True},
@@ -657,7 +657,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -683,7 +683,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -726,7 +726,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -773,7 +773,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={"model": "qwen3", "input": "hi", "stream": True},
@@ -797,7 +797,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -840,7 +840,7 @@ class TestStreaming:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -880,7 +880,7 @@ class TestRetrieveDelete:
     async def test_get_then_delete_lifecycle(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             created = await app_client.post(
@@ -921,7 +921,7 @@ class TestToolChoiceHonored:
     async def test_none_suppresses_function_call(self, app_client):
         mock_result = {"text": self.TOOL_OUTPUT, "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -968,8 +968,8 @@ class TestBufferedToolStreamKeepalive:
             return gen()
 
         with (
-            patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream),
-            patch("olmlx.routers.responses.KEEPALIVE_PING_INTERVAL", 0.01),
+            patch("applerum.routers.responses.generate_chat", side_effect=mock_stream),
+            patch("applerum.routers.responses.KEEPALIVE_PING_INTERVAL", 0.01),
         ):
             resp = await app_client.post(
                 "/v1/responses",
@@ -1002,7 +1002,7 @@ class TestSDKShapeRegression:
     async def test_tool_choice_defaults_to_auto(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1014,7 +1014,7 @@ class TestSDKShapeRegression:
     async def test_tool_choice_explicit_echoed(self, app_client):
         mock_result = {"text": "hi", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1032,7 +1032,7 @@ class TestSDKShapeRegression:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={"model": "qwen3", "input": "hi", "stream": True},
@@ -1054,7 +1054,7 @@ class TestSDKShapeRegression:
 
             return gen()
 
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/responses",
                 json={
@@ -1152,7 +1152,7 @@ class TestStreamSdkAccumulation:
             body["tools"] = [
                 {"type": "function", "name": "f", "parameters": {"type": "object"}}
             ]
-        with patch("olmlx.routers.responses.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.responses.generate_chat", side_effect=mock_stream):
             resp = await app_client.post("/v1/responses", json=body)
         return _sdk_accumulate(_parse_sse(resp.text))
 
@@ -1239,7 +1239,7 @@ class TestMessageRoles:
     async def test_developer_reaches_engine_as_system(self, app_client):
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1262,7 +1262,7 @@ class TestMessageRoles:
     @pytest.mark.asyncio
     async def test_unknown_role_returns_400(self, app_client):
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             resp = await app_client.post(
                 "/v1/responses",
@@ -1282,7 +1282,7 @@ class TestMessageRoles:
         # (Qwen3.5/3.6) reject. They must reach the engine as one.
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.responses.generate_chat", new_callable=AsyncMock
+            "applerum.routers.responses.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(

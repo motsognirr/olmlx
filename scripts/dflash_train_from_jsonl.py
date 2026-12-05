@@ -19,7 +19,7 @@ from pathlib import Path
 
 import mlx.core as mx
 
-from olmlx.engine.dflash.prepare import prepare_dflash_draft
+from applerum.engine.dflash.prepare import prepare_dflash_draft
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 

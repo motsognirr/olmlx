@@ -4,8 +4,8 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import latent_kernels
-from olmlx.engine.edge0.pack import Edge0Pack
+from applerum.engine.edge0 import latent_kernels
+from applerum.engine.edge0.pack import Edge0Pack
 from tests.edge0_factories import make_pack
 from tests.test_edge0_latent_moe import _build, _reference_forward
 

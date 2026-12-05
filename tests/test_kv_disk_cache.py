@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.engine.model_manager import CachedPromptState, PromptCacheStore
+from applerum.engine.model_manager import CachedPromptState, PromptCacheStore
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +17,7 @@ def _no_restore_materialize():
     materialization (#757) is gated by
     ``test_thread_local_streams.py::TestDiskRestoredPromptCacheMaterialization``.
     """
-    with patch("olmlx.engine.prompt_cache.store.materialize_restored_cache"):
+    with patch("applerum.engine.prompt_cache.store.materialize_restored_cache"):
         yield
 
 
@@ -49,7 +49,7 @@ class TestPromptCacheStoreDiskEviction:
             model_name="test-model",
         )
         state_a = _make_state(1)
-        with patch("olmlx.engine.prompt_cache.store.save_prompt_cache") as mock_save:
+        with patch("applerum.engine.prompt_cache.store.save_prompt_cache") as mock_save:
             store.set("a", state_a)
             store.set("b", _make_state(2))  # evicts "a"
             mock_save.assert_called_once()
@@ -66,7 +66,7 @@ class TestPromptCacheStoreDiskEviction:
             model_name="test-model",
         )
         state_a = CachedPromptState(tokens=[10, 20, 30], cache=["kv"])
-        with patch("olmlx.engine.prompt_cache.store.save_prompt_cache") as mock_save:
+        with patch("applerum.engine.prompt_cache.store.save_prompt_cache") as mock_save:
             store.set("a", state_a)
             store.set("b", _make_state(2))  # evicts "a"
             metadata = mock_save.call_args[0][2]
@@ -76,7 +76,7 @@ class TestPromptCacheStoreDiskEviction:
         """Without disk_path, eviction behaves as before (no save)."""
         store = PromptCacheStore(max_slots=1)
         store.set("a", _make_state(1))
-        with patch("olmlx.engine.prompt_cache.store.save_prompt_cache") as mock_save:
+        with patch("applerum.engine.prompt_cache.store.save_prompt_cache") as mock_save:
             store.set("b", _make_state(2))  # evicts "a"
             mock_save.assert_not_called()
 
@@ -91,7 +91,7 @@ class TestPromptCacheStoreDiskEviction:
         )
         store.set("a", _make_state(1))
         with patch(
-            "olmlx.engine.prompt_cache.store.save_prompt_cache",
+            "applerum.engine.prompt_cache.store.save_prompt_cache",
             side_effect=OSError("disk full"),
         ):
             with caplog.at_level(logging.WARNING):
@@ -115,7 +115,7 @@ class TestPromptCacheStoreDiskLoad:
         restored_tokens = [10, 20, 30]
 
         with patch(
-            "olmlx.engine.prompt_cache.store.load_prompt_cache",
+            "applerum.engine.prompt_cache.store.load_prompt_cache",
             return_value=(restored_cache, {"tokens": "[10, 20, 30]"}),
         ) as mock_load:
             # Simulate: file exists on disk
@@ -148,7 +148,7 @@ class TestPromptCacheStoreDiskLoad:
             model_name="test-model",
         )
         with patch(
-            "olmlx.engine.prompt_cache.store.load_prompt_cache",
+            "applerum.engine.prompt_cache.store.load_prompt_cache",
             side_effect=Exception("corrupt file"),
         ):
             disk_file = store._disk_file_path("a")
@@ -175,10 +175,10 @@ class TestPromptCacheStoreDiskLoad:
         # evicts "a" which triggers save_prompt_cache for "a"
         with (
             patch(
-                "olmlx.engine.prompt_cache.store.load_prompt_cache",
+                "applerum.engine.prompt_cache.store.load_prompt_cache",
                 return_value=(["kv_b"], {"tokens": "[2]"}),
             ),
-            patch("olmlx.engine.prompt_cache.store.save_prompt_cache") as mock_save,
+            patch("applerum.engine.prompt_cache.store.save_prompt_cache") as mock_save,
         ):
             disk_file = store._disk_file_path("b")
             disk_file.parent.mkdir(parents=True, exist_ok=True)
@@ -199,7 +199,7 @@ class TestPromptCacheStoreDiskLoad:
             model_name="test-model",
         )
         with patch(
-            "olmlx.engine.prompt_cache.store.load_prompt_cache",
+            "applerum.engine.prompt_cache.store.load_prompt_cache",
             return_value=(["kv"], {"tokens": "[1, 2]"}),
         ):
             disk_file = store._disk_file_path("a")
@@ -349,7 +349,7 @@ class TestPromptCacheStoreEvictAllToDisk:
         store.set("b", _make_state(2))
         assert len(store) == 2
 
-        with patch("olmlx.engine.prompt_cache.store.save_prompt_cache") as mock_save:
+        with patch("applerum.engine.prompt_cache.store.save_prompt_cache") as mock_save:
             store.evict_all_to_disk()
             assert len(store) == 0
             assert mock_save.call_count == 2
@@ -477,7 +477,7 @@ class TestPromptCacheStoreEvictAllToDisk:
         )
         store.set("a", _make_state(1))
 
-        with patch("olmlx.engine.prompt_cache.store.save_prompt_cache"):
+        with patch("applerum.engine.prompt_cache.store.save_prompt_cache"):
             store.evict_all_to_disk()
 
         # Simulate file exists on disk for restoration
@@ -486,7 +486,7 @@ class TestPromptCacheStoreEvictAllToDisk:
         disk_file.touch()
 
         with patch(
-            "olmlx.engine.prompt_cache.store.load_prompt_cache",
+            "applerum.engine.prompt_cache.store.load_prompt_cache",
             return_value=(["restored_kv"], {"tokens": "[1]"}),
         ):
             result = store.get("a")
@@ -498,7 +498,7 @@ class TestConfigSettings:
     """Test new config settings for disk cache."""
 
     def test_default_settings(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache_disk is False
@@ -507,11 +507,11 @@ class TestConfigSettings:
         assert "kv" in str(s.prompt_cache_disk_path)
 
     def test_env_override(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE_DISK", "true")
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE_DISK_MAX_GB", "5.0")
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE_DISK_PATH", "/tmp/kv")
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE_DISK", "true")
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE_DISK_MAX_GB", "5.0")
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE_DISK_PATH", "/tmp/kv")
         s = Settings()
         assert s.prompt_cache_disk is True
         assert s.prompt_cache_disk_max_gb == 5.0
@@ -758,7 +758,7 @@ class TestAsyncDiskCache:
             patch.object(store, "_read_from_disk", return_value=(loaded, disk_file)),
             patch.object(store, "_save_to_disk"),
             patch(
-                "olmlx.engine.prompt_cache.store.os.utime",
+                "applerum.engine.prompt_cache.store.os.utime",
                 side_effect=PermissionError("read-only filesystem"),
             ),
             caplog.at_level(logging.WARNING),
@@ -787,7 +787,7 @@ class TestAsyncDiskCache:
         disk_file.touch()
 
         with patch(
-            "olmlx.engine.prompt_cache.store.load_prompt_cache",
+            "applerum.engine.prompt_cache.store.load_prompt_cache",
             return_value=([MagicMock()], {"tokens": "[3]"}),
         ):
             # The mock-returned cache layer has no .keys/.values with nbytes,
@@ -847,11 +847,11 @@ class TestRestoreMaterializeFailureKeepsFile:
         store, path = self._spilled(tmp_path)
         with (
             patch(
-                "olmlx.engine.prompt_cache.store.load_prompt_cache",
+                "applerum.engine.prompt_cache.store.load_prompt_cache",
                 return_value=(["kv"], {"tokens": "[1]"}),
             ),
             patch(
-                "olmlx.engine.prompt_cache.store.materialize_restored_cache",
+                "applerum.engine.prompt_cache.store.materialize_restored_cache",
                 side_effect=MemoryError("metal"),
             ),
         ):
@@ -880,7 +880,8 @@ class TestDiskSpillAtomicWrite:
             Path(path).write_bytes(b"partial")
 
         with patch(
-            "olmlx.engine.prompt_cache.store.save_prompt_cache", side_effect=fake_save
+            "applerum.engine.prompt_cache.store.save_prompt_cache",
+            side_effect=fake_save,
         ):
             store._save_to_disk("a", _make_state(1))
 
@@ -902,7 +903,8 @@ class TestDiskSpillAtomicWrite:
             raise OSError("disk full")
 
         with patch(
-            "olmlx.engine.prompt_cache.store.save_prompt_cache", side_effect=fake_save
+            "applerum.engine.prompt_cache.store.save_prompt_cache",
+            side_effect=fake_save,
         ):
             store._save_to_disk("a", _make_state(1))
 
@@ -935,7 +937,7 @@ class TestStaleTempSpillPurge:
 
     def test_dead_writer_temp_removed_even_if_fresh(self, tmp_path):
         store, tmp_dir = self._store(tmp_path)
-        from olmlx.engine.prompt_cache.store import _host_token
+        from applerum.engine.prompt_cache.store import _host_token
 
         orphan = tmp_dir / f"a-x.{self._dead_pid()}-{_host_token()}.abc.safetensors"
         orphan.write_bytes(b"x")
@@ -945,7 +947,7 @@ class TestStaleTempSpillPurge:
     def test_live_writer_temp_kept_even_by_clear_disk(self, tmp_path):
         import os
 
-        from olmlx.engine.prompt_cache.store import _host_token
+        from applerum.engine.prompt_cache.store import _host_token
 
         store, tmp_dir = self._store(tmp_path)
         inflight = tmp_dir / f"a.b-x.{os.getpid()}-{_host_token()}.abc.safetensors"
@@ -972,7 +974,7 @@ class TestStaleTempSpillPurge:
     def test_spill_temp_name_carries_pid(self, tmp_path):
         import os
 
-        from olmlx.engine.prompt_cache.store import _spill_temp_path, _spill_temp_pid
+        from applerum.engine.prompt_cache.store import _spill_temp_path, _spill_temp_pid
 
         p = _spill_temp_path(tmp_path, tmp_path / "x.y-123.safetensors")
         assert _spill_temp_pid(p) == os.getpid()
@@ -986,7 +988,7 @@ class TestStaleTempSpillPurge:
 
     def test_clear_disk_counts_purged_temps(self, tmp_path):
         store, tmp_dir = self._store(tmp_path)
-        from olmlx.engine.prompt_cache.store import _host_token
+        from applerum.engine.prompt_cache.store import _host_token
 
         (tmp_dir / f"a.{self._dead_pid()}-{_host_token()}.abc.safetensors").write_bytes(
             b"x"
@@ -997,7 +999,7 @@ class TestStaleTempSpillPurge:
     def test_cleanup_sweeps_temps_rate_limited(self, tmp_path):
         from unittest.mock import patch
 
-        import olmlx.engine.prompt_cache.store as store_mod
+        import applerum.engine.prompt_cache.store as store_mod
 
         store, _ = self._store(tmp_path)
         clock = [1000.0]
@@ -1024,7 +1026,7 @@ class TestStaleTempSpillPurge:
         assert foreign.exists()
 
     def test_pid_parse_never_raises(self, tmp_path):
-        from olmlx.engine.prompt_cache.store import _host_token, _spill_temp_pid
+        from applerum.engine.prompt_cache.store import _host_token, _spill_temp_pid
 
         h = _host_token()
         for name in (
@@ -1042,7 +1044,7 @@ class TestStaleTempSpillPurge:
         import os
         import time
 
-        from olmlx.engine.prompt_cache.store import _host_token
+        from applerum.engine.prompt_cache.store import _host_token
 
         store, tmp_dir = self._store(tmp_path)
         # Our own (live) PID stands in for a recycled one; past the age

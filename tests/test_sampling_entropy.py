@@ -1,6 +1,6 @@
 """Per-request sampling entropy on generation worker threads (#708).
 
-MLX's random state is thread-local, and olmlx samples on worker threads
+MLX's random state is thread-local, and applerum samples on worker threads
 (``CancellableStream`` spawns a fresh thread per streaming request; the
 non-streaming path runs on an ``asyncio.to_thread`` pool thread). Two
 things broke real sampling there:
@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import mlx.core as mx
 
-from olmlx.engine.generation_options import _apply_seed, _build_generate_kwargs
+from applerum.engine.generation_options import _apply_seed, _build_generate_kwargs
 
 VOCAB = 1000
 N_DRAWS = 12

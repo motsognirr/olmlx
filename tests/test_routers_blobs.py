@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.blobs."""
+"""Tests for applerum.routers.blobs."""
 
 import hashlib
 

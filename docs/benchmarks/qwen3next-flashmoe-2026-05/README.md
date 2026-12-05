@@ -1,25 +1,25 @@
 # Benchmark: Qwen3Next-family Flash-MoE throughput — May 2026
 
 First throughput measurement of the two Qwen3Next checkpoints in the local
-registry, both run through olmlx's Flash-MoE expert-offload path with
+registry, both run through applerum's Flash-MoE expert-offload path with
 TurboQuant-4 KV cache. Single scenario, throughput suite only — quality
 grading is out of scope for this round.
 
 ## Methodology
 
-- **Serving:** in-process via the bench worker (`olmlx bench run`), not a
-  long-lived `olmlx serve`. Each scenario spawns a fresh worker so model
+- **Serving:** in-process via the bench worker (`applerum bench run`), not a
+  long-lived `applerum serve`. Each scenario spawns a fresh worker so model
   loading and KV cache state are isolated.
-- **Scenario:** `flash-moe+tq4` — `OLMLX_FLASH_MOE=true` +
-  `OLMLX_KV_CACHE_QUANT=turboquant:4`. The 80B model cannot fit in RAM at
+- **Scenario:** `flash-moe+tq4` — `APPLERUM_FLASH_MOE=true` +
+  `APPLERUM_KV_CACHE_QUANT=turboquant:4`. The 80B model cannot fit in RAM at
   any quant; for the 42 GB Qwen3-Coder-Next checkpoint Flash-MoE is the
   scenario already configured in `models.json` so both were measured the
   same way for an apples-to-apples comparison.
 - **Speed:** the standard 7-prompt throughput suite from
-  `olmlx/bench/prompts.py`. No quality grading.
+  `applerum/bench/prompts.py`. No quality grading.
 - **Determinism:** bench defaults (no seed override). The throughput suite
   uses `temperature=0` per the worker's default config.
-- **Flash-MoE prep:** `olmlx flash prepare <hf-path>` writes
+- **Flash-MoE prep:** `applerum flash prepare <hf-path>` writes
   `<model-dir>/flash_moe/{flash_moe_config.json, flash_moe_layout.json,
   layer_NN.flashexperts}`. Both models bundle to 41 GB on disk and prep
   takes ~30 s — the 512×48 expert grid is identical between them.
@@ -27,7 +27,7 @@ grading is out of scope for this round.
   `fix/343-non-trimmable-skip-storage`), 2026-05-24.
 
 Raw per-run JSON is under [`raw/`](./raw/) — these are direct copies of the
-canonical `~/.olmlx/bench/runs/<timestamp>/results.json` outputs.
+canonical `~/.applerum/bench/runs/<timestamp>/results.json` outputs.
 
 ## Models
 
@@ -147,7 +147,7 @@ Things to measure next, in priority order:
    Quantifies TurboQuant-4's per-token cost on hybrid linear-attention
    layers. The 80B can't be tested without KV quant on a typical machine —
    KV cache for a 12k context plus the resident expert cache won't both fit.
-2. **`OLMLX_FLASH_MOE_CACHE_BUDGET_EXPERTS=128` or `256`** (default 48).
+2. **`APPLERUM_FLASH_MOE_CACHE_BUDGET_EXPERTS=128` or `256`** (default 48).
    The unit is per-layer (`LayerLruCache(max_per_layer=...)` in
    `moe_weight_store.py`), so the default 48 means 48 expert IDs cached
    per layer × 48 layers ≈ 2300 expert-layer slots resident. Per
@@ -182,14 +182,14 @@ GPU.
 
 ```bash
 # one-time prep (writes ~41 GB to <model-dir>/flash_moe/)
-olmlx flash prepare mlx-community/Qwen3-Next-80B-A3B-Instruct-4bit
-olmlx flash prepare mlx-community/Qwen3-Coder-Next-4bit
+applerum flash prepare mlx-community/Qwen3-Next-80B-A3B-Instruct-4bit
+applerum flash prepare mlx-community/Qwen3-Coder-Next-4bit
 
 # speed
-olmlx bench run --model mlx-community/Qwen3-Next-80B-A3B-Instruct-4bit --scenarios flash-moe+tq4
-olmlx bench run --model mlx-community/Qwen3-Coder-Next-4bit              --scenarios flash-moe+tq4
+applerum bench run --model mlx-community/Qwen3-Next-80B-A3B-Instruct-4bit --scenarios flash-moe+tq4
+applerum bench run --model mlx-community/Qwen3-Coder-Next-4bit              --scenarios flash-moe+tq4
 ```
 
-Both models are configured in `~/.olmlx/models.json` with `flash_moe: true`
+Both models are configured in `~/.applerum/models.json` with `flash_moe: true`
 and `kv_cache_quant: turboquant:4`, so the same configuration applies when
-serving them through `olmlx serve` for normal use.
+serving them through `applerum serve` for normal use.

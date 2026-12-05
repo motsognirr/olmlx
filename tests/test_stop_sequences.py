@@ -5,7 +5,7 @@ streaming paths, and one whole-text helper (truncate_at_stop) for the
 non-streaming path — replacing three divergent inline copies.
 """
 
-from olmlx.engine.stop_sequences import (
+from applerum.engine.stop_sequences import (
     StopScanner,
     truncate_at_stop,
     truncate_at_stop_match,
@@ -205,8 +205,8 @@ class TestTruncateAtStopThinkingAware:
 def test_thinking_pairs_in_sync_with_thinking_split():
     """Guard against drift: the stop-scanner's thinking tag pairs must match the
     canonical set in routers/thinking_split.py (issue #588 risk note)."""
-    from olmlx.engine.stop_sequences import _THINKING_PAIRS as STOP_PAIRS
-    from olmlx.routers.thinking_split import _THINKING_PAIRS as SPLIT_PAIRS
+    from applerum.engine.stop_sequences import _THINKING_PAIRS as STOP_PAIRS
+    from applerum.routers.thinking_split import _THINKING_PAIRS as SPLIT_PAIRS
 
     assert STOP_PAIRS == SPLIT_PAIRS
 

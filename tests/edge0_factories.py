@@ -2,7 +2,7 @@
 
 Every ggml block format decodes any bit pattern, so a pack is built from
 random block bytes (with sane float16 scales) and the expected float weights
-come from the decoders in ``olmlx.engine.edge0.ggml_quants`` — themselves
+come from the decoders in ``applerum.engine.edge0.ggml_quants`` — themselves
 checked against scalar ports of ggml's reference in
 ``test_edge0_ggml_quants.py``.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from olmlx.engine.edge0 import ggml_quants as gq
+from applerum.engine.edge0 import ggml_quants as gq
 
 #: ggml type -> byte offset of the block's float16 scale.
 _SCALE_OFFSET = {gq.GGML_Q3_K: 108, gq.GGML_IQ4_NL: 0, gq.GGML_Q8_0: 0, gq.GGML_Q4_0: 0}

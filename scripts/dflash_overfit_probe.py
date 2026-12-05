@@ -17,14 +17,14 @@ import mlx.nn as nn
 import mlx.optimizers as optim
 from mlx_lm import load
 
-from olmlx.engine.dflash.prepare import (
+from applerum.engine.dflash.prepare import (
     _build_draft_config,
     _draft_loss,
     _read_target_config,
     _resolve_target_layer_ids,
 )
-from olmlx.engine.dflash.draft_model import DFlashDraftModel
-from olmlx.engine.spec_decoder_base import _patch_model, _unpatch_model
+from applerum.engine.dflash.draft_model import DFlashDraftModel
+from applerum.engine.spec_decoder_base import _patch_model, _unpatch_model
 
 TEXT = (
     "The transformer architecture has revolutionized natural language "
@@ -51,7 +51,7 @@ def main() -> None:
     target.freeze()
 
     target_cfg = _read_target_config(model_path)
-    from olmlx.engine.gdn_rollback import get_model_layers
+    from applerum.engine.gdn_rollback import get_model_layers
 
     n_layers = len(get_model_layers(target))
     layer_ids = _resolve_target_layer_ids(None, 5, n_layers)

@@ -1,20 +1,20 @@
 """System/developer turns after the first user turn (#740).
 
 Qwen3.5/3.6 templates ``raise_exception("System message must be at the
-beginning.")`` on any non-leading system turn. olmlx probes the template for
+beginning.")`` on any non-leading system turn. applerum probes the template for
 that constraint and folds late system turns into the leading one; any other
 template ``raise_exception`` is a client-shape problem → 400, not 500.
 """
 
 import pytest
 
-from olmlx.engine.chat_templating import (
+from applerum.engine.chat_templating import (
     ChatTemplateRejectedError,
     _apply_chat_template,
     _apply_chat_template_vlm,
     _fold_system_messages_to_front,
 )
-from olmlx.engine.template_caps import TemplateCaps, detect_caps
+from applerum.engine.template_caps import TemplateCaps, detect_caps
 
 # Trimmed from the real Qwen3.6 chat_template.jinja.
 STRICT_TEMPLATE = """
@@ -89,7 +89,7 @@ class TestDetectCaps:
 
         path = (
             Path.home()
-            / ".olmlx/models/mlx-community_Qwen3.6-35B-A3B-4bit/chat_template.jinja"
+            / ".applerum/models/mlx-community_Qwen3.6-35B-A3B-4bit/chat_template.jinja"
         )
         if not path.exists():
             pytest.skip("Qwen3.6 template not in the local model store")
@@ -260,7 +260,7 @@ class TestProbeOnlyCountsDeliberateRejection:
 
 class TestFoldConsistency:
     def test_count_chat_tokens_folds_for_strict_template(self):
-        from olmlx.engine.inference import count_chat_tokens
+        from applerum.engine.inference import count_chat_tokens
 
         class Tok(_JinjaTokenizer):
             def apply_chat_template(self, messages, tokenize=False, **kwargs):
@@ -283,7 +283,7 @@ class TestFoldConsistency:
 
 class TestProbeConstantsNotMutated:
     def test_mutating_renderer_cannot_corrupt_probe(self):
-        from olmlx.engine import template_caps as tc
+        from applerum.engine import template_caps as tc
 
         before = (
             [dict(m) for m in tc._PROBE_LEADING_SYSTEM],

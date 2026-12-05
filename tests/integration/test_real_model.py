@@ -1,7 +1,7 @@
 """Real-model smoke tests — load an actual MLX model and run inference.
 
 These tests require a GPU and download ~300MB once per machine (into the
-HF cache, unless the model is already in the operator's olmlx store).
+HF cache, unless the model is already in the operator's applerum store).
 Skipped in CI via: pytest -m "not real_model"
 
 The model is provisioned ONCE per pytest session (`real_model_files`) and
@@ -36,8 +36,8 @@ def real_model_files() -> Path:
     surfaces here — clearly labeled as provisioning — instead of as a
     500 from an endpoint under test.
     """
-    from olmlx.config import settings
-    from olmlx.models.store import _safe_dir_name
+    from applerum.config import settings
+    from applerum.models.store import _safe_dir_name
 
     operator_copy = settings.models_dir / _safe_dir_name(REAL_MODEL)
     if (operator_copy / "config.json").exists() and not (
@@ -67,7 +67,7 @@ def _seed_model(models_dir: Path, src: Path) -> None:
     real copy so in-place writes (e.g. manifest.json) can't reach through
     a shared inode into the HF cache or the operator's store.
     """
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     def link_weights(s: str, d: str) -> None:
         if s.endswith(".safetensors"):
@@ -98,14 +98,16 @@ async def real_ctx(tmp_path, monkeypatch, real_model_files):
     models_dir.mkdir()
     _seed_model(models_dir, real_model_files)
 
-    monkeypatch.setattr("olmlx.config.settings.models_dir", models_dir)
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.config.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
+    monkeypatch.setattr("applerum.models.store.settings.models_dir", models_dir)
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -115,7 +117,7 @@ async def real_ctx(tmp_path, monkeypatch, real_model_files):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry

@@ -7,15 +7,15 @@ import mlx.nn as nn
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.flash_mlp import FlashMLP, WindowManager
-from olmlx.engine.flash.prefetch import Prefetcher, PrefetchStats
-from olmlx.engine.flash.predictor import (
+from applerum.engine.flash.flash_mlp import FlashMLP, WindowManager
+from applerum.engine.flash.prefetch import Prefetcher, PrefetchStats
+from applerum.engine.flash.predictor import (
     LookaheadBank,
     LookaheadPredictor,
     PredictorBank,
     SparsityPredictor,
 )
-from olmlx.engine.flash.weight_store import FlashWeightStore
+from applerum.engine.flash.weight_store import FlashWeightStore
 
 
 # ---------------------------------------------------------------------------
@@ -27,7 +27,7 @@ def _make_bundled_model(tmp_path, hidden=16, inter=8, num_layers=2):
     """Create synthetic safetensors and bundle them for flash inference."""
     from safetensors.numpy import save_file
 
-    from olmlx.engine.flash.bundler import bundle_ffn_weights
+    from applerum.engine.flash.bundler import bundle_ffn_weights
 
     tensors = {}
     for layer in range(num_layers):
@@ -776,7 +776,7 @@ class TestPrefetcherWithLookahead:
 
 class TestTrainLookaheadPredictors:
     def test_train_basic(self):
-        from olmlx.engine.flash.prepare import _train_lookahead_predictors
+        from applerum.engine.flash.prepare import _train_lookahead_predictors
 
         hidden, inter = 16, 8
         num_layers = 3
@@ -804,7 +804,7 @@ class TestTrainLookaheadPredictors:
         assert len(bank.predictors) == num_layers - 1
 
     def test_train_single_layer_returns_none(self):
-        from olmlx.engine.flash.prepare import _train_lookahead_predictors
+        from applerum.engine.flash.prepare import _train_lookahead_predictors
 
         recordings = {
             0: (
@@ -816,7 +816,7 @@ class TestTrainLookaheadPredictors:
         assert bank is None
 
     def test_train_with_progress(self):
-        from olmlx.engine.flash.prepare import _train_lookahead_predictors
+        from applerum.engine.flash.prepare import _train_lookahead_predictors
 
         hidden, inter, num_layers = 16, 8, 2
         recordings = {}
@@ -842,7 +842,7 @@ class TestTrainLookaheadPredictors:
 
     def test_train_warns_on_recording_count_mismatch(self, caplog):
         """Should warn when input/target recording counts differ across layers."""
-        from olmlx.engine.flash.prepare import _train_lookahead_predictors
+        from applerum.engine.flash.prepare import _train_lookahead_predictors
 
         hidden, inter = 16, 8
         recordings = {
@@ -862,7 +862,7 @@ class TestTrainLookaheadPredictors:
             ),
         }
 
-        with caplog.at_level("WARNING", logger="olmlx.engine.flash.prepare"):
+        with caplog.at_level("WARNING", logger="applerum.engine.flash.prepare"):
             bank = _train_lookahead_predictors(
                 recordings, hidden, inter, rank=4, epochs=1
             )
@@ -871,7 +871,7 @@ class TestTrainLookaheadPredictors:
 
     def test_train_predictors_progress_per_epoch(self):
         """_train_predictors should report progress per epoch, not per layer."""
-        from olmlx.engine.flash.prepare import _train_predictors
+        from applerum.engine.flash.prepare import _train_predictors
 
         hidden, inter, num_layers = 16, 8, 3
         recordings = {}
@@ -911,7 +911,7 @@ class TestTrainLookaheadPredictors:
 
 class TestFlashModelWrapperPrefetch:
     def test_wrapper_creates_prefetcher(self, tmp_path):
-        from olmlx.engine.flash.flash_model import FlashConfig, FlashModelWrapper
+        from applerum.engine.flash.flash_model import FlashConfig, FlashModelWrapper
 
         dim, num_layers, inter = 16, 2, 8
         flash_dir, _, _ = _make_bundled_model(tmp_path, dim, inter, num_layers)
@@ -954,7 +954,7 @@ class TestFlashModelWrapperPrefetch:
             assert layer.mlp.prefetcher is wrapper.prefetcher
 
     def test_wrapper_no_prefetcher_by_default(self, tmp_path):
-        from olmlx.engine.flash.flash_model import FlashConfig, FlashModelWrapper
+        from applerum.engine.flash.flash_model import FlashConfig, FlashModelWrapper
 
         dim, num_layers, inter = 16, 2, 8
         flash_dir, _, _ = _make_bundled_model(tmp_path, dim, inter, num_layers)
@@ -989,7 +989,7 @@ class TestFlashModelWrapperPrefetch:
         assert wrapper.prefetcher is None
 
     def test_wrapper_with_lookahead_bank(self, tmp_path):
-        from olmlx.engine.flash.flash_model import FlashConfig, FlashModelWrapper
+        from applerum.engine.flash.flash_model import FlashConfig, FlashModelWrapper
 
         dim, num_layers, inter = 16, 2, 8
         flash_dir, _, _ = _make_bundled_model(tmp_path, dim, inter, num_layers)
@@ -1035,7 +1035,7 @@ class TestFlashModelWrapperPrefetch:
 
 class TestSpeculativeDecoderPrefetch:
     def test_decoder_accepts_prefetcher(self):
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         class _FakeModel(nn.Module):
             def __init__(self, vocab=32):
@@ -1061,7 +1061,7 @@ class TestSpeculativeDecoderPrefetch:
         """When prefetcher is attached, draft generation should capture hidden states."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         hidden = 16
         vocab = 32
@@ -1107,7 +1107,7 @@ class TestSpeculativeDecoderPrefetch:
         """Draft model without .model attribute: no capture, tokens still generated."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         vocab = 32
 
@@ -1140,7 +1140,7 @@ class TestSpeculativeDecoderPrefetch:
 
     def test_decoder_draft_no_capture_without_prefetcher(self):
         """Without prefetcher, draft generation should return empty list."""
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         vocab = 32
 
@@ -1173,7 +1173,7 @@ class TestSpeculativeDecoderPrefetch:
         """When draft hidden_size != target hidden_size, submit_bulk is not called."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         class _FakeModel(nn.Module):
             def __call__(self, x, cache=None, **kwargs):
@@ -1202,7 +1202,7 @@ class TestSpeculativeDecoderPrefetch:
         """When dimensions match, submit_bulk should be called."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         class _FakeModel(nn.Module):
             def __call__(self, x, cache=None, **kwargs):
@@ -1230,7 +1230,7 @@ class TestSpeculativeDecoderPrefetch:
         """Draft positions should map to target layers by depth ratio."""
         from unittest.mock import MagicMock
 
-        from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+        from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
         class _FakeModel(nn.Module):
             def __call__(self, x, cache=None, **kwargs):

@@ -8,12 +8,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.chat.builtin_tools import BuiltinToolManager
-from olmlx.chat.config import ChatConfig
-from olmlx.chat.errors import ToolError
-from olmlx.chat.mcp_client import MCPClientManager
-from olmlx.chat.session import ChatSession
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.chat.builtin_tools import BuiltinToolManager
+from applerum.chat.config import ChatConfig
+from applerum.chat.errors import ToolError
+from applerum.chat.mcp_client import MCPClientManager
+from applerum.chat.session import ChatSession
+from applerum.engine.template_caps import TemplateCaps
 
 
 # ---------------------------------------------------------------------------
@@ -246,7 +246,7 @@ class TestSessionDeferredException:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -307,7 +307,7 @@ class TestRouterErrorShapeConsistency:
 
     def test_ollama_ndjson_error_shape(self):
         """Ollama chat/generate errors use: {"error": "...", "done": true, ...}"""
-        from olmlx.routers.common import format_error
+        from applerum.routers.common import format_error
 
         err = format_error("test:latest")
         import json
@@ -321,7 +321,7 @@ class TestRouterErrorShapeConsistency:
 
     def test_openai_error_shape(self):
         """OpenAI errors use: {"error": {"message": ..., "type": ..., ...}}"""
-        from olmlx.app import _make_error_response
+        from applerum.app import _make_error_response
 
         resp = _make_error_response(
             "/v1/chat/completions",
@@ -341,7 +341,7 @@ class TestRouterErrorShapeConsistency:
 
     def test_anthropic_error_shape(self):
         """Anthropic errors use: {"type": "error", "error": {"type": ..., "message": ...}}"""
-        from olmlx.app import _make_error_response
+        from applerum.app import _make_error_response
 
         resp = _make_error_response(
             "/v1/messages",
@@ -363,7 +363,7 @@ class TestRouterErrorShapeConsistency:
         """manage.py returns JSONResponse({"error": ...}) directly."""
         from fastapi.testclient import TestClient
 
-        from olmlx.app import create_app
+        from applerum.app import create_app
 
         app = create_app()
         client = TestClient(app)
@@ -414,7 +414,7 @@ class TestEndToEndToolErrorEvents:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -459,7 +459,7 @@ class TestEndToEndToolErrorEvents:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -507,7 +507,7 @@ class TestEndToEndToolErrorEvents:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             events = []
@@ -530,7 +530,7 @@ class TestEndToEndToolErrorEvents:
             yield {"text": "", "done": True, "stats": MagicMock()}
 
         with patch(
-            "olmlx.chat.session.generate_chat",
+            "applerum.chat.session.generate_chat",
             side_effect=lambda *a, **kw: fake_generate(),
         ):
             # Force parse failure by passing malformed text with tools present

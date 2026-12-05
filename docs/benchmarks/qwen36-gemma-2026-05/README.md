@@ -1,7 +1,7 @@
 # Benchmark: Qwen3.6-27B (8bit vs 4bit) vs Gemma 4 family — May 2026
 
 Speed + quality comparison across ten locally-served models, run through the
-olmlx server (`/api/chat`) on Apple Silicon. The original question was an
+applerum server (`/api/chat`) on Apple Silicon. The original question was an
 8bit-vs-4bit quant comparison of `Qwen3.6-27B`; it grew into a small cross-model
 survey. Later additions extend the survey to the extremes of the size range:
 `gpt-oss-120b` (120B MoE, run via flash-MoE since it is ~2× the machine's RAM),
@@ -10,14 +10,14 @@ survey. Later additions extend the survey to the extremes of the size range:
 
 ## Methodology
 
-- **Serving:** each model loaded via the normal olmlx stack (`olmlx serve` →
+- **Serving:** each model loaded via the normal applerum stack (`applerum serve` →
   `ModelManager`), `kv_cache_quant=turboquant:4`, **plain decode** (no
   speculative, no flash unless required to load — see caveats).
 - **Determinism:** `temperature=0`, `seed=42` for every request.
-- **Speed:** `olmlx bench run --scenarios baseline` (7-prompt throughput suite),
+- **Speed:** `applerum bench run --scenarios baseline` (7-prompt throughput suite),
   reported as average decode tok/s.
-- **Quality:** the bundled mini task-sets in `olmlx/bench/task_prompts.py`
-  graded with `olmlx/bench/quality.py`:
+- **Quality:** the bundled mini task-sets in `applerum/bench/task_prompts.py`
+  graded with `applerum/bench/quality.py`:
   - **GSM8K** (20 problems) — `numeric` grader on the `#### N` final line.
   - **MMLU** (20 four-choice) — `regex_match` on the trailing `Answer: X`.
   - **HumanEval** (10 problems) — sandboxed `code_exec` (opt-in enabled).
@@ -77,7 +77,7 @@ See "Lessons".
 A3B MoE (`qwen3_5_moe`, 256 experts, ~3B active), in-RAM plain decode,
 `turboquant:4`. The 4bit is graded in the main table (50/50 at a 2048 cap);
 the 6bit is speed-only (same class, quality not separately graded). Speed
-figures are single `olmlx bench run` measurements (the 7-prompt suite,
+figures are single `applerum bench run` measurements (the 7-prompt suite,
 `--scenarios turboquant-4` / `speculative`, seed=42) — spot numbers, not
 multi-run averages; the acceptance breakdown below is from one reasoning prompt.
 
@@ -167,7 +167,7 @@ dense targets, not on already-fast A3B MoEs.
   exclusion.** Its config carries `layer_types` with 30 `linear_attention` + 10
   `full_attention` layers (256 experts, top-8, ~3B active), so it falls under
   the same `ArraysCache` issue #284 as Nemotron/Qwen3.5 — with
-  `OLMLX_PROMPT_CACHE=true` it silently gets no cross-request reuse. Within-request
+  `APPLERUM_PROMPT_CACHE=true` it silently gets no cross-request reuse. Within-request
   reuse and these one-prompt-at-a-time grades are unaffected.
 - **code_exec** runs model-generated Python in a subprocess with rlimits
   (opt-in). Acceptable for a single-user local tool.
@@ -182,14 +182,14 @@ dense targets, not on already-fast A3B MoEs.
 
 ```bash
 # speed (dense / in-RAM models)
-olmlx bench run --model <hf-path> --scenarios baseline
+applerum bench run --model <hf-path> --scenarios baseline
 # speed (models too large for RAM — gpt-oss-120b)
-olmlx bench run --model <hf-path> --scenarios flash-moe+tq4
+applerum bench run --model <hf-path> --scenarios flash-moe+tq4
 
 # quality (per model)
 python scripts/grade_quant_compare.py <hf-path> out.json --sets gsm8k,humaneval --max-tokens 1024
 python scripts/grade_quant_compare.py <hf-path> out_mmlu.json --sets mmlu --max-tokens 1024
-# for gpt-oss-120b, prefix with OLMLX_FLASH_MOE=true OLMLX_KV_CACHE_QUANT=turboquant:4
+# for gpt-oss-120b, prefix with APPLERUM_FLASH_MOE=true APPLERUM_KV_CACHE_QUANT=turboquant:4
 
 # Qwen3.6-35B-A3B is verbose — use --max-tokens 2048, or 1024 truncates <think>
 # before the answer line and yields 42/50 instead of the table's 50/50 (footnote 2):

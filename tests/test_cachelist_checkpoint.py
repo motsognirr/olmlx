@@ -65,7 +65,7 @@ def _cpu():
 
 
 def test_deepseek_v32_layout_takes_the_checkpoint_path():
-    from olmlx.engine.cache_capabilities import (
+    from applerum.engine.cache_capabilities import (
         _cache_supports_checkpoint_persistence,
         _cache_supports_trim,
     )
@@ -77,7 +77,7 @@ def test_deepseek_v32_layout_takes_the_checkpoint_path():
 
 
 def test_deepseek_v32_resumed_snapshot_matches_one_forward():
-    from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
+    from applerum.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
 
     model = _tiny_deepseek_v32()
     toks = _tokens(40)  # well past index_topk: the sparse path is active
@@ -100,7 +100,7 @@ def test_deepseek_v32_resumed_snapshot_matches_one_forward():
 def test_deepseek_v32_snapshot_resumes_on_another_thread():
     """On the default device: a lazy leaf bound to the snapshotting thread's
     stream would raise ``There is no Stream`` on the resuming one."""
-    from olmlx.engine.prompt_cache.checkpoint import (
+    from applerum.engine.prompt_cache.checkpoint import (
         flatten_cache_state,
         snapshot_cache_for_persistence,
     )

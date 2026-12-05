@@ -19,7 +19,7 @@ The gating rationale in CLAUDE.md (and the issue) is **stale**. The installed
 `logits_processors`, and `sampler`, and `stream_generate` ships a native
 `PromptCacheState` cross-turn reuse mechanism (with correct image-in-prefix
 handling) plus an optional `vision_cache`. Most of the work is **removing stale
-olmlx-side gates and wiring mlx_vlm's own machinery**, not building new inference
+applerum-side gates and wiring mlx_vlm's own machinery**, not building new inference
 plumbing.
 
 A latent bug compounds this: the streaming VLM path is *already allowed* to use the
@@ -33,7 +33,7 @@ the image** on fresh streaming vision requests. This path appears untested.
 | Question | Decision |
 | --- | --- |
 | Scope | All three sub-tasks (full #429) in one spec. |
-| VLM prompt-cache approach | **mlx_vlm-native `prompt_cache_state`**, wrapped in a tiny per-`cache_id` LRU on the olmlx side. Delete the `input_ids` hack. |
+| VLM prompt-cache approach | **mlx_vlm-native `prompt_cache_state`**, wrapped in a tiny per-`cache_id` LRU on the applerum side. Delete the `input_ids` hack. |
 | Speculative on VLM | **Out of scope** for v1; document the decision in CLAUDE.md. |
 | Non-streaming VLM caching | **Yes** — switch the non-streaming VLM path from `mlx_vlm.generate` to draining `mlx_vlm.stream_generate` (also fixes `eval_count==0`). |
 
@@ -41,7 +41,7 @@ the image** on fresh streaming vision requests. This path appears untested.
 
 Four coordinated changes in `engine/inference.py`, one new small store, one config
 knob, plus CLAUDE.md updates. Unifying insight: mlx_vlm already owns the hard parts
-(prefix matching, KV trim, image-in-prefix detection, state update); olmlx supplies
+(prefix matching, KV trim, image-in-prefix detection, state update); applerum supplies
 a bounded LRU of `PromptCacheState` objects keyed by `cache_id` and lifts its own
 gates.
 
@@ -82,7 +82,7 @@ generate_chat → VLM branch
   `clear()`; `capacity == 0` is the kill switch (`enabled()` False, `insert` no-op).
 - Held per `LoadedModel`, analogous to `prompt_cache_store`. All inference is
   serialized under the inference lock, so no internal locking is needed.
-- Because olmlx holds the `PromptCacheState`, compute `cache_read_tokens` ourselves
+- Because applerum holds the `PromptCacheState`, compute `cache_read_tokens` ourselves
   via `state.find_prefix_length(full_ids)` *before* the generate call — mlx_vlm does
   not expose `reused_prefix_len` in `GenerationResult`. `cache_creation_tokens =
   len(full_ids) - cache_read_tokens`.
@@ -111,7 +111,7 @@ decision and rationale in CLAUDE.md.
 ## Config & gating
 
 **File:** `config.py`
-- New `vlm_prompt_cache_slots: int = 2` (env `OLMLX_VLM_PROMPT_CACHE_SLOTS`; `0` = off).
+- New `vlm_prompt_cache_slots: int = 2` (env `APPLERUM_VLM_PROMPT_CACHE_SLOTS`; `0` = off).
 
 **File:** `engine/inference.py` (`use_prompt_cache` decision, currently ~line 4506)
 - Add a dedicated VLM branch so VLM caching engages for **both** stream and
@@ -125,7 +125,7 @@ decision and rationale in CLAUDE.md.
 
 - **VLM prompt cache:** in-memory only, keyed by `cache_id` — no radix-takeover, no
   disk spill, no KV-quant. Mirrors the speculative KV-reuse scoping. 2 slots bound
-  memory; not counted against `OLMLX_MEMORY_LIMIT_FRACTION`.
+  memory; not counted against `APPLERUM_MEMORY_LIMIT_FRACTION`.
 - **Speculative on VLM:** out of scope — drafts are text-only and the
   classic/eagle/mtp decoders don't thread image features through the target forward.
 - **Distributed VLM:** out of scope (unchanged).
@@ -153,7 +153,7 @@ MLX mock)** — new `tests/live/test_vlm_cache_grammar.py`:
    schema-valid JSON (acceptance criterion 2).
 3. *Prompt cache:* a 3-turn vision conversation reuses the image-prefix KV
    (`cache_read_tokens > 0`, observed via `/api/ps`), with output **identical** to the
-   `OLMLX_VLM_PROMPT_CACHE_SLOTS=0` uncached path (acceptance criterion 1).
+   `APPLERUM_VLM_PROMPT_CACHE_SLOTS=0` uncached path (acceptance criterion 1).
 4. *Token counts:* a non-streaming VLM request returns `prompt_eval_count` /
    `eval_count > 0`.
 

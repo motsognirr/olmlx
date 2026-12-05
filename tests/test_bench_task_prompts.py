@@ -1,8 +1,8 @@
-"""Tests for olmlx.bench.task_prompts — shape of the curated mini-sets."""
+"""Tests for applerum.bench.task_prompts — shape of the curated mini-sets."""
 
 from __future__ import annotations
 
-from olmlx.bench.task_prompts import (
+from applerum.bench.task_prompts import (
     GSM8K_MINI,
     HUMANEVAL_MINI,
     MMLU_MINI,

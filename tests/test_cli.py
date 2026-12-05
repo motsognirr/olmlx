@@ -1,4 +1,4 @@
-"""Tests for olmlx.cli."""
+"""Tests for applerum.cli."""
 
 import json
 import plistlib
@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from olmlx.cli import (
+from applerum.cli import (
     DEFAULT_MODELS,
     PLIST_LABEL,
     _build_plist,
@@ -25,13 +25,13 @@ from olmlx.cli import (
     cmd_service_uninstall,
     ensure_config,
 )
-from olmlx.models.manifest import ModelManifest
+from applerum.models.manifest import ModelManifest
 
 
 class TestEnsureConfig:
     def test_creates_dir_and_models_json(self, tmp_path, monkeypatch):
         config_path = tmp_path / "subdir" / "models.json"
-        monkeypatch.setattr("olmlx.config.settings.models_config", config_path)
+        monkeypatch.setattr("applerum.config.settings.models_config", config_path)
         ensure_config()
         assert config_path.exists()
         data = json.loads(config_path.read_text())
@@ -41,7 +41,7 @@ class TestEnsureConfig:
         config_path = tmp_path / "models.json"
         existing = {"custom:latest": "some/model"}
         config_path.write_text(json.dumps(existing))
-        monkeypatch.setattr("olmlx.config.settings.models_config", config_path)
+        monkeypatch.setattr("applerum.config.settings.models_config", config_path)
         ensure_config()
         data = json.loads(config_path.read_text())
         assert data == existing
@@ -54,10 +54,10 @@ class TestEnsureConfig:
         server. The atomic writer builds a temp file and renames, so a
         failure mid-write leaves the target absent, not truncated (#635).
         """
-        import olmlx.engine.registry as registry_mod
+        import applerum.engine.registry as registry_mod
 
         config_path = tmp_path / "models.json"
-        monkeypatch.setattr("olmlx.config.settings.models_config", config_path)
+        monkeypatch.setattr("applerum.config.settings.models_config", config_path)
 
         def _boom(obj, fp, *args, **kwargs):
             fp.write("{partial")  # write some bytes, then die like a crash
@@ -71,7 +71,7 @@ class TestEnsureConfig:
 
 
 def test_default_models_include_whisper():
-    from olmlx.cli import DEFAULT_MODELS
+    from applerum.cli import DEFAULT_MODELS
 
     assert DEFAULT_MODELS["whisper-turbo:latest"] == (
         "mlx-community/whisper-large-v3-turbo"
@@ -81,10 +81,10 @@ def test_default_models_include_whisper():
 
 class TestBuildPlist:
     def test_plist_structure(self, monkeypatch):
-        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/olmlx")
+        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/applerum")
         plist = _build_plist()
         assert plist["Label"] == PLIST_LABEL
-        assert plist["ProgramArguments"] == ["/usr/local/bin/olmlx"]
+        assert plist["ProgramArguments"] == ["/usr/local/bin/applerum"]
         assert plist["RunAtLoad"] is True
         assert plist["KeepAlive"] is True
         assert "StandardOutPath" in plist
@@ -94,46 +94,46 @@ class TestBuildPlist:
         monkeypatch.setattr("shutil.which", lambda _: None)
         monkeypatch.setattr("sys.executable", "/usr/bin/python3")
         plist = _build_plist()
-        assert plist["ProgramArguments"] == ["/usr/bin/python3", "-m", "olmlx"]
+        assert plist["ProgramArguments"] == ["/usr/bin/python3", "-m", "applerum"]
 
     def test_plist_forwards_env_vars(self, monkeypatch):
-        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/olmlx")
-        monkeypatch.setenv("OLMLX_PORT", "9999")
+        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/applerum")
+        monkeypatch.setenv("APPLERUM_PORT", "9999")
         plist = _build_plist()
-        assert plist["EnvironmentVariables"]["OLMLX_PORT"] == "9999"
+        assert plist["EnvironmentVariables"]["APPLERUM_PORT"] == "9999"
 
     def test_plist_filters_secret_env_vars(self, monkeypatch):
         # Secrets must never be persisted into the cleartext launchd plist
         # (~/Library/LaunchAgents is readable by any local process). #454/#2
-        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/olmlx")
-        monkeypatch.setenv("OLMLX_PORT", "9999")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_SECRET", "topsecret")
-        monkeypatch.setenv("OLMLX_HF_TOKEN", "hf_xxx")
-        monkeypatch.setenv("OLMLX_API_KEY", "key123")
-        monkeypatch.setenv("OLMLX_REDIS_PASSWORD", "pw")
+        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/applerum")
+        monkeypatch.setenv("APPLERUM_PORT", "9999")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_SECRET", "topsecret")
+        monkeypatch.setenv("APPLERUM_HF_TOKEN", "hf_xxx")
+        monkeypatch.setenv("APPLERUM_API_KEY", "key123")
+        monkeypatch.setenv("APPLERUM_REDIS_PASSWORD", "pw")
         # Token-count config keys must NOT be mistaken for credentials.
-        monkeypatch.setenv("OLMLX_SPECULATIVE_TOKENS", "4")
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE_MAX_TOKENS", "32768")
+        monkeypatch.setenv("APPLERUM_SPECULATIVE_TOKENS", "4")
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE_MAX_TOKENS", "32768")
         env = _build_plist()["EnvironmentVariables"]
         # Non-sensitive keys still forwarded
-        assert env["OLMLX_PORT"] == "9999"
-        assert env["OLMLX_SPECULATIVE_TOKENS"] == "4"
-        assert env["OLMLX_PROMPT_CACHE_MAX_TOKENS"] == "32768"
+        assert env["APPLERUM_PORT"] == "9999"
+        assert env["APPLERUM_SPECULATIVE_TOKENS"] == "4"
+        assert env["APPLERUM_PROMPT_CACHE_MAX_TOKENS"] == "32768"
         # Sensitive keys filtered out entirely
-        assert "OLMLX_DISTRIBUTED_SECRET" not in env
-        assert "OLMLX_HF_TOKEN" not in env
-        assert "OLMLX_API_KEY" not in env
-        assert "OLMLX_REDIS_PASSWORD" not in env
+        assert "APPLERUM_DISTRIBUTED_SECRET" not in env
+        assert "APPLERUM_HF_TOKEN" not in env
+        assert "APPLERUM_API_KEY" not in env
+        assert "APPLERUM_REDIS_PASSWORD" not in env
 
 
 class TestServiceInstall:
     def test_install_creates_plist_and_loads(self, tmp_path, monkeypatch):
-        plist_path = tmp_path / "com.dpalmqvist.olmlx.plist"
-        monkeypatch.setattr("olmlx.cli.service.PLIST_PATH", plist_path)
+        plist_path = tmp_path / "com.dpalmqvist.applerum.plist"
+        monkeypatch.setattr("applerum.cli.service.PLIST_PATH", plist_path)
         monkeypatch.setattr(
-            "olmlx.config.settings.models_config", tmp_path / "models.json"
+            "applerum.config.settings.models_config", tmp_path / "models.json"
         )
-        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/olmlx")
+        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/applerum")
         mock_run = MagicMock()
         monkeypatch.setattr("subprocess.run", mock_run)
         cmd_service_install(None)
@@ -149,12 +149,12 @@ class TestServiceInstall:
         )
 
     def test_install_handles_launchctl_failure(self, tmp_path, monkeypatch, capsys):
-        plist_path = tmp_path / "com.dpalmqvist.olmlx.plist"
-        monkeypatch.setattr("olmlx.cli.service.PLIST_PATH", plist_path)
+        plist_path = tmp_path / "com.dpalmqvist.applerum.plist"
+        monkeypatch.setattr("applerum.cli.service.PLIST_PATH", plist_path)
         monkeypatch.setattr(
-            "olmlx.config.settings.models_config", tmp_path / "models.json"
+            "applerum.config.settings.models_config", tmp_path / "models.json"
         )
-        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/olmlx")
+        monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/applerum")
 
         def failing_run(*args, **kwargs):
             raise subprocess.CalledProcessError(1, "launchctl", stderr="Load failed")
@@ -175,14 +175,14 @@ class TestResolveAndDownload:
     huggingface_hub traceback on a typo'd/offline/gated model name."""
 
     def test_happy_path_returns_store_and_local_dir(self, monkeypatch, tmp_path):
-        from olmlx.cli import _resolve_and_download
+        from applerum.cli import _resolve_and_download
 
         mock_store = MagicMock()
         resolved = MagicMock()
         resolved.hf_path = "org/model"
         mock_store.registry.resolve.return_value = resolved
         mock_store.ensure_downloaded.return_value = tmp_path / "model"
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: mock_store)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: mock_store)
 
         store, local_dir = _resolve_and_download("mymodel")
         assert store is mock_store
@@ -190,25 +190,25 @@ class TestResolveAndDownload:
         mock_store.ensure_downloaded.assert_called_once_with("org/model")
 
     def test_unresolved_name_falls_back_to_the_raw_arg(self, monkeypatch, tmp_path):
-        from olmlx.cli import _resolve_and_download
+        from applerum.cli import _resolve_and_download
 
         mock_store = MagicMock()
         mock_store.registry.resolve.return_value = None  # direct HF path
         mock_store.ensure_downloaded.return_value = tmp_path / "model"
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: mock_store)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: mock_store)
 
         _resolve_and_download("org/direct-path")
         mock_store.ensure_downloaded.assert_called_once_with("org/direct-path")
 
     def test_download_failure_exits_1_with_clean_stderr(self, monkeypatch, capsys):
-        from olmlx.cli import _resolve_and_download
+        from applerum.cli import _resolve_and_download
 
         mock_store = MagicMock()
         mock_store.registry.resolve.return_value = None
         mock_store.ensure_downloaded.side_effect = OSError(
             "Repository Not Found for url: https://huggingface.co/not-a-model"
         )
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: mock_store)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: mock_store)
 
         with pytest.raises(SystemExit) as exc_info:
             _resolve_and_download("not-a-model")
@@ -221,14 +221,14 @@ class TestResolveAndDownload:
     def test_no_download_uses_model_dir(self, monkeypatch, tmp_path):
         # model_dir, not local_path: an AWQ/GPTQ model is served (and
         # flash-prepared) from its converted directory (#760).
-        from olmlx.cli import _resolve_and_download
+        from applerum.cli import _resolve_and_download
 
         mock_store = MagicMock()
         resolved = MagicMock()
         resolved.hf_path = "org/model"
         mock_store.registry.resolve.return_value = resolved
         mock_store.model_dir.return_value = tmp_path / "model"
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: mock_store)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: mock_store)
 
         store, local_dir = _resolve_and_download("mymodel", download=False)
         assert local_dir == tmp_path / "model"
@@ -236,26 +236,26 @@ class TestResolveAndDownload:
         mock_store.ensure_downloaded.assert_not_called()
 
     def test_tagged_hf_path_is_stripped(self, monkeypatch, tmp_path):
-        from olmlx.cli import _resolve_and_download
+        from applerum.cli import _resolve_and_download
 
         mock_store = MagicMock()
         resolved = MagicMock()
         resolved.hf_path = "org/model:latest"
         mock_store.registry.resolve.return_value = resolved
         mock_store.model_dir.return_value = tmp_path
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: mock_store)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: mock_store)
 
         _resolve_and_download("mymodel", download=False)
         mock_store.model_dir.assert_called_once_with("org/model")
 
     def test_models_config_error_propagates_to_cli_main(self, monkeypatch):
-        from olmlx.cli import _resolve_and_download
-        from olmlx.engine.registry import ModelsConfigError
+        from applerum.cli import _resolve_and_download
+        from applerum.engine.registry import ModelsConfigError
 
         def _boom():
             raise ModelsConfigError("bad models.json")
 
-        monkeypatch.setattr("olmlx.cli.models_cmd._create_store", _boom)
+        monkeypatch.setattr("applerum.cli.models_cmd._create_store", _boom)
         # Must NOT be swallowed into a generic exit(1) — cli_main has a
         # dedicated clean-exit handler for this that names the file.
         with pytest.raises(ModelsConfigError):
@@ -264,9 +264,9 @@ class TestResolveAndDownload:
 
 class TestServiceUninstall:
     def test_uninstall_removes_plist(self, tmp_path, monkeypatch):
-        plist_path = tmp_path / "com.dpalmqvist.olmlx.plist"
+        plist_path = tmp_path / "com.dpalmqvist.applerum.plist"
         plist_path.write_text("dummy")
-        monkeypatch.setattr("olmlx.cli.service.PLIST_PATH", plist_path)
+        monkeypatch.setattr("applerum.cli.service.PLIST_PATH", plist_path)
         mock_run = MagicMock()
         monkeypatch.setattr("subprocess.run", mock_run)
         cmd_service_uninstall(None)
@@ -277,8 +277,8 @@ class TestServiceUninstall:
         )
 
     def test_uninstall_no_plist(self, tmp_path, monkeypatch, capsys):
-        plist_path = tmp_path / "com.dpalmqvist.olmlx.plist"
-        monkeypatch.setattr("olmlx.cli.service.PLIST_PATH", plist_path)
+        plist_path = tmp_path / "com.dpalmqvist.applerum.plist"
+        monkeypatch.setattr("applerum.cli.service.PLIST_PATH", plist_path)
         mock_run = MagicMock()
         monkeypatch.setattr("subprocess.run", mock_run)
         cmd_service_uninstall(None)
@@ -289,7 +289,7 @@ class TestServiceUninstall:
 class TestServiceStatus:
     def test_status_loaded(self, monkeypatch, capsys):
         mock_result = MagicMock(
-            returncode=0, stdout="PID\tStatus\tLabel\n123\t0\tcom.dpalmqvist.olmlx"
+            returncode=0, stdout="PID\tStatus\tLabel\n123\t0\tcom.dpalmqvist.applerum"
         )
         monkeypatch.setattr("subprocess.run", lambda *a, **kw: mock_result)
         cmd_service_status(None)
@@ -380,8 +380,8 @@ class TestBuildParser:
     ):
         """Global speculative=True with no global draft must NOT exit when
         every registered model supplies its own ``speculative_draft_model``."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -404,20 +404,20 @@ class TestBuildParser:
         _apply_serve_overrides(args)
 
     def test_cmd_chat_forwards_legacy_env_vars(self, monkeypatch, capsys):
-        """``olmlx chat`` must run the deprecation forwarder too —
+        """``applerum chat`` must run the deprecation forwarder too —
         otherwise users who only run chat after upgrading silently lose
         speculative even though ``serve`` honours the legacy names."""
-        from olmlx.cli import cmd_chat
-        from olmlx.config import settings as _settings
+        from applerum.cli import cmd_chat
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE", "true")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE", "true")
         monkeypatch.setenv(
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "Qwen/Qwen3-0.6B"
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "Qwen/Qwen3-0.6B"
         )
-        monkeypatch.delenv("OLMLX_SPECULATIVE", raising=False)
-        monkeypatch.delenv("OLMLX_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.delenv("APPLERUM_SPECULATIVE", raising=False)
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_DRAFT_MODEL", raising=False)
         # ``cmd_chat`` calls ``_configure_logging`` which clears caplog's
         # handler — read warnings off stderr instead.
 
@@ -438,47 +438,49 @@ class TestBuildParser:
         must parse to just the value. Without comment stripping, the
         boolean forwarder would coerce ``true  # enable`` to False
         and the user's intent would silently invert."""
-        from olmlx.cli import _legacy_speculative_values_in_dotenv
+        from applerum.cli import _legacy_speculative_values_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            "OLMLX_EXPERIMENTAL_SPECULATIVE=true  # enable speculative\n"
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL=Qwen/Qwen3-0.6B # draft\n"
-            'OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS="6"\n'
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE=true  # enable speculative\n"
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL=Qwen/Qwen3-0.6B # draft\n"
+            'APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS="6"\n'
         )
         values = _legacy_speculative_values_in_dotenv()
-        assert values["OLMLX_EXPERIMENTAL_SPECULATIVE"] == "true"
-        assert values["OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL"] == "Qwen/Qwen3-0.6B"
+        assert values["APPLERUM_EXPERIMENTAL_SPECULATIVE"] == "true"
+        assert (
+            values["APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL"] == "Qwen/Qwen3-0.6B"
+        )
         # Properly-quoted values keep their content verbatim.
-        assert values["OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS"] == "6"
+        assert values["APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS"] == "6"
 
     def test_legacy_dotenv_values_are_forwarded(self, monkeypatch, tmp_path, caplog):
-        """A user with the legacy ``OLMLX_EXPERIMENTAL_SPECULATIVE*`` in
+        """A user with the legacy ``APPLERUM_EXPERIMENTAL_SPECULATIVE*`` in
         their ``.env`` (not in shell) should still see their config
         forwarded during the deprecation window — pydantic-settings
         reads ``.env`` without touching ``os.environ``."""
         import logging
         import os
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         # Move into tmp_path so the cwd-relative .env scan picks up our
         # fixture and doesn't see the developer's real .env.
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            "OLMLX_EXPERIMENTAL_SPECULATIVE=true\n"
-            'OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL="Qwen/Qwen3-0.6B"\n'
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS=7\n"
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE=true\n"
+            'APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL="Qwen/Qwen3-0.6B"\n'
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS=7\n"
         )
         # Ensure none of the legacy or new vars are in the shell.
         for v in (
-            "OLMLX_EXPERIMENTAL_SPECULATIVE",
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL",
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS",
-            "OLMLX_SPECULATIVE",
-            "OLMLX_SPECULATIVE_DRAFT_MODEL",
-            "OLMLX_SPECULATIVE_TOKENS",
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE",
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL",
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS",
+            "APPLERUM_SPECULATIVE",
+            "APPLERUM_SPECULATIVE_DRAFT_MODEL",
+            "APPLERUM_SPECULATIVE_TOKENS",
         ):
             monkeypatch.delenv(v, raising=False)
         # Settings is at default; the .env scan supplies the legacy values.
@@ -486,16 +488,16 @@ class TestBuildParser:
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(_settings, "speculative_tokens", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
 
         assert _settings.speculative is True
@@ -503,18 +505,18 @@ class TestBuildParser:
         assert _settings.speculative_tokens == 7
         assert "Deprecated env vars detected" in caplog.text
         # Belt-and-braces: confirm we didn't pollute os.environ.
-        assert os.environ.get("OLMLX_EXPERIMENTAL_SPECULATIVE") is None
+        assert os.environ.get("APPLERUM_EXPERIMENTAL_SPECULATIVE") is None
 
     def test_apply_serve_overrides_forwards_legacy_env_vars(self, monkeypatch, caplog):
-        """Legacy OLMLX_EXPERIMENTAL_SPECULATIVE* values are forwarded to
+        """Legacy APPLERUM_EXPERIMENTAL_SPECULATIVE* values are forwarded to
         the new Settings during the deprecation window so users don't
         silently lose speculative decoding on upgrade. Each forwarded
         field also produces a per-field warning so the override is
         visible alongside the bulk deprecation banner."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         # Snapshot settings so other tests don't see leakage.
         monkeypatch.setattr(_settings, "speculative", False)
@@ -522,33 +524,35 @@ class TestBuildParser:
         monkeypatch.setattr(_settings, "speculative_tokens", None)
         # Stub out registry-walking helpers so the test is hermetic.
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
-        monkeypatch.delenv("OLMLX_SPECULATIVE", raising=False)
-        monkeypatch.delenv("OLMLX_SPECULATIVE_DRAFT_MODEL", raising=False)
-        monkeypatch.delenv("OLMLX_SPECULATIVE_TOKENS", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE", "true")
+        monkeypatch.delenv("APPLERUM_SPECULATIVE", raising=False)
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_TOKENS", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE", "true")
         monkeypatch.setenv(
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "Qwen/Qwen3-0.6B"
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "Qwen/Qwen3-0.6B"
         )
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS", "8")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS", "8")
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
 
         assert _settings.speculative is True
         assert _settings.speculative_draft_model == "Qwen/Qwen3-0.6B"
         assert _settings.speculative_tokens == 8
         # Per-field forward warning fired for each value.
-        assert "Forwarding legacy OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS" in caplog.text
         assert (
-            "Forwarding legacy OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL"
+            "Forwarding legacy APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS" in caplog.text
+        )
+        assert (
+            "Forwarding legacy APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL"
             in caplog.text
         )
 
@@ -558,26 +562,26 @@ class TestBuildParser:
         which is not a ValueError subclass."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(_settings, "speculative_tokens", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
-        monkeypatch.delenv("OLMLX_SPECULATIVE_TOKENS", raising=False)
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_TOKENS", raising=False)
         # 0 fails Field(gt=0) on assignment.
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS", "0")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS", "0")
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "Could not forward legacy env var" in caplog.text
         # Settings keeps its prior default (None means "use strategy default").
@@ -585,22 +589,24 @@ class TestBuildParser:
 
     def test_apply_serve_overrides_new_env_var_wins_over_legacy(self, monkeypatch):
         """When both legacy and new env vars are set, the new one wins."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", "new/draft")
         monkeypatch.setattr(_settings, "speculative_tokens", 4)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         # The new env var is set in os.environ; legacy is also set.
-        monkeypatch.setenv("OLMLX_SPECULATIVE_DRAFT_MODEL", "new/draft")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "legacy/draft")
+        monkeypatch.setenv("APPLERUM_SPECULATIVE_DRAFT_MODEL", "new/draft")
+        monkeypatch.setenv(
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "legacy/draft"
+        )
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
@@ -613,24 +619,24 @@ class TestBuildParser:
         happens to equal the schema default, the legacy var must not
         win. Regression: the prior implementation only checked the
         resolved Settings value against the default, missing this case."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(_settings, "speculative_tokens", 4)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
-        # Mimic "user explicitly set OLMLX_SPECULATIVE_TOKENS=4 (the
+        # Mimic "user explicitly set APPLERUM_SPECULATIVE_TOKENS=4 (the
         # default) in their shell". Settings already has the default,
         # but the env var's presence must short-circuit forwarding.
-        monkeypatch.setenv("OLMLX_SPECULATIVE_TOKENS", "4")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE_TOKENS", "8")
+        monkeypatch.setenv("APPLERUM_SPECULATIVE_TOKENS", "4")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE_TOKENS", "8")
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
@@ -647,24 +653,24 @@ class TestBuildParser:
         pydantic-settings), neither of which is worth the complexity for
         a one-release deprecation window. If the behaviour ever changes,
         update the README migration note and this test together."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
-        # Mimic ".env contains OLMLX_SPECULATIVE=false (explicit
+        # Mimic ".env contains APPLERUM_SPECULATIVE=false (explicit
         # opt-out)". Settings was constructed with the default, so the
         # comparison `getattr(_settings, attr) == field_default` is True.
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", "x/draft")
         monkeypatch.setattr(_settings, "speculative_tokens", 4)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
-        monkeypatch.delenv("OLMLX_SPECULATIVE", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE", "true")
+        monkeypatch.delenv("APPLERUM_SPECULATIVE", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE", "true")
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
@@ -679,22 +685,24 @@ class TestBuildParser:
         file (so it never appears in ``os.environ``), the legacy shell var
         must not overwrite it. The forwarder gates on the resolved
         Settings value, not the raw env dict."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         # Simulate "pydantic-settings already populated the field from .env".
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", "dotenv/draft")
         monkeypatch.setattr(_settings, "speculative_tokens", 4)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
-        monkeypatch.delenv("OLMLX_SPECULATIVE_DRAFT_MODEL", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "legacy/draft")
+        monkeypatch.delenv("APPLERUM_SPECULATIVE_DRAFT_MODEL", raising=False)
+        monkeypatch.setenv(
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "legacy/draft"
+        )
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
@@ -706,45 +714,45 @@ class TestBuildParser:
     ):
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_SPECULATIVE", "true")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_SPECULATIVE", "true")
         monkeypatch.setenv(
-            "OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "Qwen/Qwen3-0.6B"
+            "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL", "Qwen/Qwen3-0.6B"
         )
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         msg = caplog.text
         assert "Deprecated env vars" in msg
-        assert "OLMLX_EXPERIMENTAL_SPECULATIVE" in msg
-        assert "OLMLX_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL" in msg
+        assert "APPLERUM_EXPERIMENTAL_SPECULATIVE" in msg
+        assert "APPLERUM_EXPERIMENTAL_SPECULATIVE_DRAFT_MODEL" in msg
 
     def test_apply_serve_overrides_rejects_per_model_misconfig(self, monkeypatch):
         """Serve fails fast when a models.json entry enables speculative but
         has no draft model anywhere."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: (["bad/model:latest"], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         parser = build_parser()
         args = parser.parse_args(["serve"])
@@ -756,8 +764,8 @@ class TestBuildParser:
         """proxy_tuning is draftless (steers via expert/anti-expert), so an
         enabled proxy_tuning model with no speculative_draft_model must NOT be
         flagged as misconfigured."""
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.engine.registry import ModelConfig, ModelRegistry
+        from applerum.cli import _audit_speculative_config
+        from applerum.engine.registry import ModelConfig, ModelRegistry
 
         reg = ModelRegistry()
         reg._mappings = {
@@ -785,8 +793,8 @@ class TestBuildParser:
         """Loading a models.json that still places speculative keys under
         ``experimental`` exits with a clear migration error rather than
         burying it in registry warnings."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -818,23 +826,23 @@ class TestBuildParser:
         emits a warning so the user notices the dormant config."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", "global/draft")
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
-        assert "OLMLX_SPECULATIVE_DRAFT_MODEL" in caplog.text
+        assert "APPLERUM_SPECULATIVE_DRAFT_MODEL" in caplog.text
         assert "global/draft" in caplog.text
 
     def test_models_with_promoted_keys_warns_on_corrupt_json(
@@ -844,13 +852,13 @@ class TestBuildParser:
         than silently passing the migration check."""
         import logging
 
-        from olmlx.cli import _models_with_promoted_keys_in_experimental
-        from olmlx.config import settings as _settings
+        from applerum.cli import _models_with_promoted_keys_in_experimental
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text("{not valid json")
         monkeypatch.setattr(_settings, "models_config", models_json)
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             result = _models_with_promoted_keys_in_experimental()
         assert result == []
         assert "models.json is invalid JSON" in caplog.text
@@ -863,21 +871,21 @@ class TestBuildParser:
         ``use flash_speculative`` warning would be misleading."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: (["m:latest"], [], ["m:latest"], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             with pytest.raises(SystemExit):
                 _apply_serve_overrides(args)
         # No flash-conflict warning when the model is also missing its
@@ -891,21 +899,21 @@ class TestBuildParser:
         load path."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], ["flash/model:latest"], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "flash/model:latest" in caplog.text
         assert "flash_speculative" in caplog.text
@@ -915,21 +923,21 @@ class TestBuildParser:
         warning so the user notices the dormant config."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "speculative", False)
         monkeypatch.setattr(_settings, "speculative_draft_model", None)
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], ["dormant/model:latest"], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "dormant/model:latest" in caplog.text
         assert "speculative_draft_model" in caplog.text
@@ -942,8 +950,8 @@ class TestBuildParser:
         and the wording must not falsely claim speculative is off everywhere."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -963,7 +971,7 @@ class TestBuildParser:
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "no model" in caplog.text
         assert "global/draft" in caplog.text
@@ -977,8 +985,8 @@ class TestBuildParser:
         per-model entry enables speculative and consumes that global draft."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -997,7 +1005,7 @@ class TestBuildParser:
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "draft model will not be loaded" not in caplog.text
 
@@ -1009,8 +1017,8 @@ class TestBuildParser:
         unused — warning must fire."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1030,7 +1038,7 @@ class TestBuildParser:
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "global/draft" in caplog.text
         assert "no model" in caplog.text
@@ -1043,8 +1051,8 @@ class TestBuildParser:
         practice and the warning must fire."""
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1063,7 +1071,7 @@ class TestBuildParser:
 
         parser = build_parser()
         args = parser.parse_args(["serve"])
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "no model" in caplog.text
         assert "global/draft" in caplog.text
@@ -1072,8 +1080,8 @@ class TestBuildParser:
         """Globally enabled Flash + speculative=True (per model, no per-model
         flash override) must be caught as a flash-conflict — the previous
         per-model-only check missed this case."""
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1105,8 +1113,8 @@ class TestBuildParser:
     def test_audit_speculative_config_classifies_models(self, monkeypatch, tmp_path):
         """End-to-end: registry walk classifies models into bad / dormant /
         flash-conflict buckets."""
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1152,8 +1160,8 @@ class TestBuildParser:
 
     def test_audit_dflags_flash_moe_conflicts(self, monkeypatch, tmp_path):
         """dflash + Flash-MoE populates the dflash_moe_conflicts bucket."""
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1182,8 +1190,8 @@ class TestBuildParser:
 
     def test_audit_eagle_flash_moe_conflicts(self, monkeypatch, tmp_path):
         """eagle + Flash-MoE also populates the dflash_moe_conflicts bucket."""
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1212,8 +1220,8 @@ class TestBuildParser:
 
     def test_audit_pld_not_flagged_as_bad_without_draft(self, monkeypatch, tmp_path):
         """PLD strategy needs no draft model — must not appear in ``bad``."""
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1242,8 +1250,8 @@ class TestBuildParser:
         vice versa) under distributed mode must hard-exit at startup —
         the coordinator and workers would load structurally different
         models and crash the ring all_sum at first inference."""
-        from olmlx.cli import _audit_per_model_flash_in_distributed
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_per_model_flash_in_distributed
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1276,8 +1284,8 @@ class TestBuildParser:
         silently dropped on every rank but the coordinator."""
         import logging
 
-        from olmlx.cli import _audit_per_model_flash_in_distributed
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_per_model_flash_in_distributed
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1296,7 +1304,7 @@ class TestBuildParser:
         # the per-model numeric override is the silent-drop case.
         monkeypatch.setattr(_settings, "flash", True)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _audit_per_model_flash_in_distributed()
 
         assert "per-model Flash numeric overrides" in caplog.text
@@ -1313,8 +1321,8 @@ class TestBuildParser:
         warning, no false positive."""
         import logging
 
-        from olmlx.cli import _audit_per_model_flash_in_distributed
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_per_model_flash_in_distributed
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1331,7 +1339,7 @@ class TestBuildParser:
         monkeypatch.setattr(_settings, "distributed", True)
         monkeypatch.setattr(_settings, "flash", False)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _audit_per_model_flash_in_distributed()
 
         assert "per-model Flash numeric overrides" not in caplog.text
@@ -1342,8 +1350,8 @@ class TestBuildParser:
         """No diagnostics when distributed is off, even with per-model flash set."""
         import logging
 
-        from olmlx.cli import _audit_per_model_flash_in_distributed
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_per_model_flash_in_distributed
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1352,7 +1360,7 @@ class TestBuildParser:
         monkeypatch.setattr(_settings, "models_config", models_json)
         monkeypatch.setattr(_settings, "distributed", False)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _audit_per_model_flash_in_distributed()
         # No exit, no warning.
         assert "per-model Flash" not in caplog.text
@@ -1368,8 +1376,8 @@ class TestBuildParser:
         Regression test for the ``continue`` that previously short-
         circuited both checks together when either resolver failed.
         """
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1419,8 +1427,8 @@ class TestBuildParser:
         """
         import logging
 
-        from olmlx.cli import _audit_speculative_config
-        from olmlx.config import settings as _settings
+        from applerum.cli import _audit_speculative_config
+        from applerum.config import settings as _settings
 
         models_json = tmp_path / "models.json"
         models_json.write_text(
@@ -1443,7 +1451,7 @@ class TestBuildParser:
         monkeypatch.setattr(_settings, "flash_min_active_neurons", 32)
         monkeypatch.setattr(_settings, "flash_max_active_neurons", 100)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             bad, dormant, flash, dflash_moe, _global_used = _audit_speculative_config()
 
         # Flash conflict NOT reported (resolution failed, intent is to
@@ -1473,81 +1481,81 @@ class TestBuildParser:
 
     def test_legacy_kv_cache_quant_dotenv_parsing(self, monkeypatch, tmp_path):
         """_legacy_kv_cache_quant_in_dotenv reads the value from .env."""
-        from olmlx.cli import _legacy_kv_cache_quant_in_dotenv
+        from applerum.cli import _legacy_kv_cache_quant_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            "OLMLX_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:4\n"
+            "APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:4\n"
         )
         assert _legacy_kv_cache_quant_in_dotenv() == "turboquant:4"
 
     def test_legacy_kv_cache_quant_dotenv_missing(self, monkeypatch, tmp_path):
         """_legacy_kv_cache_quant_in_dotenv returns None when .env is absent."""
-        from olmlx.cli import _legacy_kv_cache_quant_in_dotenv
+        from applerum.cli import _legacy_kv_cache_quant_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         assert _legacy_kv_cache_quant_in_dotenv() is None
 
     def test_legacy_kv_cache_quant_dotenv_not_this_key(self, monkeypatch, tmp_path):
         """_legacy_kv_cache_quant_in_dotenv ignores unrelated keys."""
-        from olmlx.cli import _legacy_kv_cache_quant_in_dotenv
+        from applerum.cli import _legacy_kv_cache_quant_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text("OTHER_VAR=hello\n")
         assert _legacy_kv_cache_quant_in_dotenv() is None
 
     def test_legacy_kv_cache_quant_shell_env_forwarding(self, monkeypatch, caplog):
-        """Legacy OLMLX_EXPERIMENTAL_KV_CACHE_QUANT in the shell is forwarded."""
+        """Legacy APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT in the shell is forwarded."""
         import logging
 
-        from olmlx.cli import _surface_legacy_kv_cache_quant_env
-        from olmlx.config import settings as _settings
+        from applerum.cli import _surface_legacy_kv_cache_quant_env
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", None)
-        monkeypatch.delenv("OLMLX_KV_CACHE_QUANT", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_KV_CACHE_QUANT", "turboquant:4")
+        monkeypatch.delenv("APPLERUM_KV_CACHE_QUANT", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT", "turboquant:4")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_kv_cache_quant_env()
 
         assert _settings.kv_cache_quant == "turboquant:4"
-        assert "Forwarding legacy OLMLX_EXPERIMENTAL_KV_CACHE_QUANT" in caplog.text
+        assert "Forwarding legacy APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT" in caplog.text
 
     def test_legacy_kv_cache_quant_dotenv_forwarding(
         self, monkeypatch, tmp_path, caplog
     ):
-        """Legacy OLMLX_EXPERIMENTAL_KV_CACHE_QUANT in .env (not shell) is forwarded."""
+        """Legacy APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT in .env (not shell) is forwarded."""
         import logging
 
-        from olmlx.cli import _surface_legacy_kv_cache_quant_env
-        from olmlx.config import settings as _settings
+        from applerum.cli import _surface_legacy_kv_cache_quant_env
+        from applerum.config import settings as _settings
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            "OLMLX_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:2\n"
+            "APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:2\n"
         )
         monkeypatch.setattr(_settings, "kv_cache_quant", None)
-        monkeypatch.delenv("OLMLX_KV_CACHE_QUANT", raising=False)
-        monkeypatch.delenv("OLMLX_EXPERIMENTAL_KV_CACHE_QUANT", raising=False)
+        monkeypatch.delenv("APPLERUM_KV_CACHE_QUANT", raising=False)
+        monkeypatch.delenv("APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT", raising=False)
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_kv_cache_quant_env()
 
         assert _settings.kv_cache_quant == "turboquant:2"
-        assert "Forwarding legacy OLMLX_EXPERIMENTAL_KV_CACHE_QUANT" in caplog.text
+        assert "Forwarding legacy APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT" in caplog.text
 
     def test_legacy_kv_cache_quant_new_env_var_wins(self, monkeypatch, caplog):
         """When both legacy and new env vars are set, the new one wins."""
         import logging
 
-        from olmlx.cli import _surface_legacy_kv_cache_quant_env
-        from olmlx.config import settings as _settings
+        from applerum.cli import _surface_legacy_kv_cache_quant_env
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "turboquant:4")
-        monkeypatch.setenv("OLMLX_KV_CACHE_QUANT", "turboquant:4")
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_KV_CACHE_QUANT", "turboquant:2")
+        monkeypatch.setenv("APPLERUM_KV_CACHE_QUANT", "turboquant:4")
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT", "turboquant:2")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_kv_cache_quant_env()
 
         # New env var value retained; legacy not forwarded.
@@ -1558,14 +1566,14 @@ class TestBuildParser:
         """A legacy value that fails validation must not block startup."""
         import logging
 
-        from olmlx.cli import _surface_legacy_kv_cache_quant_env
-        from olmlx.config import settings as _settings
+        from applerum.cli import _surface_legacy_kv_cache_quant_env
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "kv_cache_quant", None)
-        monkeypatch.delenv("OLMLX_KV_CACHE_QUANT", raising=False)
-        monkeypatch.setenv("OLMLX_EXPERIMENTAL_KV_CACHE_QUANT", "bogus:99")
+        monkeypatch.delenv("APPLERUM_KV_CACHE_QUANT", raising=False)
+        monkeypatch.setenv("APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT", "bogus:99")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _surface_legacy_kv_cache_quant_env()
 
         assert "Could not forward legacy env var" in caplog.text
@@ -1578,7 +1586,7 @@ class TestBuildParser:
         assert args.kv_cache_quant == "turboquant:4"
 
     def test_serve_flash_flag_default_none(self):
-        """Bare ``olmlx serve`` leaves ``args.flash`` as None so the env-var
+        """Bare ``applerum serve`` leaves ``args.flash`` as None so the env-var
         value wins (no implicit CLI override)."""
         parser = build_parser()
         args = parser.parse_args(["serve"])
@@ -1595,23 +1603,23 @@ class TestBuildParser:
         assert args.flash is False
 
     def test_apply_serve_overrides_no_flash_overrides_env(self, monkeypatch):
-        """``--no-flash`` on the CLI overrides ``OLMLX_FLASH=true``."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        """``--no-flash`` on the CLI overrides ``APPLERUM_FLASH=true``."""
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         # Stub the audit helpers so the test exercises just the flash
         # branch in ``_apply_serve_overrides`` without hitting the
         # registry / file system. Mirrors the pattern used by the other
         # ``_apply_serve_overrides`` tests in this class.
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_per_model_flash_in_distributed",
+            "applerum.cli.serve._audit_per_model_flash_in_distributed",
             lambda registry=None: None,
         )
 
@@ -1622,19 +1630,19 @@ class TestBuildParser:
         assert _settings.flash is False
 
     def test_apply_serve_overrides_flash_overrides_env(self, monkeypatch):
-        """``--flash`` on the CLI overrides ``OLMLX_FLASH=false`` (the default)."""
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings as _settings
+        """``--flash`` on the CLI overrides ``APPLERUM_FLASH=false`` (the default)."""
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_speculative_config",
+            "applerum.cli.serve._audit_speculative_config",
             lambda registry=None: ([], [], [], [], False),
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
+            "applerum.cli.serve._models_with_promoted_keys_in_experimental", lambda: []
         )
         monkeypatch.setattr(
-            "olmlx.cli.serve._audit_per_model_flash_in_distributed",
+            "applerum.cli.serve._audit_per_model_flash_in_distributed",
             lambda registry=None: None,
         )
 
@@ -1648,13 +1656,13 @@ class TestBuildParser:
         """prompt_cache_disk + kv_cache_quant together produce a warning."""
         import logging
 
-        from olmlx.cli import _warn_kv_cache_quant_incompatibilities
-        from olmlx.config import settings as _settings
+        from applerum.cli import _warn_kv_cache_quant_incompatibilities
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "prompt_cache_disk", True)
         monkeypatch.setattr(_settings, "kv_cache_quant", "turboquant:4")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _warn_kv_cache_quant_incompatibilities()
 
         assert "Prompt cache disk offload" in caplog.text
@@ -1666,13 +1674,13 @@ class TestBuildParser:
         """No warning when either setting is off."""
         import logging
 
-        from olmlx.cli import _warn_kv_cache_quant_incompatibilities
-        from olmlx.config import settings as _settings
+        from applerum.cli import _warn_kv_cache_quant_incompatibilities
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "prompt_cache_disk", False)
         monkeypatch.setattr(_settings, "kv_cache_quant", "turboquant:4")
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _warn_kv_cache_quant_incompatibilities()
 
         assert "Prompt cache disk offload" not in caplog.text
@@ -1681,11 +1689,11 @@ class TestBuildParser:
         self, monkeypatch, tmp_path
     ):
         """Quoted value with trailing inline comment is parsed correctly."""
-        from olmlx.cli import _legacy_kv_cache_quant_in_dotenv
+        from applerum.cli import _legacy_kv_cache_quant_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            'OLMLX_EXPERIMENTAL_KV_CACHE_QUANT="turboquant:4" # use 4-bit\n'
+            'APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT="turboquant:4" # use 4-bit\n'
         )
         assert _legacy_kv_cache_quant_in_dotenv() == "turboquant:4"
 
@@ -1693,11 +1701,11 @@ class TestBuildParser:
         self, monkeypatch, tmp_path
     ):
         """Quoted value without trailing comment works."""
-        from olmlx.cli import _legacy_kv_cache_quant_in_dotenv
+        from applerum.cli import _legacy_kv_cache_quant_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            'OLMLX_EXPERIMENTAL_KV_CACHE_QUANT="turboquant:2"\n'
+            'APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT="turboquant:2"\n'
         )
         assert _legacy_kv_cache_quant_in_dotenv() == "turboquant:2"
 
@@ -1705,29 +1713,29 @@ class TestBuildParser:
         self, monkeypatch, tmp_path
     ):
         """Unquoted value with trailing inline comment is parsed correctly."""
-        from olmlx.cli import _legacy_kv_cache_quant_in_dotenv
+        from applerum.cli import _legacy_kv_cache_quant_in_dotenv
 
         monkeypatch.chdir(tmp_path)
         (tmp_path / ".env").write_text(
-            "OLMLX_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:4 # comment\n"
+            "APPLERUM_EXPERIMENTAL_KV_CACHE_QUANT=turboquant:4 # comment\n"
         )
         assert _legacy_kv_cache_quant_in_dotenv() == "turboquant:4"
 
 
 class TestCliMain:
     def test_default_calls_serve(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx"])
+        monkeypatch.setattr("sys.argv", ["applerum"])
         mock_serve = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_serve", mock_serve)
+        monkeypatch.setattr("applerum.cli.cmd_serve", mock_serve)
         cli_main()
         mock_serve.assert_called_once()
 
     def test_bare_invocation_synthesizes_serve_defaults(self, monkeypatch):
-        """Regression: bare ``olmlx`` must populate the serve-subparser
+        """Regression: bare ``applerum`` must populate the serve-subparser
         defaults on ``args`` so cmd_serve can read them uniformly. If the
         list goes out of sync with the parser, _apply_serve_overrides
         would AttributeError instead of seeing a None default."""
-        monkeypatch.setattr("sys.argv", ["olmlx"])
+        monkeypatch.setattr("sys.argv", ["applerum"])
         captured: dict[str, object] = {}
 
         def fake_serve(args):
@@ -1735,7 +1743,7 @@ class TestCliMain:
             captured["speculative_draft_model"] = args.speculative_draft_model
             captured["speculative_tokens"] = args.speculative_tokens
 
-        monkeypatch.setattr("olmlx.cli.cmd_serve", fake_serve)
+        monkeypatch.setattr("applerum.cli.cmd_serve", fake_serve)
         cli_main()
         assert captured == {
             "speculative": None,
@@ -1744,58 +1752,58 @@ class TestCliMain:
         }
 
     def test_serve_calls_serve(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "serve"])
+        monkeypatch.setattr("sys.argv", ["applerum", "serve"])
         mock_serve = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_serve", mock_serve)
+        monkeypatch.setattr("applerum.cli.cmd_serve", mock_serve)
         cli_main()
         mock_serve.assert_called_once()
 
     def test_service_install_calls_install(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "service", "install"])
+        monkeypatch.setattr("sys.argv", ["applerum", "service", "install"])
         mock_install = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_service_install", mock_install)
+        monkeypatch.setattr("applerum.cli.cmd_service_install", mock_install)
         cli_main()
         mock_install.assert_called_once()
 
     def test_models_list_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "models", "list"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models", "list"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_models_list", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_models_list", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_models_pull_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "models", "pull", "qwen2.5:3b"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models", "pull", "qwen2.5:3b"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_models_pull", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_models_pull", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_models_show_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "models", "show", "qwen2.5:3b"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models", "show", "qwen2.5:3b"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_models_show", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_models_show", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_models_delete_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "models", "delete", "qwen2.5:3b"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models", "delete", "qwen2.5:3b"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_models_delete", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_models_delete", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_config_show_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "config", "show"])
+        monkeypatch.setattr("sys.argv", ["applerum", "config", "show"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_config_show", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_config_show", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_models_no_subcommand_shows_help(self, monkeypatch, capsys):
         # A command that requires a subcommand exits non-zero with help on
         # stderr, so scripts / CI don't read the no-op as success (#635).
-        monkeypatch.setattr("sys.argv", ["olmlx", "models"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         assert exc_info.value.code == 2
@@ -1804,7 +1812,7 @@ class TestCliMain:
         assert "usage" in captured.err.lower()
 
     def test_config_no_subcommand_shows_help(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "config"])
+        monkeypatch.setattr("sys.argv", ["applerum", "config"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         assert exc_info.value.code == 2
@@ -1812,88 +1820,90 @@ class TestCliMain:
     # --- Dispatch gaps: unregistered subcommand fallback paths ---
 
     def test_service_no_subcommand_shows_help(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "service"])
+        monkeypatch.setattr("sys.argv", ["applerum", "service"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         assert exc_info.value.code == 2
 
     def test_flash_no_subcommand_shows_help(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "flash"])
+        monkeypatch.setattr("sys.argv", ["applerum", "flash"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         assert exc_info.value.code == 2
 
     def test_flash_prepare_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "flash", "prepare", "some/model"])
+        monkeypatch.setattr("sys.argv", ["applerum", "flash", "prepare", "some/model"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_flash_prepare", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_flash_prepare", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_flash_info_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "flash", "info", "some/model"])
+        monkeypatch.setattr("sys.argv", ["applerum", "flash", "info", "some/model"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_flash_info", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_flash_info", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_spectral_no_subcommand_shows_help(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "spectral"])
+        monkeypatch.setattr("sys.argv", ["applerum", "spectral"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         assert exc_info.value.code == 2
 
     def test_spectral_prepare_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "spectral", "prepare", "some/model"])
+        monkeypatch.setattr(
+            "sys.argv", ["applerum", "spectral", "prepare", "some/model"]
+        )
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_spectral_prepare", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_spectral_prepare", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_bench_no_subcommand_shows_help(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "bench"])
+        monkeypatch.setattr("sys.argv", ["applerum", "bench"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         assert exc_info.value.code == 2
 
     def test_bench_run_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "bench", "run"])
+        monkeypatch.setattr("sys.argv", ["applerum", "bench", "run"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_bench_run", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_bench_run", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_bench_compare_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "bench", "compare", "a", "b"])
+        monkeypatch.setattr("sys.argv", ["applerum", "bench", "compare", "a", "b"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_bench_compare", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_bench_compare", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_bench_list_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "bench", "list"])
+        monkeypatch.setattr("sys.argv", ["applerum", "bench", "list"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_bench_list", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_bench_list", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_bench_leaderboard_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "bench", "leaderboard"])
+        monkeypatch.setattr("sys.argv", ["applerum", "bench", "leaderboard"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_bench_leaderboard", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_bench_leaderboard", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
     def test_completely_unknown_command_prints_help(self, monkeypatch):
         """Unregistered top-level command should fall through to help."""
-        monkeypatch.setattr("sys.argv", ["olmlx", "nope"])
+        monkeypatch.setattr("sys.argv", ["applerum", "nope"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         # Argparse exits 2 for unknown args when they don't match any subparser
         assert exc_info.value.code in (0, 2)
 
     def test_unknown_models_subcommand_prints_help(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "models", "nonexistent"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models", "nonexistent"])
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
         # argparse validates choices before dispatch; it may exit 0 (our
@@ -1901,9 +1911,9 @@ class TestCliMain:
         assert exc_info.value.code in (0, 2)
 
     def test_chat_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "chat"])
+        monkeypatch.setattr("sys.argv", ["applerum", "chat"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_chat", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_chat", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
@@ -1912,7 +1922,7 @@ class TestCommandHandlerRegistry:
     """Verify every handler in _COMMAND_HANDLERS resolves at import time."""
 
     def test_all_handlers_resolve(self):
-        from olmlx.cli import _validate_command_handlers
+        from applerum.cli import _validate_command_handlers
 
         # Raises NameError/TypeError on any broken entry
         _validate_command_handlers()
@@ -1922,8 +1932,8 @@ class TestCreateStore:
     def test_calls_ensure_config(self, tmp_path, monkeypatch):
         """_create_store must call ensure_config so fresh installs get models.json."""
         config_path = tmp_path / "models.json"
-        monkeypatch.setattr("olmlx.config.settings.models_config", config_path)
-        monkeypatch.setattr("olmlx.config.settings.models_dir", tmp_path / "models")
+        monkeypatch.setattr("applerum.config.settings.models_config", config_path)
+        monkeypatch.setattr("applerum.config.settings.models_dir", tmp_path / "models")
         _create_store()
         # ensure_config should have created models.json
         assert config_path.exists()
@@ -1932,12 +1942,12 @@ class TestCreateStore:
 
     def test_malformed_config_raises_without_clobbering(self, tmp_path, monkeypatch):
         """Malformed models.json must raise rather than silently clearing the file."""
-        from olmlx.engine.registry import ModelsConfigError
+        from applerum.engine.registry import ModelsConfigError
 
         config_path = tmp_path / "models.json"
         original = "{bad json"
         config_path.write_text(original)
-        monkeypatch.setattr("olmlx.config.settings.models_config", config_path)
+        monkeypatch.setattr("applerum.config.settings.models_config", config_path)
         with pytest.raises(ModelsConfigError):
             _create_store()
         # File contents must be untouched — losing the user's config to a
@@ -1947,7 +1957,7 @@ class TestCreateStore:
     def test_ensure_config_permission_error_raises(self, tmp_path, monkeypatch):
         """Permission error in ensure_config should propagate."""
         monkeypatch.setattr(
-            "olmlx.cli.models_cmd.ensure_config",
+            "applerum.cli.models_cmd.ensure_config",
             lambda: (_ for _ in ()).throw(PermissionError("Permission denied")),
         )
         with pytest.raises(PermissionError):
@@ -1964,7 +1974,7 @@ def mock_store():
 @pytest.fixture
 def _patch_store(monkeypatch, mock_store):
     """Patch _create_store to return mock_store."""
-    monkeypatch.setattr("olmlx.cli.models_cmd._create_store", lambda: mock_store)
+    monkeypatch.setattr("applerum.cli.models_cmd._create_store", lambda: mock_store)
 
 
 class TestCreateStoreErrorHandlingInCommands:
@@ -1972,7 +1982,7 @@ class TestCreateStoreErrorHandlingInCommands:
 
     def test_list_handles_store_error(self, monkeypatch, capsys):
         monkeypatch.setattr(
-            "olmlx.cli.models_cmd._create_store",
+            "applerum.cli.models_cmd._create_store",
             lambda: (_ for _ in ()).throw(Exception("bad config")),
         )
         with pytest.raises(SystemExit) as exc_info:
@@ -1982,7 +1992,7 @@ class TestCreateStoreErrorHandlingInCommands:
 
     def test_show_handles_store_error(self, monkeypatch, capsys):
         monkeypatch.setattr(
-            "olmlx.cli.models_cmd._create_store",
+            "applerum.cli.models_cmd._create_store",
             lambda: (_ for _ in ()).throw(Exception("bad config")),
         )
         args = MagicMock(model_name="test")
@@ -1993,7 +2003,7 @@ class TestCreateStoreErrorHandlingInCommands:
 
     def test_pull_handles_store_error(self, monkeypatch, capsys):
         monkeypatch.setattr(
-            "olmlx.cli.models_cmd._create_store",
+            "applerum.cli.models_cmd._create_store",
             lambda: (_ for _ in ()).throw(Exception("bad config")),
         )
         args = MagicMock(model_name="test")
@@ -2004,7 +2014,7 @@ class TestCreateStoreErrorHandlingInCommands:
 
     def test_delete_handles_store_error(self, monkeypatch, capsys):
         monkeypatch.setattr(
-            "olmlx.cli.models_cmd._create_store",
+            "applerum.cli.models_cmd._create_store",
             lambda: (_ for _ in ()).throw(Exception("bad config")),
         )
         args = MagicMock(model_name="test", yes=True)
@@ -2430,9 +2440,9 @@ class TestModelsSearchCmd:
 
 class TestCliMainModelsSearch:
     def test_models_search_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "models", "search", "qwen"])
+        monkeypatch.setattr("sys.argv", ["applerum", "models", "search", "qwen"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_models_search", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_models_search", mock_fn)
         cli_main()
         mock_fn.assert_called_once()
 
@@ -2446,7 +2456,7 @@ class TestModelsShowSuggestion:
             cmd_models_show(args)
         assert exc_info.value.code == 1
         err = capsys.readouterr().err
-        assert "olmlx models search" in err
+        assert "applerum models search" in err
 
 
 class TestModelsPullSuggestion:
@@ -2464,7 +2474,7 @@ class TestModelsPullSuggestion:
             cmd_models_pull(args)
         assert exc_info.value.code == 1
         err = capsys.readouterr().err
-        assert "olmlx models search" in err
+        assert "applerum models search" in err
 
 
 class TestBenchLeaderboardArgs:
@@ -2517,13 +2527,13 @@ class TestBenchLeaderboardArgs:
 
 class TestBenchLeaderboardCmd:
     def test_reads_from_custom_bench_dir(self, tmp_path, capsys):
-        from olmlx.bench.results import (
+        from applerum.bench.results import (
             PromptResult,
             RunResult,
             ScenarioResult,
             save_run,
         )
-        from olmlx.cli import cmd_bench_leaderboard
+        from applerum.cli import cmd_bench_leaderboard
 
         save_run(
             RunResult(
@@ -2556,7 +2566,7 @@ class TestBenchLeaderboardCmd:
         assert "custom-model" in out
 
     def test_default_bench_dir_does_not_see_custom(self, tmp_path, capsys):
-        from olmlx.cli import cmd_bench_leaderboard
+        from applerum.cli import cmd_bench_leaderboard
 
         # No runs in the custom dir, command reports no runs.
         args = MagicMock(bench_dir=str(tmp_path), all_runs=False, limit=None)
@@ -2568,15 +2578,15 @@ class TestBenchLeaderboardCmd:
 class TestCmdFlashPrepareSurfacesLegacy:
     def test_cmd_flash_prepare_calls_legacy_shim(self, monkeypatch):
         """cmd_flash_prepare must surface the legacy-flash warning before
-        reading settings, so a stale OLMLX_EXPERIMENTAL_FLASH* is reported."""
+        reading settings, so a stale APPLERUM_EXPERIMENTAL_FLASH* is reported."""
         import inspect
 
-        import olmlx.cli as cli_mod
+        import applerum.cli as cli_mod
 
         src = inspect.getsource(cli_mod.cmd_flash_prepare)
         assert "_warn_legacy_flash_env" in src, (
             "cmd_flash_prepare must call _warn_legacy_flash_env() so a stale "
-            "OLMLX_EXPERIMENTAL_FLASH* var is surfaced before settings are read."
+            "APPLERUM_EXPERIMENTAL_FLASH* var is surfaced before settings are read."
         )
 
 
@@ -2584,8 +2594,8 @@ class TestServeFlashPrefetchSpeculativeFlags:
     def test_flags_apply_to_settings(self, monkeypatch):
         import argparse
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "flash_speculative", False, raising=False)
         monkeypatch.setattr(settings, "flash_prefetch", False, raising=False)
@@ -2609,8 +2619,8 @@ class TestFlashWithoutFlashGuards:
         import argparse
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "flash", False, raising=True)
         monkeypatch.setattr(settings, "flash_speculative", False, raising=True)
@@ -2621,7 +2631,7 @@ class TestFlashWithoutFlashGuards:
             flash_speculative_tokens=None,
             flash_prefetch=None,
         )
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert (
             "flash_speculative is set but flash is not enabled globally" in caplog.text
@@ -2631,8 +2641,8 @@ class TestFlashWithoutFlashGuards:
         import argparse
         import logging
 
-        from olmlx.cli import _apply_serve_overrides
-        from olmlx.config import settings
+        from applerum.cli import _apply_serve_overrides
+        from applerum.config import settings
 
         monkeypatch.setattr(settings, "flash", False, raising=True)
         monkeypatch.setattr(settings, "flash_speculative", False, raising=True)
@@ -2643,13 +2653,13 @@ class TestFlashWithoutFlashGuards:
             flash_speculative_tokens=None,
             flash_prefetch=True,
         )
-        with caplog.at_level(logging.WARNING, logger="olmlx.cli"):
+        with caplog.at_level(logging.WARNING, logger="applerum.cli"):
             _apply_serve_overrides(args)
         assert "flash_prefetch is set but flash is not enabled globally" in caplog.text
 
 
 class TestPullWithDraft:
-    """`olmlx models pull --with-draft` co-downloads the curated draft (#514)."""
+    """`applerum models pull --with-draft` co-downloads the curated draft (#514)."""
 
     @staticmethod
     def _fake_pull():
@@ -2662,8 +2672,8 @@ class TestPullWithDraft:
     def test_with_draft_pulls_and_registers(
         self, capsys, mock_store, _patch_store, monkeypatch
     ):
-        from olmlx.engine import registry
-        from olmlx.engine.registry import KnownDraft
+        from applerum.engine import registry
+        from applerum.engine.registry import KnownDraft
 
         entry = KnownDraft(draft_repo="org/draft", strategy="eagle", block_size=4)
         monkeypatch.setitem(registry.KNOWN_DRAFTS, "Qwen/Qwen3-32B-MLX", entry)
@@ -2702,8 +2712,8 @@ class TestPullWithDraft:
     def test_without_flag_does_not_touch_draft(
         self, capsys, mock_store, _patch_store, monkeypatch
     ):
-        from olmlx.engine import registry
-        from olmlx.engine.registry import KnownDraft
+        from applerum.engine import registry
+        from applerum.engine.registry import KnownDraft
 
         monkeypatch.setitem(
             registry.KNOWN_DRAFTS,
@@ -2729,8 +2739,8 @@ class TestPullWithDraft:
     ):
         """A full-path pull with a tag (org/model:q4) resolves to the canonical
         untagged key in the curated map."""
-        from olmlx.engine import registry
-        from olmlx.engine.registry import KnownDraft
+        from applerum.engine import registry
+        from applerum.engine.registry import KnownDraft
 
         entry = KnownDraft(draft_repo="org/draft", strategy="eagle", block_size=4)
         monkeypatch.setitem(registry.KNOWN_DRAFTS, "org/Big-Model", entry)
@@ -2754,8 +2764,8 @@ class TestFlashMoeActivationInstruction:
     """The activation command printed by flash prepare / flash info must use
     the honored env name.
 
-    Regression: after the legacy OLMLX_EXPERIMENTAL_FLASH* removal, both
-    sites still printed the dead OLMLX_EXPERIMENTAL_FLASH_MOE name —
+    Regression: after the legacy APPLERUM_EXPERIMENTAL_FLASH* removal, both
+    sites still printed the dead APPLERUM_EXPERIMENTAL_FLASH_MOE name —
     following the printed command starts serve with flash_moe disabled and
     full-loads the model.
     """
@@ -2778,26 +2788,26 @@ class TestFlashMoeActivationInstruction:
         return flash_moe_dir
 
     def test_flash_moe_info_prints_honored_env_name(self, tmp_path, capsys):
-        from olmlx.cli import _show_flash_moe_info
+        from applerum.cli import _show_flash_moe_info
 
         _show_flash_moe_info("some-model", self._write_bundle(tmp_path))
 
         out = capsys.readouterr().out
-        assert "OLMLX_FLASH_MOE=true olmlx serve" in out
-        assert "OLMLX_EXPERIMENTAL_FLASH_MOE" not in out
+        assert "APPLERUM_FLASH_MOE=true applerum serve" in out
+        assert "APPLERUM_EXPERIMENTAL_FLASH_MOE" not in out
 
     def test_flash_moe_prepare_prints_honored_env_name(
         self, tmp_path, monkeypatch, capsys
     ):
-        from olmlx.cli import _cmd_flash_moe_prepare
+        from applerum.cli import _cmd_flash_moe_prepare
 
         monkeypatch.setattr(
-            "olmlx.engine.flash.moe_prepare.prepare_moe_for_flash",
+            "applerum.engine.flash.moe_prepare.prepare_moe_for_flash",
             lambda model_path, progress_callback: tmp_path / "flash_moe",
         )
         args = MagicMock()
         _cmd_flash_moe_prepare(args, str(tmp_path))
 
         out = capsys.readouterr().out
-        assert "OLMLX_FLASH_MOE=true olmlx serve" in out
-        assert "OLMLX_EXPERIMENTAL_FLASH_MOE" not in out
+        assert "APPLERUM_FLASH_MOE=true applerum serve" in out
+        assert "APPLERUM_EXPERIMENTAL_FLASH_MOE" not in out

@@ -1,6 +1,6 @@
 """Test package init — runs before tests/conftest.py imports anything.
 
-OLMLX_TESTS_CPU_DEVICE=1 moves MLX's default device to the CPU backend for
+APPLERUM_TESTS_CPU_DEVICE=1 moves MLX's default device to the CPU backend for
 the unit suite. CI sets it because two self-hosted runners share one Mac
 with real-inference jobs: concurrent Metal pressure from the unit suite
 (64 test files do real mx.* compute) starved the runner heartbeat and got
@@ -18,7 +18,7 @@ the rope batched-decode parity gate) opt back into the GPU via the
 
 import os
 
-if os.environ.get("OLMLX_TESTS_CPU_DEVICE") == "1":
+if os.environ.get("APPLERUM_TESTS_CPU_DEVICE") == "1":
     import mlx.core as mx
 
     mx.set_default_device(mx.cpu)

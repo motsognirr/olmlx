@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.bench.worker.
+"""Regression coverage for applerum.bench.worker.
 
 Exercises the subprocess worker's server-wait poll loop, prompt dispatch over
 HTTP (success / HTTPError / generic exception), the think-value recognizer, and
@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.bench import worker
-from olmlx.bench.worker import (
+from applerum.bench import worker
+from applerum.bench.worker import (
     _run_prompts,
     _wait_for_server,
     is_recognized_think_value,
@@ -142,7 +142,7 @@ def _ok_response(payload, status=200):
 
 class TestRunPrompts:
     def test_success_maps_ollama_fields(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         payload = {
             "message": {"content": "hello world"},
             "eval_count": 12,
@@ -180,7 +180,7 @@ class TestRunPrompts:
         assert "think" not in body
 
     def test_max_tokens_override_beats_prompt(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         captured = {}
 
         def fake_urlopen(req, timeout=300):
@@ -192,7 +192,7 @@ class TestRunPrompts:
         assert captured["body"]["options"]["num_predict"] == 512
 
     def test_prompt_max_tokens_used_when_no_override(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         captured = {}
 
         def fake_urlopen(req, timeout=300):
@@ -204,7 +204,7 @@ class TestRunPrompts:
         assert captured["body"]["options"]["num_predict"] == 77
 
     def test_think_true_adds_think_field(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BENCH_THINK", "true")
+        monkeypatch.setenv("APPLERUM_BENCH_THINK", "true")
         captured = {}
 
         def fake_urlopen(req, timeout=300):
@@ -216,7 +216,7 @@ class TestRunPrompts:
         assert captured["body"]["think"] is True
 
     def test_think_false_adds_think_field(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_BENCH_THINK", "off")
+        monkeypatch.setenv("APPLERUM_BENCH_THINK", "off")
         captured = {}
 
         def fake_urlopen(req, timeout=300):
@@ -228,7 +228,7 @@ class TestRunPrompts:
         assert captured["body"]["think"] is False
 
     def test_missing_message_content_defaults_empty(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         with patch.object(
             worker.urllib.request, "urlopen", return_value=_ok_response({})
         ):
@@ -239,7 +239,7 @@ class TestRunPrompts:
         assert r["total_duration_ns"] == 0
 
     def test_http_error_captures_error_body(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         err = urllib.error.HTTPError(
             url="http://x",
             code=500,
@@ -256,7 +256,7 @@ class TestRunPrompts:
         assert r["output_text"] == ""
 
     def test_http_error_body_truncated_to_500_chars(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         big = b"E" * 2000
         err = urllib.error.HTTPError(
             url="http://x", code=502, msg="bad", hdrs=None, fp=io.BytesIO(big)
@@ -266,7 +266,7 @@ class TestRunPrompts:
         assert len(results[0]["error"]) == 500
 
     def test_http_error_read_failure_falls_back(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         err = urllib.error.HTTPError(
             url="http://x", code=503, msg="bad", hdrs=None, fp=None
         )
@@ -278,7 +278,7 @@ class TestRunPrompts:
         assert results[0]["status_code"] == 503
 
     def test_generic_exception_captured(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         with patch.object(
             worker.urllib.request,
             "urlopen",
@@ -291,7 +291,7 @@ class TestRunPrompts:
         assert r["prompt_name"] == "z"
 
     def test_multiple_prompts_preserve_order(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
         responses = [
             _ok_response({"message": {"content": "a"}}),
             _ok_response({"message": {"content": "b"}}),
@@ -305,7 +305,7 @@ class TestRunPrompts:
 
 
 # --------------------------------------------------------------------------
-# OLMLX_BENCH_REQUEST_TIMEOUT
+# APPLERUM_BENCH_REQUEST_TIMEOUT
 # --------------------------------------------------------------------------
 class TestRequestTimeout:
     """The per-request limit must be raisable: a ~69k-token prompt on a
@@ -315,21 +315,21 @@ class TestRequestTimeout:
         assert worker.resolve_request_timeout({}) == 300.0
 
     def test_positive_value_used(self):
-        env = {"OLMLX_BENCH_REQUEST_TIMEOUT": "1800"}
+        env = {"APPLERUM_BENCH_REQUEST_TIMEOUT": "1800"}
         assert worker.resolve_request_timeout(env) == 1800.0
 
     @pytest.mark.parametrize("raw", ["abc", "0", "-5", "inf", "nan"])
     def test_invalid_values_warn_and_fall_back(self, raw, caplog):
-        env = {"OLMLX_BENCH_REQUEST_TIMEOUT": raw}
-        with caplog.at_level("WARNING", logger="olmlx.bench.worker"):
+        env = {"APPLERUM_BENCH_REQUEST_TIMEOUT": raw}
+        with caplog.at_level("WARNING", logger="applerum.bench.worker"):
             assert worker.resolve_request_timeout(env) == 300.0
         assert any(
-            "OLMLX_BENCH_REQUEST_TIMEOUT" in r.getMessage() for r in caplog.records
+            "APPLERUM_BENCH_REQUEST_TIMEOUT" in r.getMessage() for r in caplog.records
         )
 
     def test_run_prompts_uses_the_configured_timeout(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
-        monkeypatch.setenv("OLMLX_BENCH_REQUEST_TIMEOUT", "1234")
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
+        monkeypatch.setenv("APPLERUM_BENCH_REQUEST_TIMEOUT", "1234")
         seen = []
 
         def fake_urlopen(req, timeout=None):
@@ -349,13 +349,13 @@ class TestRequestTimeout:
         ids=["read", "connect"],
     )
     def test_timeout_error_names_the_limit_and_the_knob(self, monkeypatch, exc):
-        monkeypatch.delenv("OLMLX_BENCH_THINK", raising=False)
-        monkeypatch.delenv("OLMLX_BENCH_REQUEST_TIMEOUT", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_THINK", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_REQUEST_TIMEOUT", raising=False)
         with patch.object(worker.urllib.request, "urlopen", side_effect=exc):
             results = _run_prompts(11435, "m", [_prompt()], None)
         error = results[0]["error"]
         assert "300" in error
-        assert "OLMLX_BENCH_REQUEST_TIMEOUT" in error
+        assert "APPLERUM_BENCH_REQUEST_TIMEOUT" in error
 
 
 # --------------------------------------------------------------------------

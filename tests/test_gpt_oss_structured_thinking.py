@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 THINKING = ["The tag </think> ", "ends reasoning."]
 CONTENT = ["The answer", " is 56."]
@@ -55,7 +55,9 @@ def _sse_data(text):
 class TestRouters:
     @pytest.mark.asyncio
     async def test_ollama_chat(self, app_client):
-        with patch("olmlx.routers.chat.generate_chat", side_effect=_gpt_oss_stream()):
+        with patch(
+            "applerum.routers.chat.generate_chat", side_effect=_gpt_oss_stream()
+        ):
             resp = await app_client.post(
                 "/api/chat",
                 json={
@@ -74,7 +76,7 @@ class TestRouters:
     @pytest.mark.asyncio
     async def test_ollama_generate(self, app_client):
         with patch(
-            "olmlx.routers.generate.generate_completion",
+            "applerum.routers.generate.generate_completion",
             side_effect=_gpt_oss_stream(),
         ):
             resp = await app_client.post(
@@ -91,7 +93,7 @@ class TestRouters:
         """gpt-oss non-streaming: the engine already parsed the channels into
         ``result["thinking"]`` — /api/generate must surface it."""
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as gen:
             gen.return_value = {
                 "text": "".join(CONTENT),
@@ -111,7 +113,7 @@ class TestRouters:
     @pytest.mark.asyncio
     async def test_anthropic_messages(self, app_client):
         with patch(
-            "olmlx.routers.anthropic.generate_chat", side_effect=_gpt_oss_stream()
+            "applerum.routers.anthropic.generate_chat", side_effect=_gpt_oss_stream()
         ):
             resp = await app_client.post(
                 "/v1/messages",
@@ -139,7 +141,7 @@ class TestRouters:
     @pytest.mark.asyncio
     async def test_responses(self, app_client):
         with patch(
-            "olmlx.routers.responses.generate_chat", side_effect=_gpt_oss_stream()
+            "applerum.routers.responses.generate_chat", side_effect=_gpt_oss_stream()
         ):
             resp = await app_client.post(
                 "/v1/responses",
@@ -165,7 +167,9 @@ class TestRouters:
     async def test_openai_chat_drops_thinking(self, app_client):
         """Chat completions has no thinking field: reasoning is dropped, never
         leaked into content."""
-        with patch("olmlx.routers.openai.generate_chat", side_effect=_gpt_oss_stream()):
+        with patch(
+            "applerum.routers.openai.generate_chat", side_effect=_gpt_oss_stream()
+        ):
             resp = await app_client.post(
                 "/v1/chat/completions",
                 json={
@@ -185,7 +189,7 @@ class TestRouters:
 
 class TestThinkingTracker:
     def test_structured_thinking_then_content(self):
-        from olmlx.chat.session import ThinkingTracker
+        from applerum.chat.session import ThinkingTracker
 
         t = ThinkingTracker()
         think, started = t.feed_thinking("The tag </think> ")
@@ -199,7 +203,7 @@ class TestThinkingTracker:
         assert t.accumulated == "The answer"
 
     def test_structured_thinking_hidden_when_disabled(self):
-        from olmlx.chat.session import ThinkingTracker
+        from applerum.chat.session import ThinkingTracker
 
         t = ThinkingTracker(thinking_disabled=True)
         assert t.feed_thinking("reasoning") == (None, False)

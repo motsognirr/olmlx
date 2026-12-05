@@ -4,8 +4,8 @@ import mlx.core as mx
 import numpy as np
 import pytest
 
-from olmlx.engine.flash.bundler import bundle_ffn_weights
-from olmlx.engine.flash.weight_store import (
+from applerum.engine.flash.bundler import bundle_ffn_weights
+from applerum.engine.flash.weight_store import (
     FlashWeightStore,
     PreallocatedNeuronBuffer,
 )

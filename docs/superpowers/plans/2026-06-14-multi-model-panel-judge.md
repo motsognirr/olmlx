@@ -12,10 +12,10 @@
 
 ## File Structure
 
-- **Create** `olmlx/engine/panel.py` — pure helpers (`first_user_text`, `route_grammar`, `select_members`, `merge_tool_calls`, `serialize_tool_calls_qwen`, `build_judge_messages`) + async coordinator (`classify`, `_run_panel`, `panel_generate_chat`).
-- **Modify** `olmlx/engine/registry.py` — add `PanelConfig` dataclass; parse `type: "panel"` entries in `load()` into `self._panels`; add `is_panel()`, `resolve_panel()`, and a post-load `_validate_panels()`.
-- **Modify** `olmlx/routers/openai.py` — branch the dispatch function on `registry.is_panel(req.model)`.
-- **Modify** `olmlx/routers/chat.py` — same branch for the Ollama route.
+- **Create** `applerum/engine/panel.py` — pure helpers (`first_user_text`, `route_grammar`, `select_members`, `merge_tool_calls`, `serialize_tool_calls_qwen`, `build_judge_messages`) + async coordinator (`classify`, `_run_panel`, `panel_generate_chat`).
+- **Modify** `applerum/engine/registry.py` — add `PanelConfig` dataclass; parse `type: "panel"` entries in `load()` into `self._panels`; add `is_panel()`, `resolve_panel()`, and a post-load `_validate_panels()`.
+- **Modify** `applerum/routers/openai.py` — branch the dispatch function on `registry.is_panel(req.model)`.
+- **Modify** `applerum/routers/chat.py` — same branch for the Ollama route.
 - **Create** `tests/test_panel.py` — coordinator + helper unit tests (mocked `generate_chat`).
 - **Create** `tests/test_registry_panel.py` — panel config parsing + validation tests.
 - **Modify** `CLAUDE.md` — add the panel invariant note.
@@ -24,7 +24,7 @@
 
 - `parse_model_output(text, has_tools, *, thinking_expected=False)` returns `(thinking: str, visible: str, tool_uses: list[dict])`. Each tool_use is `{"name": str, "input": dict, "_span": tuple}` (the `_span` key is internal; helpers must ignore/strip it).
 - `generate_chat(...)` non-stream returns `{"text": str, "done": True, "stats": TimingStats, ...}` and may include `"raw_text"`. Streaming returns an async generator yielding `{"text": str}` chunks then a final `{"done": True, "raw_text"?: str, "done_reason"?: str, "stats"?: TimingStats}` chunk.
-- `GrammarSpec(kind="json_schema", schema={...})` from `olmlx/engine/grammar.py`.
+- `GrammarSpec(kind="json_schema", schema={...})` from `applerum/engine/grammar.py`.
 - Routers re-parse the result text, so the coordinator never assigns tool-call IDs — `_to_openai_tool_calls` (openai) and `_build_tool_calls` (chat) do that downstream.
 
 ---
@@ -32,7 +32,7 @@
 ## Task 1: `PanelConfig` dataclass in the registry
 
 **Files:**
-- Modify: `olmlx/engine/registry.py` (add near `class ModelConfig`, ~line 306)
+- Modify: `applerum/engine/registry.py` (add near `class ModelConfig`, ~line 306)
 - Test: `tests/test_registry_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -40,11 +40,11 @@
 Create `tests/test_registry_panel.py`:
 
 ```python
-"""Tests for panel-type entries in olmlx.engine.registry."""
+"""Tests for panel-type entries in applerum.engine.registry."""
 
 import pytest
 
-from olmlx.engine.registry import PanelConfig
+from applerum.engine.registry import PanelConfig
 
 
 class TestPanelConfig:
@@ -99,7 +99,7 @@ Expected: FAIL with `ImportError: cannot import name 'PanelConfig'`.
 
 - [ ] **Step 3: Implement `PanelConfig`**
 
-In `olmlx/engine/registry.py`, add after the `ModelConfig` class definition (the dataclass block ending near line 306; place the new class immediately before `class ModelRegistry`). Ensure `from dataclasses import dataclass, field` and `from typing import Any` are already imported (they are — `ModelConfig` uses them):
+In `applerum/engine/registry.py`, add after the `ModelConfig` class definition (the dataclass block ending near line 306; place the new class immediately before `class ModelRegistry`). Ensure `from dataclasses import dataclass, field` and `from typing import Any` are already imported (they are — `ModelConfig` uses them):
 
 ```python
 @dataclass(frozen=True)
@@ -161,7 +161,7 @@ Expected: PASS (4 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/registry.py tests/test_registry_panel.py
+git add applerum/engine/registry.py tests/test_registry_panel.py
 git commit -m "feat(panel): add PanelConfig registry dataclass"
 ```
 
@@ -170,7 +170,7 @@ git commit -m "feat(panel): add PanelConfig registry dataclass"
 ## Task 2: Registry parses & validates panel entries
 
 **Files:**
-- Modify: `olmlx/engine/registry.py` — `__init__` (add `self._panels`), `load()` loop (~line 1252), add `is_panel`/`resolve_panel`/`_validate_panels`
+- Modify: `applerum/engine/registry.py` — `__init__` (add `self._panels`), `load()` loop (~line 1252), add `is_panel`/`resolve_panel`/`_validate_panels`
 - Test: `tests/test_registry_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -180,13 +180,13 @@ Append to `tests/test_registry_panel.py`:
 ```python
 import json
 
-from olmlx.engine.registry import ModelRegistry
+from applerum.engine.registry import ModelRegistry
 
 
 def _load_registry(tmp_path, monkeypatch, config: dict) -> ModelRegistry:
     path = tmp_path / "models.json"
     path.write_text(json.dumps(config))
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", path)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", path)
     reg = ModelRegistry()
     reg.load()
     return reg
@@ -242,7 +242,7 @@ Expected: FAIL with `AttributeError: 'ModelRegistry' object has no attribute 'is
 
 - [ ] **Step 3: Implement registry parsing + validation**
 
-In `olmlx/engine/registry.py`:
+In `applerum/engine/registry.py`:
 
 (a) In `ModelRegistry.__init__`, alongside `self._mappings = ...`, add an empty panels dict. Find the `__init__` (search `def __init__` in `class ModelRegistry`) and add:
 
@@ -337,7 +337,7 @@ Expected: PASS (all tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/registry.py tests/test_registry_panel.py
+git add applerum/engine/registry.py tests/test_registry_panel.py
 git commit -m "feat(panel): load and validate panel entries in registry"
 ```
 
@@ -346,7 +346,7 @@ git commit -m "feat(panel): load and validate panel entries in registry"
 ## Task 3: Pure helpers — request routing inputs
 
 **Files:**
-- Create: `olmlx/engine/panel.py`
+- Create: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -354,15 +354,15 @@ git commit -m "feat(panel): load and validate panel entries in registry"
 Create `tests/test_panel.py`:
 
 ```python
-"""Tests for olmlx.engine.panel."""
+"""Tests for applerum.engine.panel."""
 
-from olmlx.engine.grammar import GrammarSpec
-from olmlx.engine.panel import (
+from applerum.engine.grammar import GrammarSpec
+from applerum.engine.panel import (
     first_user_text,
     route_grammar,
     select_members,
 )
-from olmlx.engine.registry import PanelConfig
+from applerum.engine.registry import PanelConfig
 
 
 def _panel() -> PanelConfig:
@@ -421,11 +421,11 @@ class TestRoutingHelpers:
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_panel.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.engine.panel'`.
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.engine.panel'`.
 
 - [ ] **Step 3: Create the module with the helpers**
 
-Create `olmlx/engine/panel.py`:
+Create `applerum/engine/panel.py`:
 
 ```python
 """Multi-model panel + judge coordinator (sequential, single-box).
@@ -447,14 +447,14 @@ import logging
 from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
-from olmlx.engine.grammar import GrammarSpec
-from olmlx.engine.inference import generate_chat
-from olmlx.engine.tool_parser import parse_model_output
-from olmlx.utils.timing import TimingStats
+from applerum.engine.grammar import GrammarSpec
+from applerum.engine.inference import generate_chat
+from applerum.engine.tool_parser import parse_model_output
+from applerum.utils.timing import TimingStats
 
 if TYPE_CHECKING:
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import PanelConfig
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import PanelConfig
 
 logger = logging.getLogger(__name__)
 
@@ -511,7 +511,7 @@ Expected: PASS (6 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): routing helpers (first_user_text, route_grammar, select_members)"
 ```
 
@@ -520,7 +520,7 @@ git commit -m "feat(panel): routing helpers (first_user_text, route_grammar, sel
 ## Task 4: Pure helpers — tool-call union & serialization
 
 **Files:**
-- Modify: `olmlx/engine/panel.py`
+- Modify: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -528,8 +528,8 @@ git commit -m "feat(panel): routing helpers (first_user_text, route_grammar, sel
 Append to `tests/test_panel.py`:
 
 ```python
-from olmlx.engine.panel import merge_tool_calls, serialize_tool_calls_qwen
-from olmlx.engine.tool_parser import parse_model_output
+from applerum.engine.panel import merge_tool_calls, serialize_tool_calls_qwen
+from applerum.engine.tool_parser import parse_model_output
 
 
 class TestToolCallUnion:
@@ -576,7 +576,7 @@ Expected: FAIL with `ImportError: cannot import name 'merge_tool_calls'`.
 
 - [ ] **Step 3: Implement the helpers**
 
-Append to `olmlx/engine/panel.py`:
+Append to `applerum/engine/panel.py`:
 
 ```python
 def _tool_key(tool_use: dict) -> str:
@@ -627,7 +627,7 @@ Expected: PASS (3 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): tool-call union dedup + Qwen serialization"
 ```
 
@@ -636,7 +636,7 @@ git commit -m "feat(panel): tool-call union dedup + Qwen serialization"
 ## Task 5: Pure helper — judge prompt construction
 
 **Files:**
-- Modify: `olmlx/engine/panel.py`
+- Modify: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -644,7 +644,7 @@ git commit -m "feat(panel): tool-call union dedup + Qwen serialization"
 Append to `tests/test_panel.py`:
 
 ```python
-from olmlx.engine.panel import build_judge_messages
+from applerum.engine.panel import build_judge_messages
 
 
 class TestJudgePrompt:
@@ -678,7 +678,7 @@ Expected: FAIL with `ImportError: cannot import name 'build_judge_messages'`.
 
 - [ ] **Step 3: Implement the helper**
 
-Append to `olmlx/engine/panel.py`:
+Append to `applerum/engine/panel.py`:
 
 ```python
 _JUDGE_INSTRUCTION = (
@@ -717,7 +717,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): judge prompt construction"
 ```
 
@@ -726,7 +726,7 @@ git commit -m "feat(panel): judge prompt construction"
 ## Task 6: Classifier call (`classify`)
 
 **Files:**
-- Modify: `olmlx/engine/panel.py`
+- Modify: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -736,11 +736,11 @@ Append to `tests/test_panel.py`:
 ```python
 import pytest
 
-from olmlx.engine import panel as panel_mod
+from applerum.engine import panel as panel_mod
 
 
 def _make_panel():
-    from olmlx.engine.registry import PanelConfig
+    from applerum.engine.registry import PanelConfig
 
     return PanelConfig.from_entry(
         "p:latest",
@@ -794,11 +794,11 @@ class TestClassify:
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_panel.py::TestClassify -v`
-Expected: FAIL with `AttributeError: module 'olmlx.engine.panel' has no attribute 'classify'`.
+Expected: FAIL with `AttributeError: module 'applerum.engine.panel' has no attribute 'classify'`.
 
 - [ ] **Step 3: Implement `classify`**
 
-Append to `olmlx/engine/panel.py`:
+Append to `applerum/engine/panel.py`:
 
 ```python
 _CLASSIFIER_SYSTEM = (
@@ -850,7 +850,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): grammar-constrained classifier routing"
 ```
 
@@ -859,7 +859,7 @@ git commit -m "feat(panel): grammar-constrained classifier routing"
 ## Task 7: Panel runner (`_run_panel`) — runs panelists, reconciles
 
 **Files:**
-- Modify: `olmlx/engine/panel.py`
+- Modify: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -918,11 +918,11 @@ class TestRunPanel:
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_panel.py::TestRunPanel -v`
-Expected: FAIL with `AttributeError: module 'olmlx.engine.panel' has no attribute '_run_panel'`.
+Expected: FAIL with `AttributeError: module 'applerum.engine.panel' has no attribute '_run_panel'`.
 
 - [ ] **Step 3: Implement `_run_panel`**
 
-Append to `olmlx/engine/panel.py`:
+Append to `applerum/engine/panel.py`:
 
 ```python
 async def _run_panel(
@@ -984,7 +984,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): _run_panel routes, runs panelists, reconciles turn"
 ```
 
@@ -993,7 +993,7 @@ git commit -m "feat(panel): _run_panel routes, runs panelists, reconciles turn"
 ## Task 8: Coordinator entry — non-streaming (`panel_generate_chat`)
 
 **Files:**
-- Modify: `olmlx/engine/panel.py`
+- Modify: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1054,11 +1054,11 @@ class TestPanelGenerateChatNonStream:
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_panel.py::TestPanelGenerateChatNonStream -v`
-Expected: FAIL with `AttributeError: module 'olmlx.engine.panel' has no attribute 'panel_generate_chat'`.
+Expected: FAIL with `AttributeError: module 'applerum.engine.panel' has no attribute 'panel_generate_chat'`.
 
 - [ ] **Step 3: Implement `_resolve_panel`, the judge call, and the non-stream path**
 
-Append to `olmlx/engine/panel.py`:
+Append to `applerum/engine/panel.py`:
 
 ```python
 def _resolve_panel(manager: "ModelManager", model_name: str) -> "PanelConfig":
@@ -1156,7 +1156,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): non-streaming coordinator entry point"
 ```
 
@@ -1165,7 +1165,7 @@ git commit -m "feat(panel): non-streaming coordinator entry point"
 ## Task 9: Coordinator entry — streaming (`_panel_stream`)
 
 **Files:**
-- Modify: `olmlx/engine/panel.py`
+- Modify: `applerum/engine/panel.py`
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1251,7 +1251,7 @@ Expected: FAIL with `NotImplementedError`.
 
 - [ ] **Step 3: Replace the `_panel_stream` stub**
 
-In `olmlx/engine/panel.py`, replace the temporary `_panel_stream` stub from Task 8 with:
+In `applerum/engine/panel.py`, replace the temporary `_panel_stream` stub from Task 8 with:
 
 ```python
 async def _panel_stream(
@@ -1297,7 +1297,7 @@ Expected: PASS (all panel tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/panel.py tests/test_panel.py
+git add applerum/engine/panel.py tests/test_panel.py
 git commit -m "feat(panel): streaming coordinator entry point"
 ```
 
@@ -1306,7 +1306,7 @@ git commit -m "feat(panel): streaming coordinator entry point"
 ## Task 10: Wire the OpenAI router
 
 **Files:**
-- Modify: `olmlx/routers/openai.py` (imports + `openai_chat`, lines 310-431)
+- Modify: `applerum/routers/openai.py` (imports + `openai_chat`, lines 310-431)
 - Test: `tests/test_panel.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1316,7 +1316,7 @@ Append to `tests/test_panel.py`:
 ```python
 class TestRouterDispatch:
     def test_openai_router_imports_panel_dispatch(self):
-        from olmlx.routers import openai as openai_router
+        from applerum.routers import openai as openai_router
 
         assert hasattr(openai_router, "panel_generate_chat")
 ```
@@ -1326,14 +1326,14 @@ This is a thin guard; the real behavioral coverage is the coordinator tests plus
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_panel.py::TestRouterDispatch -v`
-Expected: FAIL with `AttributeError: module 'olmlx.routers.openai' has no attribute 'panel_generate_chat'`.
+Expected: FAIL with `AttributeError: module 'applerum.routers.openai' has no attribute 'panel_generate_chat'`.
 
 - [ ] **Step 3: Add the import and branch**
 
-In `olmlx/routers/openai.py`, add to the imports (next to `from olmlx.engine.inference import generate_chat`):
+In `applerum/routers/openai.py`, add to the imports (next to `from applerum.engine.inference import generate_chat`):
 
 ```python
-from olmlx.engine.panel import panel_generate_chat
+from applerum.engine.panel import panel_generate_chat
 ```
 
 Then in `openai_chat`, immediately after `enable_thinking = resolve_openai_think(...)` (line 374) and before `if req.stream:` (line 376), add:
@@ -1358,7 +1358,7 @@ Expected: PASS (no new failures vs. baseline).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/openai.py tests/test_panel.py
+git add applerum/routers/openai.py tests/test_panel.py
 git commit -m "feat(panel): dispatch panel models from the OpenAI router"
 ```
 
@@ -1367,7 +1367,7 @@ git commit -m "feat(panel): dispatch panel models from the OpenAI router"
 ## Task 11: Wire the Ollama router
 
 **Files:**
-- Modify: `olmlx/routers/chat.py` (imports + `chat`, lines 163-200 and the non-stream branch)
+- Modify: `applerum/routers/chat.py` (imports + `chat`, lines 163-200 and the non-stream branch)
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1375,7 +1375,7 @@ Append to `tests/test_panel.py`:
 
 ```python
     def test_ollama_router_imports_panel_dispatch(self):
-        from olmlx.routers import chat as chat_router
+        from applerum.routers import chat as chat_router
 
         assert hasattr(chat_router, "panel_generate_chat")
 ```
@@ -1389,10 +1389,10 @@ Expected: FAIL with `AttributeError`.
 
 - [ ] **Step 3: Add the import and branch**
 
-In `olmlx/routers/chat.py`, add to the imports (next to `from olmlx.engine.inference import generate_chat`):
+In `applerum/routers/chat.py`, add to the imports (next to `from applerum.engine.inference import generate_chat`):
 
 ```python
-from olmlx.engine.panel import panel_generate_chat
+from applerum.engine.panel import panel_generate_chat
 ```
 
 In the `chat` handler, immediately after `enable_thinking = resolve_think_flag(req.think)` (line 171) add:
@@ -1420,7 +1420,7 @@ Expected: PASS (no new failures vs. baseline).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/routers/chat.py tests/test_panel.py
+git add applerum/routers/chat.py tests/test_panel.py
 git commit -m "feat(panel): dispatch panel models from the Ollama router"
 ```
 
@@ -1433,7 +1433,7 @@ git commit -m "feat(panel): dispatch panel models from the Ollama router"
 
 - [ ] **Step 1: Create a temporary panel config**
 
-Pick three small models you already have locally (run `uv run olmlx models` to list them) plus a small classifier and a distinct judge. Add a panel entry to your dev `models.json` (`OLMLX_MODELS_CONFIG=models.json`), e.g.:
+Pick three small models you already have locally (run `uv run applerum models` to list them) plus a small classifier and a distinct judge. Add a panel entry to your dev `models.json` (`APPLERUM_MODELS_CONFIG=models.json`), e.g.:
 
 ```jsonc
 "smoke-panel": {
@@ -1444,11 +1444,11 @@ Pick three small models you already have locally (run `uv run olmlx models` to l
 }
 ```
 
-Raise `OLMLX_MAX_LOADED_MODELS` to at least 4 (members + judge + classifier) to avoid reload thrash.
+Raise `APPLERUM_MAX_LOADED_MODELS` to at least 4 (members + judge + classifier) to avoid reload thrash.
 
 - [ ] **Step 2: Start the server**
 
-Run: `OLMLX_MODELS_CONFIG=models.json OLMLX_MAX_LOADED_MODELS=6 uv run olmlx`
+Run: `APPLERUM_MODELS_CONFIG=models.json APPLERUM_MAX_LOADED_MODELS=6 uv run applerum`
 Expected: server starts on `http://localhost:11434`, no panel-validation warnings in the log.
 
 - [ ] **Step 3: Non-tool request (judge synthesis path)**
@@ -1543,7 +1543,7 @@ Expected: all PASS.
 
 - [ ] **Step 2: Run ruff (required before push)**
 
-Run: `uv run ruff check olmlx/engine/panel.py olmlx/engine/registry.py olmlx/routers/openai.py olmlx/routers/chat.py tests/test_panel.py tests/test_registry_panel.py && uv run ruff format olmlx/engine/panel.py olmlx/engine/registry.py tests/test_panel.py tests/test_registry_panel.py`
+Run: `uv run ruff check applerum/engine/panel.py applerum/engine/registry.py applerum/routers/openai.py applerum/routers/chat.py tests/test_panel.py tests/test_registry_panel.py && uv run ruff format applerum/engine/panel.py applerum/engine/registry.py tests/test_panel.py tests/test_registry_panel.py`
 Expected: no lint errors; formatting clean.
 
 - [ ] **Step 3: Run the registry + router suites for regressions**

@@ -77,7 +77,7 @@ class FakeInnerModel(nn.Module):
         self.norm = nn.RMSNorm(HIDDEN)
 
     def __call__(self, inputs, cache=None):
-        from olmlx.engine.flash.prepare import _create_causal_mask
+        from applerum.engine.flash.prepare import _create_causal_mask
 
         h = self.embed_tokens(inputs)
         mask = _create_causal_mask(h)
@@ -168,19 +168,19 @@ class TestEmbedNormalizer:
         "mt", ["gemma", "gemma2", "gemma3_text", "gemma3n", "gemma4_text"]
     )
     def test_gemma_family_gets_sqrt_hidden_scale(self, mt):
-        from olmlx.engine.flash.prepare import _embed_normalizer
+        from applerum.engine.flash.prepare import _embed_normalizer
 
         m = self._model(mt)
         assert _embed_normalizer(m, m, 2304) == pytest.approx(2304**0.5)
 
     def test_non_gemma_is_identity(self):
-        from olmlx.engine.flash.prepare import _embed_normalizer
+        from applerum.engine.flash.prepare import _embed_normalizer
 
         m = self._model("qwen3")
         assert _embed_normalizer(m, m, 4096) == 1.0
 
     def test_missing_model_type_is_identity(self):
-        from olmlx.engine.flash.prepare import _embed_normalizer
+        from applerum.engine.flash.prepare import _embed_normalizer
 
         class _Bare:
             pass
@@ -189,7 +189,7 @@ class TestEmbedNormalizer:
         assert _embed_normalizer(bare, bare, 4096) == 1.0
 
     def test_inner_model_type_used_when_outer_missing(self):
-        from olmlx.engine.flash.prepare import _embed_normalizer
+        from applerum.engine.flash.prepare import _embed_normalizer
 
         class _Bare:
             pass
@@ -202,7 +202,7 @@ class TestEmbedNormalizer:
 class TestNullifyModuleParams:
     def test_replaces_all_params_with_placeholders(self):
         """After nullification, all parameter arrays should be size 1."""
-        from olmlx.engine.flash.prepare import _nullify_module_params
+        from applerum.engine.flash.prepare import _nullify_module_params
 
         model = nn.Linear(32, 64)
         mx.eval(model.parameters())
@@ -214,7 +214,7 @@ class TestNullifyModuleParams:
 
     def test_handles_nested_modules(self):
         """Nullification should work on modules with nested children."""
-        from olmlx.engine.flash.prepare import _nullify_module_params
+        from applerum.engine.flash.prepare import _nullify_module_params
 
         class FakeMLP(nn.Module):
             def __init__(self):
@@ -249,7 +249,7 @@ class TestStreamRecordActivations:
         return model, tokenizer
 
     def test_produces_recordings_for_each_layer(self):
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model, tokenizer = self._make_fake_model_and_tokenizer()
         ctx, _ = _patch_mlx_lm(model, tokenizer)
@@ -275,7 +275,7 @@ class TestStreamRecordActivations:
 
     def test_frees_layer_params_after_processing(self):
         """After streaming, all layer params should be nullified."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model, tokenizer = self._make_fake_model_and_tokenizer()
         ctx, _ = _patch_mlx_lm(model, tokenizer)
@@ -288,7 +288,7 @@ class TestStreamRecordActivations:
             assert layer.self_attn.q_proj.weight.size == 1
 
     def test_calls_progress_callback(self):
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model, tokenizer = self._make_fake_model_and_tokenizer()
         ctx, _ = _patch_mlx_lm(model, tokenizer)
@@ -306,7 +306,7 @@ class TestStreamRecordActivations:
 
     def test_load_called_with_lazy(self):
         """Streaming path must request lazy loading."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model, tokenizer = self._make_fake_model_and_tokenizer()
         ctx, mock_mlx_lm = _patch_mlx_lm(model, tokenizer)
@@ -317,7 +317,7 @@ class TestStreamRecordActivations:
 
     def test_vlm_fallback_when_mlx_lm_fails(self):
         """When mlx_lm.load() raises ValueError, fall back to mlx_vlm."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model, tokenizer = self._make_fake_model_and_tokenizer()
 
@@ -355,7 +355,7 @@ class TestStreamingEquivalence:
 
     def test_recordings_match_full_forward(self):
         """Streaming layer-by-layer should produce identical activation patterns."""
-        from olmlx.engine.flash.prepare import (
+        from applerum.engine.flash.prepare import (
             _record_activations,
             _stream_record_activations,
         )
@@ -407,9 +407,9 @@ class TestStreamingEquivalence:
 class TestPrepareModelEndToEnd:
     """End-to-end test of prepare_model_for_flash with streaming."""
 
-    @patch("olmlx.engine.flash.prepare.bundle_ffn_weights")
+    @patch("applerum.engine.flash.prepare.bundle_ffn_weights")
     def test_produces_output_files(self, mock_bundle, tmp_path):
-        from olmlx.engine.flash.prepare import prepare_model_for_flash
+        from applerum.engine.flash.prepare import prepare_model_for_flash
 
         model = FakeModel()
         mx.eval(model.parameters())
@@ -457,7 +457,7 @@ class TestVLModelSupport:
     def test_stream_record_handles_vlm_strict_load_failure(self):
         """When mlx_lm.load() fails due to extra vision weights, should fall back
         to load_model(strict=False) + load_tokenizer()."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model, tokenizer = self._make_fake_model_and_tokenizer()
 
@@ -490,7 +490,7 @@ class TestVLModelSupport:
     def test_stream_record_handles_vlm_model_structure(self):
         """VL models like Qwen3.5 nest embed_tokens under language_model.model
         instead of model.model. Flash prepare should find it."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model = FakeVLModel()
         mx.eval(model.parameters())
@@ -509,7 +509,7 @@ class TestVLModelSupport:
     def test_stream_record_vlm_strict_load_failure_with_vlm_structure(self):
         """Combined scenario: mlx_lm.load() fails due to extra vision weights
         AND the strict=False retry returns a VL-structured model."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model = FakeVLModel()
         mx.eval(model.parameters())
@@ -545,7 +545,7 @@ class TestVLModelSupport:
     def test_stream_record_quantized_model_reports_real_hidden_size(self):
         """Quantized models pack weights — hidden_size must come from the real
         dimensions, not the packed weight shape."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         # Use dimensions large enough for quantization (group_size=64)
         q_hidden, q_inter = 128, 256
@@ -643,7 +643,7 @@ class TestVLModelSupport:
 
     def test_stream_record_non_weight_valueerror_falls_back_to_vlm(self):
         """ValueError not about extra weights should fall back to mlx_vlm."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model = FakeVLModel()
         mx.eval(model.parameters())
@@ -674,7 +674,7 @@ class TestVLModelSupport:
 class TestStreamingEdgeCases:
     def test_layer_without_mlp_is_skipped(self):
         """Layers without gate_proj/up_proj should produce empty recordings."""
-        from olmlx.engine.flash.prepare import _stream_record_activations
+        from applerum.engine.flash.prepare import _stream_record_activations
 
         model = FakeModel()
         mx.eval(model.parameters())
@@ -701,7 +701,7 @@ class TestFindFFNWeights:
 
     def test_vlm_key_prefix(self, tmp_path):
         """VLM weights with language_model.model.layers prefix should be found."""
-        from olmlx.engine.flash.bundler import _find_ffn_weights
+        from applerum.engine.flash.bundler import _find_ffn_weights
 
         # Create a safetensors file with VLM-style keys
         weights = {
@@ -724,7 +724,7 @@ class TestFindFFNWeights:
 
     def test_bfloat16_weights(self, tmp_path):
         """bfloat16 weights should load without error."""
-        from olmlx.engine.flash.bundler import _find_ffn_weights
+        from applerum.engine.flash.bundler import _find_ffn_weights
 
         weights = {
             "model.layers.0.mlp.gate_proj.weight": mx.zeros((4, 2), dtype=mx.bfloat16),

@@ -1,6 +1,10 @@
-"""Tests for srt/vtt formatting helpers in olmlx.routers.audio."""
+"""Tests for srt/vtt formatting helpers in applerum.routers.audio."""
 
-from olmlx.routers.audio import _format_timestamp, srt_from_segments, vtt_from_segments
+from applerum.routers.audio import (
+    _format_timestamp,
+    srt_from_segments,
+    vtt_from_segments,
+)
 
 SEGMENTS = [
     {"start": 0.0, "end": 2.5, "text": " Hello world"},

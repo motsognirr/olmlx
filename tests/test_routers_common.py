@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from olmlx.routers.common import (
+from applerum.routers.common import (
     build_inference_options,
     format_error,
     resolve_openai_think,
@@ -221,7 +221,7 @@ class TestCollectContentParts:
     that recognizes every surface's spelling of text/image/audio parts."""
 
     def test_openai_spellings(self):
-        from olmlx.routers.common import collect_content_parts
+        from applerum.routers.common import collect_content_parts
 
         texts, images, audio = collect_content_parts(
             [
@@ -239,7 +239,7 @@ class TestCollectContentParts:
         assert audio == ["data:audio/wav;base64,QQ=="]
 
     def test_anthropic_spellings(self):
-        from olmlx.routers.common import collect_content_parts
+        from applerum.routers.common import collect_content_parts
 
         texts, images, audio = collect_content_parts(
             [
@@ -260,7 +260,7 @@ class TestCollectContentParts:
         assert audio == ["http://x/a.wav"]
 
     def test_empty_text_and_unknown_parts_skipped(self):
-        from olmlx.routers.common import collect_content_parts
+        from applerum.routers.common import collect_content_parts
 
         texts, images, audio = collect_content_parts(
             [
@@ -278,13 +278,13 @@ class TestCollectContentParts:
     def test_malformed_image_raises_value_error(self):
         import pytest
 
-        from olmlx.routers.common import collect_content_parts
+        from applerum.routers.common import collect_content_parts
 
         with pytest.raises(ValueError, match="image_url"):
             collect_content_parts([{"type": "image_url", "image_url": {}}])
 
     def test_order_preserved_per_channel(self):
-        from olmlx.routers.common import collect_content_parts
+        from applerum.routers.common import collect_content_parts
 
         _, images, _ = collect_content_parts(
             [

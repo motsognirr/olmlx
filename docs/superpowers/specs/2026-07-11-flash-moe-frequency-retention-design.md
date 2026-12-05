@@ -127,7 +127,7 @@ Runs and is analyzed *before* any policy work. Two decisive measurements:
      microseconds; SSD preads are ~100 µs–ms — a bimodal histogram separates them).
 
    These extend `ExpertCacheStats` (`moe_weight_store.py:77`) and surface as new
-   Prometheus series alongside the existing `olmlx_flash_expert_cache_events_total`
+   Prometheus series alongside the existing `applerum_flash_expert_cache_events_total`
    (`metrics.py:297`). They tell us *what* an avoided eviction actually saves
    (bandwidth vs parse), which sizes the achievable ceiling.
 

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine.model_manager import LoadedModel
 
 
 def _stub_mlx_audio(monkeypatch, load_model):
@@ -34,8 +34,8 @@ def test_loadedmodel_has_is_tts_default_false():
 def test_load_branch_uses_mlx_audio(tmp_path, monkeypatch):
     # The kind=="tts" branch must call mlx_audio.tts.utils.load_model and
     # return (model, None, False, TemplateCaps(), None).
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.template_caps import TemplateCaps
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.template_caps import TemplateCaps
 
     mgr = ModelManager.__new__(ModelManager)
     fake_model = MagicMock()
@@ -54,7 +54,7 @@ def test_load_tts_without_mlx_audio_gives_install_hint(tmp_path, monkeypatch):
     # Without the [audio] extra, loading a TTS model must raise ValueError
     # (-> HTTP 400 on /v1/audio/speech) with the install command, not a bare
     # ModuleNotFoundError (-> opaque 500). Issue #469.
-    from olmlx.engine.model_manager import ModelManager
+    from applerum.engine.model_manager import ModelManager
 
     mgr = ModelManager.__new__(ModelManager)
     monkeypatch.setitem(sys.modules, "mlx_audio", None)

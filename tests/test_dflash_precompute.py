@@ -8,8 +8,8 @@ from pathlib import Path
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.dflash.decoder import _patch_model, _unpatch_model
-from olmlx.engine.dflash.precompute import (
+from applerum.engine.dflash.decoder import _patch_model, _unpatch_model
+from applerum.engine.dflash.precompute import (
     INDEX_FILENAME,
     iter_precomputed_shards,
     precompute_target_hiddens,
@@ -140,7 +140,7 @@ class TestPrecomputeReader:
 
 class TestPrepareWithPrecomputed:
     def test_training_consumes_precomputed_shards(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         mx.random.seed(0)
         vocab, hidden, num_layers = 64, 16, 4

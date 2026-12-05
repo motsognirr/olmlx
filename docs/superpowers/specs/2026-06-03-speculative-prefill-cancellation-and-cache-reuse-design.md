@@ -9,7 +9,7 @@
 A long agentic coding session (Claude-Code-style) against
 `unsloth/Qwen3.6-27B-MLX-8bit` with classic speculative decoding appeared to
 "freeze" while pinning the GPU at ~90%, with flat memory. Investigation of
-`/tmp/olmlx.log` found two independent root causes.
+`/tmp/applerum.log` found two independent root causes.
 
 ### Observed timeline (request `db164fe6`)
 
@@ -67,7 +67,7 @@ never persists them; the decoder lives entirely outside the prompt-cache store
   their GDN rollback + capture state make persisted caches risky for little
   gain). They keep fresh-prefill.
 - Disk spill of speculative snapshots (v1 is in-memory only).
-- Counting speculative snapshots against `OLMLX_MEMORY_LIMIT_FRACTION` (v1).
+- Counting speculative snapshots against `APPLERUM_MEMORY_LIMIT_FRACTION` (v1).
 - Distributed / VLM speculative (already unsupported / out of scope).
 
 ## Part 1 — Cancellable speculative prefill
@@ -122,7 +122,7 @@ class _SpecCacheEntry:
     draft_snap: list       # snapshot_cache_for_persistence(draft_cache)
 ```
 
-- Backed by `OrderedDict`, capacity `OLMLX_SPECULATIVE_CACHE_SLOTS` (default
+- Backed by `OrderedDict`, capacity `APPLERUM_SPECULATIVE_CACHE_SLOTS` (default
   **2** — each entry is a full 27B + draft KV snapshot, multi-GB).
 - **Lookup = longest token-prefix match** by linear scan over the (tiny) entry
   set. No `cache_id` dependency: matching purely on token prefix is what makes
@@ -219,7 +219,7 @@ message boundaries; threaded in from `inference.py` (see Integration).
 
 ## Configuration
 
-- `OLMLX_SPECULATIVE_CACHE_SLOTS` (int, default `2`): max persisted speculative
+- `APPLERUM_SPECULATIVE_CACHE_SLOTS` (int, default `2`): max persisted speculative
   cache lineages. `0` disables reuse (fresh prefill every turn — the current
   behavior, useful as a kill switch).
 
@@ -247,15 +247,15 @@ message boundaries; threaded in from `inference.py` (see Integration).
 
 ## Files touched
 
-- `olmlx/engine/speculative.py` — `PrefillCancelled`, cancel-aware
+- `applerum/engine/speculative.py` — `PrefillCancelled`, cancel-aware
   `_chunked_prefill` / `_prefill_last_logit`, `_SpecCacheStore`, rewritten
   `SpeculativeDecoder.prefill`.
-- `olmlx/engine/speculative_stream.py` — protocol signature, pass `cancel_event`
+- `applerum/engine/speculative_stream.py` — protocol signature, pass `cancel_event`
   + `segmented`, catch `PrefillCancelled`.
-- `olmlx/engine/inference.py` — build/pass `SegmentedPrompt` on the speculative
+- `applerum/engine/inference.py` — build/pass `SegmentedPrompt` on the speculative
   branch; update the gating log line.
-- `olmlx/config.py` — `OLMLX_SPECULATIVE_CACHE_SLOTS`.
-- `olmlx/engine/flash/speculative.py`, `dflash/decoder.py`, `eagle/decoder.py` —
+- `applerum/config.py` — `APPLERUM_SPECULATIVE_CACHE_SLOTS`.
+- `applerum/engine/flash/speculative.py`, `dflash/decoder.py`, `eagle/decoder.py` —
   `prefill` signature conformance (kwarg accept).
 - `tests/` — new tests per above.
 - `CLAUDE.md` — update the speculative + prompt-cache design notes.

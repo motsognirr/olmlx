@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.engine.spectralquant_calibrate.
+"""Regression coverage for applerum.engine.spectralquant_calibrate.
 
 Exercises the calibration math (covariance, eigendecomposition, effective
 dimensionality, per-head calibration), the save/load round-trip of calibration
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 from mlx_lm.models.cache import KVCache
 
-import olmlx.engine.spectralquant_calibrate as sc
+import applerum.engine.spectralquant_calibrate as sc
 
 
 # ---------------------------------------------------------------------------
@@ -414,27 +414,27 @@ def _patch_helpers(model, tokenizer, head_dim, texts, cache_factory):
     """Patch the lazily-imported helpers used by calibrate_model."""
     return [
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             return_value=(model, tokenizer),
         ),
         patch(
-            "olmlx.engine.flash.prepare._get_backbone",
+            "applerum.engine.flash.prepare._get_backbone",
             return_value=model._backbone,
         ),
         patch(
-            "olmlx.engine.flash.prepare._get_c4_calibration_data",
+            "applerum.engine.flash.prepare._get_c4_calibration_data",
             return_value=texts,
         ),
         patch(
-            "olmlx.engine.flash.prepare._get_calibration_data",
+            "applerum.engine.flash.prepare._get_calibration_data",
             return_value=texts,
         ),
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
         patch(
-            "olmlx.engine.turboquant_cache._detect_head_dim",
+            "applerum.engine.turboquant_cache._detect_head_dim",
             return_value=head_dim,
         ),
         patch(
@@ -516,7 +516,7 @@ def test_collect_kv_vectors_stops_once_no_head_advances():
 
     with (
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
         patch("mlx_lm.models.cache.make_prompt_cache", side_effect=cache_factory),
@@ -763,19 +763,23 @@ def test_calibrate_model_vlm_fallback_on_value_error(tmp_path):
 
     patches = [
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             side_effect=ValueError("not an mlx-lm model"),
         ),
-        patch("olmlx.engine.flash.prepare._get_backbone", return_value=backbone),
+        patch("applerum.engine.flash.prepare._get_backbone", return_value=backbone),
         patch(
-            "olmlx.engine.flash.prepare._get_c4_calibration_data", return_value=texts
+            "applerum.engine.flash.prepare._get_c4_calibration_data", return_value=texts
         ),
-        patch("olmlx.engine.flash.prepare._get_calibration_data", return_value=texts),
         patch(
-            "olmlx.engine.flash.prepare._encode_tokens",
+            "applerum.engine.flash.prepare._get_calibration_data", return_value=texts
+        ),
+        patch(
+            "applerum.engine.flash.prepare._encode_tokens",
             side_effect=lambda tok, text: list(range(len(text.split()))),
         ),
-        patch("olmlx.engine.turboquant_cache._detect_head_dim", return_value=head_dim),
+        patch(
+            "applerum.engine.turboquant_cache._detect_head_dim", return_value=head_dim
+        ),
         patch("mlx_lm.models.cache.make_prompt_cache", side_effect=cache_factory),
     ]
     for p in patches:
@@ -807,14 +811,14 @@ def test_load_calibration_model_uses_flash_when_bundle_present(tmp_path):
 
     with (
         patch(
-            "olmlx.engine.flash.flash_moe_model.load_flash_moe_model",
+            "applerum.engine.flash.flash_moe_model.load_flash_moe_model",
             return_value=(sentinel_model, sentinel_tok, sentinel_store),
         ) as load_flash,
         patch(
-            "olmlx.engine.flash.prepare._get_backbone",
+            "applerum.engine.flash.prepare._get_backbone",
             return_value=sentinel_model._backbone,
         ),
-        patch("olmlx.engine.turboquant_cache._detect_head_dim", return_value=8),
+        patch("applerum.engine.turboquant_cache._detect_head_dim", return_value=8),
     ):
         result = sc._load_calibration_model(str(tmp_path))
 
@@ -824,7 +828,7 @@ def test_load_calibration_model_uses_flash_when_bundle_present(tmp_path):
 
 
 def test_load_calibration_model_incomplete_bundle_raises_clear_error(tmp_path):
-    """layout.json without config.json is an interrupted `olmlx flash prepare`
+    """layout.json without config.json is an interrupted `applerum flash prepare`
     (the bundler writes the layout last, the config afterwards). Committing to
     the flash path would die with a bare FileNotFoundError inside
     load_flash_moe_model; falling back to a full load could OOM. Raise an
@@ -846,11 +850,11 @@ def test_load_calibration_model_full_load_when_no_bundle(tmp_path):
 
     with (
         patch(
-            "olmlx.engine.flash.prepare.load_model_with_strict_fallback",
+            "applerum.engine.flash.prepare.load_model_with_strict_fallback",
             return_value=(model, tok),
         ) as full_load,
-        patch("olmlx.engine.flash.prepare._get_backbone", return_value=backbone),
-        patch("olmlx.engine.turboquant_cache._detect_head_dim", return_value=8),
+        patch("applerum.engine.flash.prepare._get_backbone", return_value=backbone),
+        patch("applerum.engine.turboquant_cache._detect_head_dim", return_value=8),
     ):
         result = sc._load_calibration_model(str(tmp_path))
 
@@ -910,7 +914,7 @@ def test_calibrate_model_skips_load_when_data_generation_fails(tmp_path):
     with (
         patch.object(sc, "_load_calibration_model", MagicMock()) as loader,
         patch(
-            "olmlx.engine.flash.prepare._get_c4_calibration_data",
+            "applerum.engine.flash.prepare._get_c4_calibration_data",
             side_effect=RuntimeError("network down"),
         ),
     ):
@@ -948,7 +952,7 @@ def test_calibrate_model_fetches_texts_before_loading_model(tmp_path):
     patches = _patch_helpers(model, tokenizer, head_dim, texts, cache_factory)
     patches.append(
         patch(
-            "olmlx.engine.flash.prepare._get_c4_calibration_data",
+            "applerum.engine.flash.prepare._get_c4_calibration_data",
             side_effect=fake_texts,
         )
     )
@@ -990,7 +994,7 @@ def test_calibrate_model_synthetic_dataset_branch(tmp_path):
         p.start()
     try:
         with patch(
-            "olmlx.engine.flash.prepare._get_calibration_data",
+            "applerum.engine.flash.prepare._get_calibration_data",
             side_effect=fake_synthetic,
         ):
             out = sc.calibrate_model(
@@ -1019,11 +1023,11 @@ def test_load_calibration_model_closes_store_when_resolution_fails(tmp_path):
     model = MagicMock()
     with (
         patch(
-            "olmlx.engine.flash.flash_moe_model.load_flash_moe_model",
+            "applerum.engine.flash.flash_moe_model.load_flash_moe_model",
             return_value=(model, MagicMock(), spy_store),
         ),
         patch(
-            "olmlx.engine.flash.prepare._get_backbone",
+            "applerum.engine.flash.prepare._get_backbone",
             side_effect=RuntimeError("boom"),
         ),
     ):
@@ -1040,7 +1044,10 @@ def test_calibrate_model_uses_per_layer_dims_from_cache(tmp_path):
     from mlx_vlm.models.cache import KVCache as VlmKVCache
     from mlx_vlm.models.cache import RotatingKVCache as VlmRotating
 
-    from olmlx.engine.spectralquant_calibrate import calibrate_model, load_calibration
+    from applerum.engine.spectralquant_calibrate import (
+        calibrate_model,
+        load_calibration,
+    )
 
     backbone = _FakeBackbone(2, 1, 8)  # config: 1 KV head, head_dim 8
     dims = {0: (2, 8), 1: (3, 16)}
@@ -1083,7 +1090,7 @@ def test_make_spectral_cache_quantizes_mlx_vlm_kvcache(tmp_path, monkeypatch):
     from mlx_vlm.models.cache import KVCache as VlmKVCache
     from mlx_vlm.models.cache import RotatingKVCache as VlmRotating
 
-    from olmlx.engine.spectralquant_cache import (
+    from applerum.engine.spectralquant_cache import (
         SpectralQuantKVCache,
         make_spectral_cache,
     )
@@ -1098,7 +1105,7 @@ def test_make_spectral_cache_quantizes_mlx_vlm_kvcache(tmp_path, monkeypatch):
         "bits_low": 2,
     }
     monkeypatch.setattr(
-        "olmlx.engine.spectralquant_calibrate.load_calibration",
+        "applerum.engine.spectralquant_calibrate.load_calibration",
         lambda _d: {(1, 0, "key"): cal, (1, 0, "value"): cal},
     )
     sliding = VlmRotating(max_size=8)

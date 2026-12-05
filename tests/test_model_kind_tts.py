@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from olmlx.engine.model_manager import ModelManager
+from applerum.engine.model_manager import ModelManager
 
 
 def _detect(config: dict) -> str:

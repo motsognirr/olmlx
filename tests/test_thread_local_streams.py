@@ -15,7 +15,7 @@ These tests pin the exact behaviors the sync-in-worker migration relies on:
    consuming thread.
 
 Metal-gated: stream-thread affinity is enforced by the Metal backend; the
-CPU backend used under OLMLX_TESTS_CPU_DEVICE=1 does not exercise it.
+CPU backend used under APPLERUM_TESTS_CPU_DEVICE=1 does not exercise it.
 """
 
 import threading
@@ -194,7 +194,7 @@ class TestScaledRopeBufferMaterialization:
         assert "Stream" in str(res["error"])
 
     def test_materialize_module_buffers_fixes_cross_thread(self):
-        from olmlx.engine.model_manager import _materialize_module_buffers
+        from applerum.engine.model_manager import _materialize_module_buffers
 
         model = _yarn_rope_model()
         mx.eval(model.parameters())
@@ -221,7 +221,7 @@ class TestScaledRopeBufferMaterializationWiring:
     def test_load_vlm_materializes_buffers(self, monkeypatch):
         import mlx_vlm
 
-        from olmlx.engine.vlm_load import load_vlm
+        from applerum.engine.vlm_load import load_vlm
 
         model = _yarn_rope_model()
         mx.eval(model.parameters())  # load-time param eval (misses _freqs)
@@ -237,7 +237,7 @@ class TestScaledRopeBufferMaterializationWiring:
     def test_strict_fallback_materializes_buffers(self, monkeypatch):
         import mlx_lm
 
-        from olmlx.engine.flash.prepare import load_model_with_strict_fallback
+        from applerum.engine.flash.prepare import load_model_with_strict_fallback
 
         model = _yarn_rope_model()
         mx.eval(model.parameters())
@@ -253,7 +253,7 @@ class TestScaledRopeBufferMaterializationWiring:
     def test_text_fallback_materializes_buffers(self, monkeypatch):
         import mlx_lm
 
-        from olmlx.engine import model_load_utils
+        from applerum.engine import model_load_utils
 
         model = _yarn_rope_model()
         mx.eval(model.parameters())
@@ -279,7 +279,7 @@ class TestScaledRopeBufferMaterializationWiring:
         # current thread" when the branch skipped buffer materialization.
         import mlx_lm
 
-        from olmlx.engine import model_load_utils
+        from applerum.engine import model_load_utils
 
         model = _yarn_rope_model()
         mx.eval(model.parameters())
@@ -376,7 +376,7 @@ class TestWhisperBufferMaterialization:
         assert "Stream" in str(res["error"])
 
     def test_materialize_module_buffers_fixes_whisper(self):
-        from olmlx.engine.model_manager import _materialize_module_buffers
+        from applerum.engine.model_manager import _materialize_module_buffers
 
         model = _whisper_buffer_model()
         mx.eval(model.parameters())
@@ -403,7 +403,7 @@ class TestWhisperTtsLoaderWiring:
     def test_load_model_whisper_materializes_buffers(self, monkeypatch):
         import mlx_whisper.load_models as whisper_loader
 
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = _whisper_buffer_model()
         mx.eval(model.parameters())  # load-time param eval (misses the buffers)
@@ -422,7 +422,7 @@ class TestWhisperTtsLoaderWiring:
     def test_load_model_tts_materializes_buffers(self, monkeypatch):
         tts_utils = pytest.importorskip("mlx_audio.tts.utils")
 
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = _whisper_buffer_model()  # stands in for a TTS model w/ lazy bufs
         mx.eval(model.parameters())
@@ -634,9 +634,9 @@ class TestSpecDraftWeightMaterialization:
         assert "Stream" in str(res["error"])
 
     def test_load_dflash_decoder_materializes_draft_weights(self, tmp_path):
-        from olmlx.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
-        from olmlx.engine.registry import SpeculativeConfig
-        from olmlx.engine.speculative_loaders import SpeculativeLoaderMixin
+        from applerum.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
+        from applerum.engine.registry import SpeculativeConfig
+        from applerum.engine.speculative_loaders import SpeculativeLoaderMixin
 
         donor = DFlashDraftModel(
             DraftConfig(
@@ -679,9 +679,9 @@ class TestSpecDraftWeightMaterialization:
         )
 
     def test_load_eagle_decoder_materializes_draft_weights(self, tmp_path):
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
-        from olmlx.engine.registry import SpeculativeConfig
-        from olmlx.engine.speculative_loaders import SpeculativeLoaderMixin
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.registry import SpeculativeConfig
+        from applerum.engine.speculative_loaders import SpeculativeLoaderMixin
 
         donor = EagleDraftModel(EagleConfig(**_TINY_DRAFT_DIMS, block_size=4))
         draft_dir = _write_draft_dir(
@@ -771,7 +771,7 @@ def _eval_image_model_on_worker(model):
 class TestImageModelMaterialization:
     """mflux applies weights with no eval, and was developed as a
     single-threaded CLI where load and forward share a thread — so a
-    load-thread-bound lazy weight is masked upstream. olmlx loads on one
+    load-thread-bound lazy weight is masked upstream. applerum loads on one
     ``asyncio.to_thread`` worker and generates on another."""
 
     def test_unmaterialized_image_model_crashes_cross_thread(self, tmp_path):
@@ -786,7 +786,7 @@ class TestImageModelMaterialization:
         assert "Stream" in str(res["error"])
 
     def test_load_model_image_materializes(self, tmp_path, monkeypatch):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
         from tests.test_images_load import _stub_mflux
 
         cls = _image_model_class(_write_image_weights(tmp_path))
@@ -839,7 +839,7 @@ class TestHqqWeightMaterialization:
         # to ``parameters()``, so a parameters() eval leaves it load-bound.
         import mlx.nn as nn
 
-        from olmlx.engine.hqq.quantize import HQQLinear
+        from applerum.engine.hqq.quantize import HQQLinear
 
         class _M(nn.Module):
             def __init__(self):
@@ -866,7 +866,7 @@ class TestHqqWeightMaterialization:
         assert "Stream" in str(res["error"])
 
     def test_quantize_model_materializes(self):
-        from olmlx.engine.hqq.quantize import HQQConfig, quantize_model
+        from applerum.engine.hqq.quantize import HQQConfig, quantize_model
 
         model = _hqq_quantize_on_thread(
             lambda m: quantize_model(m, HQQConfig(bits=4, group_size=64))
@@ -877,7 +877,7 @@ class TestHqqWeightMaterialization:
         )
 
     def test_quantize_model_materializes_lazy_bias(self):
-        from olmlx.engine.hqq.quantize import HQQConfig, quantize_model
+        from applerum.engine.hqq.quantize import HQQConfig, quantize_model
 
         def _quantize(m):
             m.l.bias = m.l.bias + 1  # lazy, bound to the load thread
@@ -889,7 +889,7 @@ class TestHqqWeightMaterialization:
         )
 
     def test_maybe_quantize_model_materializes(self):
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         model = _hqq_quantize_on_thread(
             lambda m: ModelManager._maybe_quantize_model(m, False, "hqq:4", "x/y")
@@ -937,8 +937,8 @@ class TestDiskRestoredPromptCacheMaterialization:
     already unlinked, so the cache is lost and the request fails."""
 
     async def test_text_store_async_get_restores_materialized(self, tmp_path):
-        from olmlx.engine.prompt_cache.state import CachedPromptState
-        from olmlx.engine.prompt_cache.store import PromptCacheStore
+        from applerum.engine.prompt_cache.state import CachedPromptState
+        from applerum.engine.prompt_cache.store import PromptCacheStore
 
         store = PromptCacheStore(max_slots=1, disk_path=tmp_path, model_name="m")
         await store.async_set(
@@ -955,8 +955,8 @@ class TestDiskRestoredPromptCacheMaterialization:
         )
 
     async def test_text_store_async_take_restores_materialized(self, tmp_path):
-        from olmlx.engine.prompt_cache.state import CachedPromptState
-        from olmlx.engine.prompt_cache.store import PromptCacheStore
+        from applerum.engine.prompt_cache.state import CachedPromptState
+        from applerum.engine.prompt_cache.store import PromptCacheStore
 
         store = PromptCacheStore(max_slots=1, disk_path=tmp_path, model_name="m")
         await store.async_set(
@@ -975,7 +975,7 @@ class TestDiskRestoredPromptCacheMaterialization:
     async def test_vlm_store_async_get_restores_materialized(self, tmp_path):
         from mlx_vlm.generate import PromptCacheState
 
-        from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+        from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
         def _state(ids):
             s = PromptCacheState()
@@ -1000,8 +1000,8 @@ class TestDiskRestoredPromptCacheMaterialization:
         must be materialized too (and its ``None`` slots skipped)."""
         from mlx_lm.models.cache import ArraysCache
 
-        from olmlx.engine.prompt_cache.state import CachedPromptState
-        from olmlx.engine.prompt_cache.store import PromptCacheStore
+        from applerum.engine.prompt_cache.state import CachedPromptState
+        from applerum.engine.prompt_cache.store import PromptCacheStore
 
         def _hybrid_cache():
             arrays = ArraysCache(size=2)
@@ -1060,7 +1060,7 @@ class TestVlmRecurrentStateMaterialization:
         assert "Stream" in str(res["error"])
 
     def test_materialize_recurrent_state_fixes_cross_thread(self):
-        from olmlx.utils.streaming import materialize_recurrent_state
+        from applerum.utils.streaming import materialize_recurrent_state
 
         layout, conv = _lazy_conv_state_layout()
         materialize_recurrent_state(layout)  # on the generating thread
@@ -1072,7 +1072,7 @@ class TestVlmRecurrentStateMaterialization:
         when the generation ends, after the wrapper was built."""
         from mlx_vlm.generate import PromptCacheState
 
-        from olmlx.utils.streaming import _finalize_vlm_caches
+        from applerum.utils.streaming import _finalize_vlm_caches
 
         state = PromptCacheState()
         kwargs = {"prompt_cache_state": state}

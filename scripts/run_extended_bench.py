@@ -3,15 +3,15 @@
 Usage::
 
     uv run scripts/run_extended_bench.py \\
-        --models-config ~/.olmlx/models.json \\
+        --models-config ~/.applerum/models.json \\
         --output extended-2026-05 \\
         --only mlx-community/Qwen3-8B-4bit \\
         --budget-hours 6
 
 The script:
 1. Reads ``models.json`` to discover which models to bench.
-2. Optionally launches ``olmlx serve`` as a subprocess (if ``--spawn-server``).
-3. Dispatches each model through :func:`olmlx.bench.extended_runner.run_model`
+2. Optionally launches ``applerum serve`` as a subprocess (if ``--spawn-server``).
+3. Dispatches each model through :func:`applerum.bench.extended_runner.run_model`
    (the HTTP driver added in Task 7).
 4. Writes per-model JSON under ``<output>/raw/`` (handled by the runner).
 5. Emits a summary table to stdout when all models are done.
@@ -40,7 +40,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI arguments.  ``argv`` defaults to ``sys.argv[1:]``."""
     default_output = Path(f"extended-{time.strftime('%Y-%m')}")
     parser = argparse.ArgumentParser(
-        description="Extended benchmark orchestrator for olmlx.",
+        description="Extended benchmark orchestrator for applerum.",
     )
     parser.add_argument(
         "--models-config",
@@ -73,17 +73,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--base-url",
         default="http://localhost:11434",
         metavar="URL",
-        help="Base URL of the olmlx server (default: http://localhost:11434).",
+        help="Base URL of the applerum server (default: http://localhost:11434).",
     )
     parser.add_argument(
         "--spawn-server",
         action="store_true",
-        help="Launch `olmlx serve` as a subprocess and shut it down at exit.",
+        help="Launch `applerum serve` as a subprocess and shut it down at exit.",
     )
     parser.add_argument(
         "--enable-code-exec",
         action="store_true",
-        help="Enable code-execution grading (sets OLMLX_BENCH_CODE_EXEC=1).",
+        help="Enable code-execution grading (sets APPLERUM_BENCH_CODE_EXEC=1).",
     )
     return parser.parse_args(argv)
 
@@ -124,17 +124,17 @@ def select_models(
 
 
 def _spawn_server(base_url: str) -> subprocess.Popen[bytes]:
-    """Launch ``olmlx serve`` and wait for it to be reachable."""
+    """Launch ``applerum serve`` and wait for it to be reachable."""
     import urllib.request
     import urllib.error
 
     log = logging.getLogger(__name__)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "olmlx", "serve"],
+        [sys.executable, "-m", "applerum", "serve"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    log.info("Spawned olmlx serve (PID %d), waiting for readiness…", proc.pid)
+    log.info("Spawned applerum serve (PID %d), waiting for readiness…", proc.pid)
     deadline = time.monotonic() + 60.0
     while time.monotonic() < deadline:
         try:
@@ -178,15 +178,15 @@ async def _run_all(
     output_dir: Path,
     budget_seconds: float,
 ) -> list[dict[str, Any]]:
-    from olmlx.bench.extended_runner import run_model
-    from olmlx.bench.tier_table import Tier, tier_for
+    from applerum.bench.extended_runner import run_model
+    from applerum.bench.tier_table import Tier, tier_for
 
     log = logging.getLogger(__name__)
     t0 = time.monotonic()
     summary: list[dict[str, Any]] = []
 
     # Import here so safe_model_name lives next to its only caller.
-    from olmlx.bench.extended_runner import safe_model_name
+    from applerum.bench.extended_runner import safe_model_name
 
     for hf_path, alias in models:
         elapsed = time.monotonic() - t0
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> None:
     log = logging.getLogger(__name__)
 
     if args.enable_code_exec:
-        os.environ["OLMLX_BENCH_CODE_EXEC"] = "1"
+        os.environ["APPLERUM_BENCH_CODE_EXEC"] = "1"
 
     config_path = Path(args.models_config)
     models = select_models(config_path, only=args.only)

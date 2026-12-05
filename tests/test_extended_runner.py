@@ -1,4 +1,4 @@
-"""Tests for olmlx.bench.extended_runner."""
+"""Tests for applerum.bench.extended_runner."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_runner import (
+from applerum.bench.extended_runner import (
     SuiteAssignment,
     apply_runtime_triage,
     assemble_core_suite,
@@ -19,7 +19,7 @@ from olmlx.bench.extended_runner import (
 @pytest.fixture
 def cached_datasets(tmp_path, monkeypatch):
     """Pre-populate cache so the loaders are offline."""
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     mapping = {
         "humanevalplus.json": "humanevalplus_sample.json",
@@ -83,26 +83,26 @@ class TestCompositeScore:
 
 class TestCodeExecGate:
     def test_code_exec_gate_off_by_default(self, monkeypatch):
-        """Without OLMLX_BENCH_CODE_EXEC=1, code_exec must not execute."""
-        from olmlx.bench.quality import grade
+        """Without APPLERUM_BENCH_CODE_EXEC=1, code_exec must not execute."""
+        from applerum.bench.quality import grade
 
-        monkeypatch.delenv("OLMLX_BENCH_CODE_EXEC", raising=False)
+        monkeypatch.delenv("APPLERUM_BENCH_CODE_EXEC", raising=False)
         expected = {
             "prompt": "",
             "tests": "def check(c):\n    pass\n",
             "entry_point": "f",
         }
         # Emulate what _drive_prompt would set when env var is absent:
-        if os.environ.get("OLMLX_BENCH_CODE_EXEC") == "1":
+        if os.environ.get("APPLERUM_BENCH_CODE_EXEC") == "1":
             expected["_enabled"] = True
         result = grade("code_exec", "def f(): pass", expected)
         assert result.passed is None  # ungraded when gate off
 
     def test_code_exec_gate_on_when_env_set(self, monkeypatch):
-        """With OLMLX_BENCH_CODE_EXEC=1, _enabled is True in expected dict."""
-        monkeypatch.setenv("OLMLX_BENCH_CODE_EXEC", "1")
+        """With APPLERUM_BENCH_CODE_EXEC=1, _enabled is True in expected dict."""
+        monkeypatch.setenv("APPLERUM_BENCH_CODE_EXEC", "1")
         expected: dict = {}
-        if os.environ.get("OLMLX_BENCH_CODE_EXEC") == "1":
+        if os.environ.get("APPLERUM_BENCH_CODE_EXEC") == "1":
             expected["_enabled"] = True
         assert expected.get("_enabled") is True
 

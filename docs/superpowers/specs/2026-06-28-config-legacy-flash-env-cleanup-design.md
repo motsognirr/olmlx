@@ -2,10 +2,10 @@
 
 ## Problem
 
-`olmlx/config.py` (1097 lines) carries ~420 lines of legacy env-var
+`applerum/config.py` (1097 lines) carries ~420 lines of legacy env-var
 *forwarding* machinery for three families of promoted flash knobs. Each
-family was promoted out of the `OLMLX_EXPERIMENTAL_FLASH*` prefix to a
-bare `OLMLX_FLASH*` name during a "one-release deprecation window":
+family was promoted out of the `APPLERUM_EXPERIMENTAL_FLASH*` prefix to a
+bare `APPLERUM_FLASH*` name during a "one-release deprecation window":
 
 - Flash primary knobs — PR #274/#327
 - Flash-MoE — PR #277/#329
@@ -18,8 +18,8 @@ each with its own table, its own clobber-precedence rules, and — for the
 first family — a bespoke cross-field neuron-range pre-validation pass. A
 hand-rolled `.env` parser (`_legacy_values_in_dotenv`) backs two of them.
 
-The three functions are called as a trio from 7 sites in `olmlx/cli.py`
-and once in `olmlx/engine/distributed_worker.py`, and have ~39 test
+The three functions are called as a trio from 7 sites in `applerum/cli.py`
+and once in `applerum/engine/distributed_worker.py`, and have ~39 test
 references in `tests/test_cli.py`.
 
 ## Decision
@@ -29,21 +29,21 @@ single **warn-only** check: detect any of the 12 promoted legacy names
 (in the shell environment **or** the project `.env`) and emit one
 warning telling the user the new name. The legacy value is **not**
 applied — this is an intentional breaking change, made safe by the
-loud warning and by olmlx's single-user / localhost usage context.
+loud warning and by applerum's single-user / localhost usage context.
 
 This removes all parsing, clobber-precedence, and cross-field
 pre-validation logic, since nothing is applied to `Settings` anymore.
 
 ## Scope
 
-In scope (all in `olmlx/config.py` plus its callers):
+In scope (all in `applerum/config.py` plus its callers):
 
 - The three flash families only: `flash`, `flash_moe`,
   `flash_prefetch`/`flash_speculative`.
 
 Out of scope:
 
-- The sibling legacy shims that live in `olmlx/cli.py`
+- The sibling legacy shims that live in `applerum/cli.py`
   (`_surface_legacy_speculative_env`, `_surface_legacy_dflash_env`,
   `_surface_legacy_kv_cache_quant`). They are not in `config.py` and are
   a separate cleanup.
@@ -68,38 +68,38 @@ One rename table and one function. `_legacy_values_in_dotenv` is
 warning fires for vars set in `.env`, not just the shell.
 
 ```python
-#: Promoted flash env vars: legacy OLMLX_EXPERIMENTAL_FLASH* name -> the
-#: bare OLMLX_FLASH* name that replaced it. These are no longer honored;
+#: Promoted flash env vars: legacy APPLERUM_EXPERIMENTAL_FLASH* name -> the
+#: bare APPLERUM_FLASH* name that replaced it. These are no longer honored;
 #: warn_legacy_flash_env() detects and warns, but does not forward them.
 #: Only PROMOTED names appear here — the still-valid experimental *tuning*
-#: knobs (OLMLX_EXPERIMENTAL_FLASH_WINDOW_SIZE, ..._PREDICTOR_*,
+#: knobs (APPLERUM_EXPERIMENTAL_FLASH_WINDOW_SIZE, ..._PREDICTOR_*,
 #: ..._PREFETCH_CONFIDENCE_THRESHOLD, ...) are intentionally absent.
 PROMOTED_FLASH_ENV_RENAMES: dict[str, str] = {
-    "OLMLX_EXPERIMENTAL_FLASH": "OLMLX_FLASH",
-    "OLMLX_EXPERIMENTAL_FLASH_SPARSITY_THRESHOLD": "OLMLX_FLASH_SPARSITY_THRESHOLD",
-    "OLMLX_EXPERIMENTAL_FLASH_MIN_ACTIVE_NEURONS": "OLMLX_FLASH_MIN_ACTIVE_NEURONS",
-    "OLMLX_EXPERIMENTAL_FLASH_MAX_ACTIVE_NEURONS": "OLMLX_FLASH_MAX_ACTIVE_NEURONS",
-    "OLMLX_EXPERIMENTAL_FLASH_MEMORY_BUDGET_FRACTION": "OLMLX_FLASH_MEMORY_BUDGET_FRACTION",
-    "OLMLX_EXPERIMENTAL_FLASH_MOE": "OLMLX_FLASH_MOE",
-    "OLMLX_EXPERIMENTAL_FLASH_MOE_CACHE_BUDGET_EXPERTS": "OLMLX_FLASH_MOE_CACHE_BUDGET_EXPERTS",
-    "OLMLX_EXPERIMENTAL_FLASH_MOE_IO_THREADS": "OLMLX_FLASH_MOE_IO_THREADS",
-    "OLMLX_EXPERIMENTAL_FLASH_PREFETCH": "OLMLX_FLASH_PREFETCH",
-    "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE": "OLMLX_FLASH_SPECULATIVE",
-    "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL": "OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL",
-    "OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS": "OLMLX_FLASH_SPECULATIVE_TOKENS",
+    "APPLERUM_EXPERIMENTAL_FLASH": "APPLERUM_FLASH",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPARSITY_THRESHOLD": "APPLERUM_FLASH_SPARSITY_THRESHOLD",
+    "APPLERUM_EXPERIMENTAL_FLASH_MIN_ACTIVE_NEURONS": "APPLERUM_FLASH_MIN_ACTIVE_NEURONS",
+    "APPLERUM_EXPERIMENTAL_FLASH_MAX_ACTIVE_NEURONS": "APPLERUM_FLASH_MAX_ACTIVE_NEURONS",
+    "APPLERUM_EXPERIMENTAL_FLASH_MEMORY_BUDGET_FRACTION": "APPLERUM_FLASH_MEMORY_BUDGET_FRACTION",
+    "APPLERUM_EXPERIMENTAL_FLASH_MOE": "APPLERUM_FLASH_MOE",
+    "APPLERUM_EXPERIMENTAL_FLASH_MOE_CACHE_BUDGET_EXPERTS": "APPLERUM_FLASH_MOE_CACHE_BUDGET_EXPERTS",
+    "APPLERUM_EXPERIMENTAL_FLASH_MOE_IO_THREADS": "APPLERUM_FLASH_MOE_IO_THREADS",
+    "APPLERUM_EXPERIMENTAL_FLASH_PREFETCH": "APPLERUM_FLASH_PREFETCH",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE": "APPLERUM_FLASH_SPECULATIVE",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL": "APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL",
+    "APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS": "APPLERUM_FLASH_SPECULATIVE_TOKENS",
 }
 
 
 def warn_legacy_flash_env() -> None:
-    """Warn that promoted ``OLMLX_EXPERIMENTAL_FLASH*`` env vars are no
-    longer honored, naming the new ``OLMLX_FLASH*`` replacements.
+    """Warn that promoted ``APPLERUM_EXPERIMENTAL_FLASH*`` env vars are no
+    longer honored, naming the new ``APPLERUM_FLASH*`` replacements.
 
     Detects names set in the shell environment OR the project ``.env``.
     Does NOT forward the value — these knobs were promoted out of the
     experimental prefix several releases ago (PRs #327/#329/#336) and the
-    deprecation window has closed. Lives in ``olmlx.config`` so the
+    deprecation window has closed. Lives in ``applerum.config`` so the
     distributed-worker entry point can reuse it without importing
-    ``olmlx.cli`` (argparse/uvicorn).
+    ``applerum.cli`` (argparse/uvicorn).
     """
     dotenv_keys = _legacy_values_in_dotenv(tuple(PROMOTED_FLASH_ENV_RENAMES))
     detected = sorted(
@@ -128,11 +128,11 @@ Replace the three-call trio with a single `warn_legacy_flash_env()` at
 each existing site — no consolidation, to preserve current per-command
 warn behavior and keep the change low-risk:
 
-- `olmlx/cli.py`: update the import block (lines ~23-25) to import the
+- `applerum/cli.py`: update the import block (lines ~23-25) to import the
   one new name; replace each of the 7 trio call sites
   (~600-602, ~2054-2056, ~2451-2453, ~2488-2490, ~2690-2692,
   ~3042-3044) with one call. Drop the two now-deleted imports.
-- `olmlx/engine/distributed_worker.py`: update the import (~186-188)
+- `applerum/engine/distributed_worker.py`: update the import (~186-188)
   and the trio call (~199-201) to the single function; refresh the
   surrounding comment (the "one-release deprecation window" wording no
   longer applies — it now warns, not forwards).
@@ -159,7 +159,7 @@ stay in `tests/test_cli.py`.
 
 ## Risks
 
-- **Breaking change**: a user still on `OLMLX_EXPERIMENTAL_FLASH*` loses
+- **Breaking change**: a user still on `APPLERUM_EXPERIMENTAL_FLASH*` loses
   the setting. Mitigated by the loud per-invocation warning and the
   single-user/localhost context. Accepted.
 - **Warning noise**: fires on every CLI invocation while the stale var
@@ -170,7 +170,7 @@ stay in `tests/test_cli.py`.
 
 - `uv run pytest tests/test_cli.py` green.
 - `ruff check` + `ruff format` clean.
-- Manual: `OLMLX_EXPERIMENTAL_FLASH=true uv run olmlx config show` emits
-  the warning and does NOT enable flash; `OLMLX_FLASH=true` still works.
+- Manual: `APPLERUM_EXPERIMENTAL_FLASH=true uv run applerum config show` emits
+  the warning and does NOT enable flash; `APPLERUM_FLASH=true` still works.
 - Update `CLAUDE.md` only if a documented invariant changes (none
   expected — this is a deletion, not a new design rule).

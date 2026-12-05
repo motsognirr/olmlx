@@ -1,10 +1,10 @@
-"""Tests for olmlx.bench.extended_suites: deterministic subset selection + cache dir."""
+"""Tests for applerum.bench.extended_suites: deterministic subset selection + cache dir."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from olmlx.bench.extended_suites import bench_cache_dir, select_subset
+from applerum.bench.extended_suites import bench_cache_dir, select_subset
 
 
 class TestSelectSubset:
@@ -56,11 +56,11 @@ class TestSelectSubset:
 class TestBenchCacheDir:
     def test_default_path(self):
         d = bench_cache_dir()
-        assert d == Path("~/.olmlx/bench-cache").expanduser()
+        assert d == Path("~/.applerum/bench-cache").expanduser()
 
     def test_creates_if_missing(self, tmp_path, monkeypatch):
         target = tmp_path / "bc"
-        monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(target))
+        monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(target))
         d = bench_cache_dir()
         assert d == target
         assert d.is_dir()

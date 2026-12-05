@@ -46,7 +46,7 @@ def _safetensors_keys(path: str) -> list[str]:
 
 @pytest.mark.parametrize("repo,expected", [(BGE, "standard"), (JINA, "flash")])
 def test_checkpoint_layout_matches_expectation(repo, expected):
-    from olmlx.engine.rerank.weights import detect_layout
+    from applerum.engine.rerank.weights import detect_layout
 
     path = _local_dir_or_skip(repo)
     keys = _safetensors_keys(path)
@@ -58,8 +58,8 @@ def test_checkpoint_layout_matches_expectation(repo, expected):
 def test_load_and_rank(repo):
     from transformers import AutoTokenizer
 
-    from olmlx.engine.inference import _build_rerank_results, _score_pairs
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.inference import _build_rerank_results, _score_pairs
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     path = _local_dir_or_skip(repo)
     model = load_cross_encoder(path)
@@ -84,8 +84,8 @@ def test_batch_of_100_documents():
     # probabilities. Not a ranking-quality assertion.
     from transformers import AutoTokenizer
 
-    from olmlx.engine.inference import _score_pairs
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.inference import _score_pairs
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     path = _local_dir_or_skip(BGE)
     model = load_cross_encoder(path)
@@ -104,8 +104,8 @@ def test_parity_against_transformers_reference():
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-    from olmlx.engine.inference import _score_pairs
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.inference import _score_pairs
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     path = _local_dir_or_skip(BGE)
     tok = AutoTokenizer.from_pretrained(path)

@@ -29,7 +29,7 @@ def test_quant_descriptor_from_bf16_config(tmp_path: Path) -> None:
     cfg = {"hidden_size": 512, "vocab_size": 1000}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
 
-    from olmlx.engine.speculative_loaders import _quant_descriptor_from_path
+    from applerum.engine.speculative_loaders import _quant_descriptor_from_path
 
     assert _quant_descriptor_from_path(tmp_path) == "bf16"
 
@@ -43,7 +43,7 @@ def test_quant_descriptor_from_q4_config(tmp_path: Path) -> None:
     }
     (tmp_path / "config.json").write_text(json.dumps(cfg))
 
-    from olmlx.engine.speculative_loaders import _quant_descriptor_from_path
+    from applerum.engine.speculative_loaders import _quant_descriptor_from_path
 
     assert _quant_descriptor_from_path(tmp_path) == "q4_g64"
 
@@ -57,7 +57,7 @@ def test_quant_descriptor_from_quantization_config(tmp_path: Path) -> None:
     }
     (tmp_path / "config.json").write_text(json.dumps(cfg))
 
-    from olmlx.engine.speculative_loaders import _quant_descriptor_from_path
+    from applerum.engine.speculative_loaders import _quant_descriptor_from_path
 
     assert _quant_descriptor_from_path(tmp_path) == "q4_g32"
 
@@ -69,7 +69,7 @@ def test_quant_descriptor_null_group_size(tmp_path: Path) -> None:
     }
     (tmp_path / "config.json").write_text(json.dumps(cfg))
 
-    from olmlx.engine.speculative_loaders import _quant_descriptor_from_path
+    from applerum.engine.speculative_loaders import _quant_descriptor_from_path
 
     assert _quant_descriptor_from_path(tmp_path) == "q4_g64"
 
@@ -81,7 +81,7 @@ def test_quant_descriptor_zero_group_size(tmp_path: Path) -> None:
     }
     (tmp_path / "config.json").write_text(json.dumps(cfg))
 
-    from olmlx.engine.speculative_loaders import _quant_descriptor_from_path
+    from applerum.engine.speculative_loaders import _quant_descriptor_from_path
 
     assert _quant_descriptor_from_path(tmp_path) == "q4_g0"
 
@@ -93,7 +93,7 @@ def test_quant_descriptor_from_gptq_config(tmp_path: Path) -> None:
     # GPTQ uses quantize_config.json with bits; no group_size → fallback to 64
     (tmp_path / "quantize_config.json").write_text(json.dumps({"bits": 4}))
 
-    from olmlx.engine.speculative_loaders import _quant_descriptor_from_path
+    from applerum.engine.speculative_loaders import _quant_descriptor_from_path
 
     assert _quant_descriptor_from_path(tmp_path) == "q4_g64"
 
@@ -105,8 +105,8 @@ def test_quant_descriptor_from_gptq_config(tmp_path: Path) -> None:
 
 def test_dflash_config_roundtrip_with_target_quant() -> None:
     """DraftConfig(target_quant=...) roundtrips through _draft_config_to_disk."""
-    from olmlx.engine.dflash.draft_model import DraftConfig
-    from olmlx.engine.dflash.prepare import _draft_config_to_disk
+    from applerum.engine.dflash.draft_model import DraftConfig
+    from applerum.engine.dflash.prepare import _draft_config_to_disk
 
     cfg = DraftConfig(
         hidden_size=256,
@@ -131,8 +131,8 @@ def test_dflash_config_roundtrip_with_target_quant() -> None:
 
 def test_dflash_config_roundtrip_no_target_quant() -> None:
     """DraftConfig without target_quant → dflash_config has no target_quant key."""
-    from olmlx.engine.dflash.draft_model import DraftConfig
-    from olmlx.engine.dflash.prepare import _draft_config_to_disk
+    from applerum.engine.dflash.draft_model import DraftConfig
+    from applerum.engine.dflash.prepare import _draft_config_to_disk
 
     cfg = DraftConfig(
         hidden_size=256,
@@ -161,8 +161,8 @@ def test_dflash_config_roundtrip_no_target_quant() -> None:
 
 def test_eagle_config_roundtrip_with_target_quant() -> None:
     """EagleConfig(target_quant=...) roundtrips through _config_to_disk."""
-    from olmlx.engine.eagle.draft_model import EagleConfig
-    from olmlx.engine.eagle.prepare import _config_to_disk
+    from applerum.engine.eagle.draft_model import EagleConfig
+    from applerum.engine.eagle.prepare import _config_to_disk
 
     cfg = EagleConfig(
         hidden_size=256,
@@ -184,8 +184,8 @@ def test_eagle_config_roundtrip_with_target_quant() -> None:
 
 def test_eagle_config_roundtrip_no_target_quant() -> None:
     """EagleConfig without target_quant → eagle_config has no target_quant key."""
-    from olmlx.engine.eagle.draft_model import EagleConfig
-    from olmlx.engine.eagle.prepare import _config_to_disk
+    from applerum.engine.eagle.draft_model import EagleConfig
+    from applerum.engine.eagle.prepare import _config_to_disk
 
     cfg = EagleConfig(
         hidden_size=256,
@@ -211,36 +211,36 @@ def test_eagle_config_roundtrip_no_target_quant() -> None:
 
 def test_compat_check_matching_no_warning(caplog: pytest.LogCaptureFixture) -> None:
     """Matching quant descriptors → no warning."""
-    from olmlx.engine.speculative_loaders import _check_quant_compat
+    from applerum.engine.speculative_loaders import _check_quant_compat
 
-    with caplog.at_level(logging.WARNING, logger="olmlx.engine.speculative_loaders"):
+    with caplog.at_level(logging.WARNING, logger="applerum.engine.speculative_loaders"):
         _check_quant_compat("q4_g64", "q4_g64", draft_path=Path("/fake/draft"))
     assert not caplog.records
 
 
 def test_compat_check_mismatch_warns(caplog: pytest.LogCaptureFixture) -> None:
     """Mismatched quant descriptors → warning in log."""
-    from olmlx.engine.speculative_loaders import _check_quant_compat
+    from applerum.engine.speculative_loaders import _check_quant_compat
 
-    with caplog.at_level(logging.WARNING, logger="olmlx.engine.speculative_loaders"):
+    with caplog.at_level(logging.WARNING, logger="applerum.engine.speculative_loaders"):
         _check_quant_compat("q4_g64", "bf16", draft_path=Path("/fake/draft"))
     assert any(r.levelno == logging.WARNING for r in caplog.records)
 
 
 def test_compat_check_none_skips(caplog: pytest.LogCaptureFixture) -> None:
     """draft_quant=None (old checkpoint) → no warning, no error."""
-    from olmlx.engine.speculative_loaders import _check_quant_compat
+    from applerum.engine.speculative_loaders import _check_quant_compat
 
-    with caplog.at_level(logging.WARNING, logger="olmlx.engine.speculative_loaders"):
+    with caplog.at_level(logging.WARNING, logger="applerum.engine.speculative_loaders"):
         _check_quant_compat(None, "bf16", draft_path=Path("/fake/draft"))
     assert not caplog.records
 
 
 def test_compat_check_strict_raises() -> None:
     """Mismatch with spec_strict_compat=True → RuntimeError."""
-    from olmlx.engine.speculative_loaders import _check_quant_compat
+    from applerum.engine.speculative_loaders import _check_quant_compat
 
-    with patch("olmlx.engine.speculative_loaders.settings") as mock_settings:
+    with patch("applerum.engine.speculative_loaders.settings") as mock_settings:
         mock_settings.spec_strict_compat = True
         with pytest.raises(RuntimeError, match="q4_g64"):
             _check_quant_compat("q4_g64", "bf16", draft_path=Path("/fake/draft"))
@@ -255,7 +255,7 @@ def test_detect_live_quant_bf16_model() -> None:
     """Model with no QuantizedLinear → 'bf16'."""
     import mlx.nn as nn
 
-    from olmlx.engine.speculative_loaders import _detect_live_quant
+    from applerum.engine.speculative_loaders import _detect_live_quant
 
     class _PlainModel(nn.Module):
         def __init__(self) -> None:
@@ -270,7 +270,7 @@ def test_detect_live_quant_quantized_model() -> None:
     """Model with QuantizedLinear child → 'q4_g64'."""
     import mlx.nn as nn
 
-    from olmlx.engine.speculative_loaders import _detect_live_quant
+    from applerum.engine.speculative_loaders import _detect_live_quant
 
     # Build a real QuantizedLinear to avoid relying on mock internals.
     # The last input dimension must be divisible by group_size (64).
@@ -295,8 +295,8 @@ def test_dflash_decoder_sets_target_quant() -> None:
     """DFlashDecoder.__init__ propagates draft_config.target_quant to _target_quant."""
     import mlx.nn as nn
 
-    from olmlx.engine.dflash.decoder import DFlashDecoder
-    from olmlx.engine.dflash.draft_model import DraftConfig, DFlashDraftModel
+    from applerum.engine.dflash.decoder import DFlashDecoder
+    from applerum.engine.dflash.draft_model import DraftConfig, DFlashDraftModel
 
     cfg = DraftConfig(
         hidden_size=256,
@@ -327,8 +327,8 @@ def test_dflash_decoder_target_quant_none_defaults_empty() -> None:
     """DFlashDecoder._target_quant is '' when draft_config.target_quant is None."""
     import mlx.nn as nn
 
-    from olmlx.engine.dflash.decoder import DFlashDecoder
-    from olmlx.engine.dflash.draft_model import DraftConfig, DFlashDraftModel
+    from applerum.engine.dflash.decoder import DFlashDecoder
+    from applerum.engine.dflash.draft_model import DraftConfig, DFlashDraftModel
 
     cfg = DraftConfig(
         hidden_size=256,
@@ -358,8 +358,8 @@ def test_eagle_decoder_sets_target_quant() -> None:
     """EagleDecoder.__init__ propagates target_quant to _target_quant."""
     import mlx.nn as nn
 
-    from olmlx.engine.eagle.decoder import EagleDecoder
-    from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+    from applerum.engine.eagle.decoder import EagleDecoder
+    from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
     cfg = EagleConfig(
         hidden_size=64,
@@ -387,8 +387,8 @@ def test_eagle_decoder_target_quant_none_defaults_empty() -> None:
     """EagleDecoder._target_quant is '' when target_quant is not passed."""
     import mlx.nn as nn
 
-    from olmlx.engine.eagle.decoder import EagleDecoder
-    from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+    from applerum.engine.eagle.decoder import EagleDecoder
+    from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
 
     cfg = EagleConfig(
         hidden_size=64,
@@ -417,7 +417,7 @@ def test_eagle_decoder_target_quant_none_defaults_empty() -> None:
 
 def test_stats_summary_includes_target_quant() -> None:
     """SpecDecoderBase.stats_summary includes target_quant when set."""
-    from olmlx.engine.spec_decoder_base import SpecDecoderBase
+    from applerum.engine.spec_decoder_base import SpecDecoderBase
 
     class _ConcreteDecoder(SpecDecoderBase):
         def __init__(self) -> None:
@@ -442,7 +442,7 @@ def test_stats_summary_includes_target_quant() -> None:
 
 def test_stats_summary_target_quant_default_empty() -> None:
     """stats_summary target_quant is empty string by default."""
-    from olmlx.engine.spec_decoder_base import SpecDecoderBase
+    from applerum.engine.spec_decoder_base import SpecDecoderBase
 
     class _ConcreteDecoder(SpecDecoderBase):
         def __init__(self) -> None:

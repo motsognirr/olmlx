@@ -1,4 +1,6 @@
-# olmlx
+# applerum
+
+> applerum was previously named **olmlx**. The package, the `applerum` command, the `APPLERUM_` environment variables and the `~/.applerum` data directory all carry the new name.
 
 Drop-in Ollama API replacement powered by Apple's [MLX](https://github.com/ml-explore/mlx) framework. Get faster inference on Mac M-series hardware while using any tool that speaks the Ollama REST API.
 
@@ -16,55 +18,55 @@ Requires Apple Silicon — the MLX backend is arm64-only.
 
 ```bash
 # With uv (recommended) — installs an isolated tool, Python handled for you
-uv tool install olmlx
+uv tool install applerum
 
 # ...or with pipx
-pipx install olmlx
+pipx install applerum
 
 # Start the server
-olmlx
+applerum
 ```
 
-Upgrade later with `uv tool upgrade olmlx` (or `pipx upgrade olmlx`).
+Upgrade later with `uv tool upgrade applerum` (or `pipx upgrade applerum`).
 
 To install the latest unreleased version straight from git instead:
 
 ```bash
-uv tool install git+https://github.com/motsognirr/olmlx.git
+uv tool install git+https://github.com/motsognirr/applerum.git
 ```
 
-On first run, `~/.olmlx/models.json` is created with example model mappings.
+On first run, `~/.applerum/models.json` is created with example model mappings.
 
 ### Option 2: From source
 
 ```bash
-git clone <repo-url> && cd olmlx
+git clone <repo-url> && cd applerum
 uv sync --no-editable
-uv run olmlx
+uv run applerum
 ```
 
 The server starts on `http://localhost:11434` — the same default port as Ollama.
 
 ### Optional extras
 
-Text-to-speech (`/v1/audio/speech`, `olmlx chat --voice`) ships in the `audio`
+Text-to-speech (`/v1/audio/speech`, `applerum chat --voice`) ships in the `audio`
 extra; the `voice` extra adds microphone capture on top.
 
 Kokoro's English text processing also needs the spaCy `en_core_web_sm` model,
 which is **not on PyPI** (spaCy distributes its models as GitHub-release
 wheels), so it is not pulled in automatically. Because `uv tool` / `pipx`
 installs are isolated, the model has to go **into the same environment** as
-olmlx — a bare `python -m spacy download` would target the wrong interpreter.
+applerum — a bare `python -m spacy download` would target the wrong interpreter.
 Install it alongside the extra:
 
 ```bash
-# uv — install the extra and the spaCy model into olmlx's isolated tool env
-uv tool install "olmlx[audio]" \
+# uv — install the extra and the spaCy model into applerum's isolated tool env
+uv tool install "applerum[audio]" \
   --with "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
 
 # ...or with pipx — install the extra, then inject the model into its venv
-pipx install "olmlx[audio]"
-pipx inject olmlx "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+pipx install "applerum[audio]"
+pipx inject applerum "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
 ```
 
 Swap `audio` for `voice` to also get push-to-talk mic capture. Source installs
@@ -72,48 +74,48 @@ Swap `audio` for `voice` to also get push-to-talk mic capture. Source installs
 first `/v1/audio/speech` request fails with a spaCy load error.
 
 Text-to-image (`/v1/images/generations`, via [mflux](https://github.com/mflux-community/mflux))
-ships in the `image` extra: `uv tool install "olmlx[image]"`, `pipx install
-"olmlx[image]"`, or `uv sync --extra image` from source. See
+ships in the `image` extra: `uv tool install "applerum[image]"`, `pipx install
+"applerum[image]"`, or `uv sync --extra image` from source. See
 [Image Generation](#image-generation).
 
 ## CLI
 
 ```bash
-olmlx                        # Start the server (default)
-olmlx serve                  # Start the server (explicit)
-olmlx chat <model>           # Interactive terminal chat with MCP tool support
-olmlx models list            # List locally downloaded models
-olmlx models pull <name>     # Download a model
-olmlx models show <name>     # Show model details
-olmlx models delete <name>   # Delete a local model
-olmlx models search <query>  # Search for models by name (fuzzy matching)
-olmlx flash prepare <model>  # Prepare a model for flash inference
-olmlx flash info <model>     # Show flash preparation status
-olmlx bench run [--model M]  # Run benchmark scenarios
-olmlx bench compare <a> <b>  # Compare two benchmark runs
-olmlx bench list             # List past benchmark runs
-olmlx config show            # Show current configuration
-olmlx service install        # Install as launchd service
-olmlx service status         # Check service status
-olmlx service uninstall      # Remove the service
+applerum                        # Start the server (default)
+applerum serve                  # Start the server (explicit)
+applerum chat <model>           # Interactive terminal chat with MCP tool support
+applerum models list            # List locally downloaded models
+applerum models pull <name>     # Download a model
+applerum models show <name>     # Show model details
+applerum models delete <name>   # Delete a local model
+applerum models search <query>  # Search for models by name (fuzzy matching)
+applerum flash prepare <model>  # Prepare a model for flash inference
+applerum flash info <model>     # Show flash preparation status
+applerum bench run [--model M]  # Run benchmark scenarios
+applerum bench compare <a> <b>  # Compare two benchmark runs
+applerum bench list             # List past benchmark runs
+applerum config show            # Show current configuration
+applerum service install        # Install as launchd service
+applerum service status         # Check service status
+applerum service uninstall      # Remove the service
 ```
 
 ## Terminal Chat
 
-`olmlx chat` provides an interactive terminal chat that runs inference directly in-process — no server needed. It supports MCP tool servers for agent-style workflows where the model can call external tools.
+`applerum chat` provides an interactive terminal chat that runs inference directly in-process — no server needed. It supports MCP tool servers for agent-style workflows where the model can call external tools.
 
 ```bash
 # Basic chat
-olmlx chat qwen3:8b
+applerum chat qwen3:8b
 
 # With a system prompt
-olmlx chat qwen3:8b --system "You are a helpful coding assistant"
+applerum chat qwen3:8b --system "You are a helpful coding assistant"
 
-# With MCP tools (reads ~/.olmlx/mcp.json by default)
-olmlx chat qwen3:8b --mcp-config path/to/mcp.json
+# With MCP tools (reads ~/.applerum/mcp.json by default)
+applerum chat qwen3:8b --mcp-config path/to/mcp.json
 
 # Disable thinking or MCP
-olmlx chat qwen3:8b --no-thinking --no-mcp
+applerum chat qwen3:8b --no-thinking --no-mcp
 ```
 
 ### Slash commands
@@ -131,7 +133,7 @@ Multiline input is supported with a trailing `\`.
 
 ### MCP tool servers
 
-Configure MCP servers in `~/.olmlx/mcp.json` using the same format as Claude Desktop:
+Configure MCP servers in `~/.applerum/mcp.json` using the same format as Claude Desktop:
 
 ```json
 {
@@ -155,20 +157,20 @@ Skills are markdown files that provide specialized instructions the model can lo
 
 ```bash
 # Create the skills directory and copy the examples
-mkdir -p ~/.olmlx/skills
-cp examples/skills/*.md ~/.olmlx/skills/
+mkdir -p ~/.applerum/skills
+cp examples/skills/*.md ~/.applerum/skills/
 
 # Chat with skills enabled (default)
-olmlx chat qwen3:8b
+applerum chat qwen3:8b
 
 # List loaded skills in chat
 /skills
 
 # Disable skills
-olmlx chat qwen3:8b --no-skills
+applerum chat qwen3:8b --no-skills
 
 # Use a custom skills directory
-olmlx chat qwen3:8b --skills-dir /path/to/skills
+applerum chat qwen3:8b --skills-dir /path/to/skills
 ```
 
 Skill files use a simple frontmatter format:
@@ -198,20 +200,20 @@ The `name` field is required; `description` is optional but recommended — it's
 
 ```bash
 # Install as a launchd service — starts on login, restarts on crash
-olmlx service install
+applerum service install
 
 # Check status
-olmlx service status
+applerum service status
 
 # Remove the service
-olmlx service uninstall
+applerum service uninstall
 ```
 
-The service writes logs to `~/.olmlx/olmlx.log`.
+The service writes logs to `~/.applerum/applerum.log`.
 
 ## Model Configuration
 
-Edit `~/.olmlx/models.json` to map Ollama-style model names to HuggingFace repos. MLX-format models from [mlx-community](https://huggingface.co/mlx-community) work best:
+Edit `~/.applerum/models.json` to map Ollama-style model names to HuggingFace repos. MLX-format models from [mlx-community](https://huggingface.co/mlx-community) work best:
 
 ```json
 {
@@ -285,7 +287,7 @@ print(response["message"]["content"])
 
 ## Vision-Language Models
 
-olmlx supports vision-language models (VLMs) that can process images alongside text. VLMs are automatically detected and loaded using mlx-vlm.
+applerum supports vision-language models (VLMs) that can process images alongside text. VLMs are automatically detected and loaded using mlx-vlm.
 
 ### Using a VLM
 
@@ -305,7 +307,7 @@ Note: images should be raw base64 without a `data:image/...;base64,` prefix.
 
 ### VLM Model Configuration
 
-Add VLM mappings to `~/.olmlx/models.json`:
+Add VLM mappings to `~/.applerum/models.json`:
 
 ```json
 {
@@ -317,15 +319,15 @@ VLMs are automatically detected by inspecting `config.json` for vision-related k
 
 ## Image Generation
 
-olmlx serves text-to-image on the OpenAI-compatible `/v1/images/generations`
+applerum serves text-to-image on the OpenAI-compatible `/v1/images/generations`
 endpoint via mflux (requires the `image` extra). Supported models are
 **Qwen-Image-2.1** (`Qwen/Qwen-Image-2.1`, 7.1B DiT + Qwen3-VL text encoder) and
 **Qwen-Image** (`Qwen/Qwen-Image-2512`, 20B MMDiT).
 
-Image models are never auto-detected — declare them in `~/.olmlx/models.json`
+Image models are never auto-detected — declare them in `~/.applerum/models.json`
 with `"type": "image"`; the `hf_path` must be the exact repo id. Like every other
-model, the weights are stored in `OLMLX_MODELS_DIR` (default `~/.olmlx/models`):
-`olmlx models pull qwen-image:2.1` (or `/api/pull`) downloads them ahead of time,
+model, the weights are stored in `APPLERUM_MODELS_DIR` (default `~/.applerum/models`):
+`applerum models pull qwen-image:2.1` (or `/api/pull`) downloads them ahead of time,
 otherwise the first request downloads them. They show up in `/api/tags` with
 `family: "image"`. `image_quantize` (3/4/5/6/8) quantizes the diffusion
 transformer on load (the text encoder stays bf16):
@@ -345,9 +347,9 @@ curl http://localhost:11434/v1/images/generations -d '{
 }' | jq -r '.data[0].b64_json' | base64 -d > out.png
 ```
 
-Request fields: `prompt` (max `OLMLX_IMAGE_MAX_PROMPT_CHARS`, default 8192), `size` (`WxH`, multiples of 16, max
-`OLMLX_IMAGE_MAX_DIMENSION`), `output_format` (`png`/`jpeg`/`webp`), plus the
-olmlx extensions `seed`, `steps`, `guidance` and `negative_prompt` (unset
+Request fields: `prompt` (max `APPLERUM_IMAGE_MAX_PROMPT_CHARS`, default 8192), `size` (`WxH`, multiples of 16, max
+`APPLERUM_IMAGE_MAX_DIMENSION`), `output_format` (`png`/`jpeg`/`webp`), plus the
+applerum extensions `seed`, `steps`, `guidance` and `negative_prompt` (unset
 `steps`/`guidance` use each model's defaults: 40 / 1.0 for Qwen-Image-2.1,
 4 / 4.0 for Qwen-Image). `negative_prompt` only takes effect with classifier-free
 guidance, i.e. `guidance` > 1 — Qwen-Image-2.1's default of 1.0 ignores it, so
@@ -355,10 +357,10 @@ pass e.g. `"guidance": 4.0` alongside it. Only `n: 1` and `response_format: "b64
 supported; the response echoes the `seed` used. Closing the connection cancels
 the generation at the next diffusion step.
 
-Image models take a `OLMLX_MAX_LOADED_MODELS` slot like any other model (expect
+Image models take a `APPLERUM_MAX_LOADED_MODELS` slot like any other model (expect
 ~20–25 GB resident for Qwen-Image-2.1 at `image_quantize: 8`), and a
 high-step 1024px generation holds the inference lock for minutes. Requests
-queued behind it give up after `OLMLX_INFERENCE_QUEUE_TIMEOUT` (default 300 s);
+queued behind it give up after `APPLERUM_INFERENCE_QUEUE_TIMEOUT` (default 300 s);
 raise it, or set a per-model `inference_queue_timeout`, if that bites.
 
 ## API Endpoints
@@ -414,99 +416,99 @@ This endpoint allows using the server as a backend for tools that speak the Anth
 
 ## Configuration
 
-All settings can be overridden with `OLMLX_`-prefixed environment variables or a `.env` file in the project root:
+All settings can be overridden with `APPLERUM_`-prefixed environment variables or a `.env` file in the project root:
 
 | Variable | Default | Description |
 |---|---|---|
-| `OLMLX_HOST` | `127.0.0.1` | Bind address (loopback by default; set `0.0.0.0` to expose on the LAN — see below) |
-| `OLMLX_PORT` | `11434` | Port |
-| `OLMLX_MODELS_DIR` | `~/.olmlx/models` | Where downloaded models are stored |
-| `OLMLX_MODELS_CONFIG` | `~/.olmlx/models.json` | Path to model mapping file |
-| `OLMLX_DEFAULT_KEEP_ALIVE` | `5m` | How long idle models stay loaded (`0` = unload immediately, `-1` = never unload) |
-| `OLMLX_MAX_LOADED_MODELS` | `1` | Max models loaded concurrently (LRU eviction when exceeded) |
-| `OLMLX_MEMORY_LIMIT_FRACTION` | `0.75` | Max fraction of system RAM for Metal GPU memory (0–1). Models exceeding this are rejected to prevent OOM crashes |
-| `OLMLX_MODEL_LOAD_TIMEOUT` | `None` | Timeout in seconds for model loading (no timeout by default) |
-| `OLMLX_LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
-| `OLMLX_PROMPT_CACHE` | `true` | Enable KV cache reuse across requests for faster inference |
-| `OLMLX_PROMPT_CACHE_MAX_TOKENS` | `32768` | Invalidate the KV cache after a conversation exceeds this many tokens. Use a very large value to effectively disable |
-| `OLMLX_MAX_TOKENS_LIMIT` | `131072` | Maximum tokens allowed per request |
-| `OLMLX_CORS_ORIGINS` | `http://localhost:*`, `http://127.0.0.1:*` | Allowed CORS origins |
-| `OLMLX_SPECULATIVE` | `false` | Enable speculative decoding with a draft model (also `--speculative` on `olmlx serve`) |
-| `OLMLX_SPECULATIVE_DRAFT_MODEL` | `None` | HuggingFace path of the draft model (also `--speculative-draft-model`) |
-| `OLMLX_SPECULATIVE_TOKENS` | `4` | Candidate tokens generated per verification step (also `--speculative-tokens`) |
-| `OLMLX_SPECULATIVE_CACHE_SLOTS` | `2` | Cross-request KV snapshots kept per model so each agent turn prefills only the new suffix (`classic`/`pld` only). `0` disables (fresh prefill every turn). Each slot is a full target (+draft) KV snapshot — keep small. Hybrid models also keep one system-prompt snapshot outside these slots. |
-| `OLMLX_KV_CACHE_QUANT` | `None` | KV cache quantization: `turboquant:4` (~3.9x), `turboquant:2` (~7.5x), `spectral:4` (~5.9x), `spectral:2`, `spectral-qa:{2,4}` (attention-aware calibration), `shard:{2,4,8}` (asymmetric K/V + sink/window), or `kvarn:k4v2` / `kvarn:{2,4}` (variance-normalized, per-K/V bits) (also `--kv-cache-quant`) |
-| `OLMLX_KV_EVICTION` | `None` | StreamingLLM sink+window KV eviction `'<sink>:<window>'` (e.g. `4:512`, #505): pure full-attention models keep the first `sink` attention-sink tokens plus a rotating `window` and drop the middle, bounding KV memory and letting the server serve prompts past the nominal context window. Applies to the single-instance non-batched text paths (#755): requests that keep plain decoding get the bounded cache — including a speculative model's grammar/media requests, where speculation is disabled for that request — while requests that speculate, distributed and VLM models, and hybrid/SWA layouts keep the default unbounded cache. KV quant takes precedence when both are set (also per-model `kv_eviction` in models.json) |
+| `APPLERUM_HOST` | `127.0.0.1` | Bind address (loopback by default; set `0.0.0.0` to expose on the LAN — see below) |
+| `APPLERUM_PORT` | `11434` | Port |
+| `APPLERUM_MODELS_DIR` | `~/.applerum/models` | Where downloaded models are stored |
+| `APPLERUM_MODELS_CONFIG` | `~/.applerum/models.json` | Path to model mapping file |
+| `APPLERUM_DEFAULT_KEEP_ALIVE` | `5m` | How long idle models stay loaded (`0` = unload immediately, `-1` = never unload) |
+| `APPLERUM_MAX_LOADED_MODELS` | `1` | Max models loaded concurrently (LRU eviction when exceeded) |
+| `APPLERUM_MEMORY_LIMIT_FRACTION` | `0.75` | Max fraction of system RAM for Metal GPU memory (0–1). Models exceeding this are rejected to prevent OOM crashes |
+| `APPLERUM_MODEL_LOAD_TIMEOUT` | `None` | Timeout in seconds for model loading (no timeout by default) |
+| `APPLERUM_LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
+| `APPLERUM_PROMPT_CACHE` | `true` | Enable KV cache reuse across requests for faster inference |
+| `APPLERUM_PROMPT_CACHE_MAX_TOKENS` | `32768` | Invalidate the KV cache after a conversation exceeds this many tokens. Use a very large value to effectively disable |
+| `APPLERUM_MAX_TOKENS_LIMIT` | `131072` | Maximum tokens allowed per request |
+| `APPLERUM_CORS_ORIGINS` | `http://localhost:*`, `http://127.0.0.1:*` | Allowed CORS origins |
+| `APPLERUM_SPECULATIVE` | `false` | Enable speculative decoding with a draft model (also `--speculative` on `applerum serve`) |
+| `APPLERUM_SPECULATIVE_DRAFT_MODEL` | `None` | HuggingFace path of the draft model (also `--speculative-draft-model`) |
+| `APPLERUM_SPECULATIVE_TOKENS` | `4` | Candidate tokens generated per verification step (also `--speculative-tokens`) |
+| `APPLERUM_SPECULATIVE_CACHE_SLOTS` | `2` | Cross-request KV snapshots kept per model so each agent turn prefills only the new suffix (`classic`/`pld` only). `0` disables (fresh prefill every turn). Each slot is a full target (+draft) KV snapshot — keep small. Hybrid models also keep one system-prompt snapshot outside these slots. |
+| `APPLERUM_KV_CACHE_QUANT` | `None` | KV cache quantization: `turboquant:4` (~3.9x), `turboquant:2` (~7.5x), `spectral:4` (~5.9x), `spectral:2`, `spectral-qa:{2,4}` (attention-aware calibration), `shard:{2,4,8}` (asymmetric K/V + sink/window), or `kvarn:k4v2` / `kvarn:{2,4}` (variance-normalized, per-K/V bits) (also `--kv-cache-quant`) |
+| `APPLERUM_KV_EVICTION` | `None` | StreamingLLM sink+window KV eviction `'<sink>:<window>'` (e.g. `4:512`, #505): pure full-attention models keep the first `sink` attention-sink tokens plus a rotating `window` and drop the middle, bounding KV memory and letting the server serve prompts past the nominal context window. Applies to the single-instance non-batched text paths (#755): requests that keep plain decoding get the bounded cache — including a speculative model's grammar/media requests, where speculation is disabled for that request — while requests that speculate, distributed and VLM models, and hybrid/SWA layouts keep the default unbounded cache. KV quant takes precedence when both are set (also per-model `kv_eviction` in models.json) |
 
 ### Flash inference settings
 
-Primary user-facing knobs (most users only need `OLMLX_FLASH`):
+Primary user-facing knobs (most users only need `APPLERUM_FLASH`):
 
 | Variable | Default | Description |
 |---|---|---|
-| `OLMLX_FLASH` | `false` | Enable LLM in a Flash inference (also `--flash` on `olmlx serve`) |
-| `OLMLX_FLASH_SPARSITY_THRESHOLD` | `0.5` | Activation sparsity threshold (0-1] |
-| `OLMLX_FLASH_MIN_ACTIVE_NEURONS` | `128` | Minimum active neurons per layer |
-| `OLMLX_FLASH_MAX_ACTIVE_NEURONS` | *(unset)* | Cap on active neurons per layer |
-| `OLMLX_FLASH_MEMORY_BUDGET_FRACTION` | *(unset)* | Fraction of system RAM Flash may use for its neuron cache |
+| `APPLERUM_FLASH` | `false` | Enable LLM in a Flash inference (also `--flash` on `applerum serve`) |
+| `APPLERUM_FLASH_SPARSITY_THRESHOLD` | `0.5` | Activation sparsity threshold (0-1] |
+| `APPLERUM_FLASH_MIN_ACTIVE_NEURONS` | `128` | Minimum active neurons per layer |
+| `APPLERUM_FLASH_MAX_ACTIVE_NEURONS` | *(unset)* | Cap on active neurons per layer |
+| `APPLERUM_FLASH_MEMORY_BUDGET_FRACTION` | *(unset)* | Fraction of system RAM Flash may use for its neuron cache |
 
 Advanced tuning (rarely needed; left under the experimental prefix):
 
 | Variable | Default | Description |
 |---|---|---|
-| `OLMLX_EXPERIMENTAL_FLASH_WINDOW_SIZE` | `5` | Rolling-window steps used by the active-neuron policy |
-| `OLMLX_EXPERIMENTAL_FLASH_IO_THREADS` | `32` | I/O threads for SSD weight loading |
-| `OLMLX_EXPERIMENTAL_FLASH_CACHE_BUDGET_NEURONS` | `1024` | Budget for cached neurons in memory |
-| `OLMLX_EXPERIMENTAL_FLASH_BYPASS_OS_CACHE` | `false` | `O_DIRECT`/`F_NOCACHE` reads (skip page cache) |
-| `OLMLX_EXPERIMENTAL_FLASH_PREALLOCATED_BUFFER` | `false` | Use a single preallocated read buffer per worker |
-| `OLMLX_FLASH_SPECULATIVE` | `false` | Enable speculative decoding with draft model (requires Flash) |
-| `OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL` | `None` | Draft model name or HuggingFace path |
-| `OLMLX_FLASH_SPECULATIVE_TOKENS` | `4` | Candidate tokens per speculative step |
-| `OLMLX_FLASH_PREFETCH` | `false` | Enable speculative neuron prefetching |
+| `APPLERUM_EXPERIMENTAL_FLASH_WINDOW_SIZE` | `5` | Rolling-window steps used by the active-neuron policy |
+| `APPLERUM_EXPERIMENTAL_FLASH_IO_THREADS` | `32` | I/O threads for SSD weight loading |
+| `APPLERUM_EXPERIMENTAL_FLASH_CACHE_BUDGET_NEURONS` | `1024` | Budget for cached neurons in memory |
+| `APPLERUM_EXPERIMENTAL_FLASH_BYPASS_OS_CACHE` | `false` | `O_DIRECT`/`F_NOCACHE` reads (skip page cache) |
+| `APPLERUM_EXPERIMENTAL_FLASH_PREALLOCATED_BUFFER` | `false` | Use a single preallocated read buffer per worker |
+| `APPLERUM_FLASH_SPECULATIVE` | `false` | Enable speculative decoding with draft model (requires Flash) |
+| `APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL` | `None` | Draft model name or HuggingFace path |
+| `APPLERUM_FLASH_SPECULATIVE_TOKENS` | `4` | Candidate tokens per speculative step |
+| `APPLERUM_FLASH_PREFETCH` | `false` | Enable speculative neuron prefetching |
 
 ### Flash-MoE settings
 
 | Variable | Default | Description |
 |---|---|---|
-| `OLMLX_FLASH_MOE` | `false` | Enable Flash-MoE expert offloading for MoE models |
-| `OLMLX_FLASH_MOE_CACHE_BUDGET_EXPERTS` | `48` | Experts cached per layer (LRU eviction) |
-| `OLMLX_FLASH_MOE_IO_THREADS` | `32` | I/O threads for expert loading |
+| `APPLERUM_FLASH_MOE` | `false` | Enable Flash-MoE expert offloading for MoE models |
+| `APPLERUM_FLASH_MOE_CACHE_BUDGET_EXPERTS` | `48` | Experts cached per layer (LRU eviction) |
+| `APPLERUM_FLASH_MOE_IO_THREADS` | `32` | I/O threads for expert loading |
 
-The legacy names `OLMLX_EXPERIMENTAL_FLASH_MOE*` are no longer honored — the server emits a warning and ignores them. Use the `OLMLX_FLASH_MOE*` names above.
+The legacy names `APPLERUM_EXPERIMENTAL_FLASH_MOE*` are no longer honored — the server emits a warning and ignores them. Use the `APPLERUM_FLASH_MOE*` names above.
 
 ### Distributed inference settings (experimental)
 
 | Variable | Default | Description |
 |---|---|---|
-| `OLMLX_DISTRIBUTED` | `false` | Enable distributed inference |
-| `OLMLX_DISTRIBUTED_HOSTFILE` | `~/.olmlx/hostfile.json` | Path to hostfile with hosts and model |
-| `OLMLX_DISTRIBUTED_BACKEND` | `ring` | MLX distributed backend (tensor parallelism only; `pipeline` strategy removed) |
-| `OLMLX_DISTRIBUTED_PORT` | `32323` | Base port for ring backend (increments per rank) |
-| `OLMLX_DISTRIBUTED_SIDEBAND_PORT` | `32400` | TCP port for coordinator↔worker sideband |
-| `OLMLX_DISTRIBUTED_SECRET` | *(empty)* | Shared secret for worker authentication |
-| `OLMLX_DISTRIBUTED_REMOTE_WORKING_DIR` | *(empty)* | Working directory on remote workers |
-| `OLMLX_DISTRIBUTED_REMOTE_PYTHON` | `python` | Python command on remote workers |
+| `APPLERUM_DISTRIBUTED` | `false` | Enable distributed inference |
+| `APPLERUM_DISTRIBUTED_HOSTFILE` | `~/.applerum/hostfile.json` | Path to hostfile with hosts and model |
+| `APPLERUM_DISTRIBUTED_BACKEND` | `ring` | MLX distributed backend (tensor parallelism only; `pipeline` strategy removed) |
+| `APPLERUM_DISTRIBUTED_PORT` | `32323` | Base port for ring backend (increments per rank) |
+| `APPLERUM_DISTRIBUTED_SIDEBAND_PORT` | `32400` | TCP port for coordinator↔worker sideband |
+| `APPLERUM_DISTRIBUTED_SECRET` | *(empty)* | Shared secret for worker authentication |
+| `APPLERUM_DISTRIBUTED_REMOTE_WORKING_DIR` | *(empty)* | Working directory on remote workers |
+| `APPLERUM_DISTRIBUTED_REMOTE_PYTHON` | `python` | Python command on remote workers |
 
 ## Speculative Decoding
 
 Speculative decoding pairs a small *draft* model with a larger *target* model: the draft proposes several tokens autoregressively, and the target verifies them in a single forward pass. When most drafts are accepted you get multiple tokens per target step, which lowers latency. Verification is performed with greedy argmax against the target's logits — so for `temperature=0` requests the output is bit-identical to plain greedy decoding. With `temperature > 0`, output quality is preserved but the token stream is no longer drawn from the target's sampled distribution, so individual completions can differ from a non-speculative run with the same seed.
 
 ```bash
-OLMLX_SPECULATIVE=true \
-OLMLX_SPECULATIVE_DRAFT_MODEL=mlx-community/Qwen3-0.6B-4bit \
-olmlx serve
+APPLERUM_SPECULATIVE=true \
+APPLERUM_SPECULATIVE_DRAFT_MODEL=mlx-community/Qwen3-0.6B-4bit \
+applerum serve
 ```
 
 Or, equivalently, with CLI flags:
 
 ```bash
-olmlx serve \
+applerum serve \
   --speculative \
   --speculative-draft-model mlx-community/Qwen3-0.6B-4bit \
   --speculative-tokens 4
 ```
 
-You can also pin per-model defaults in `~/.olmlx/models.json`:
+You can also pin per-model defaults in `~/.applerum/models.json`:
 
 ```json
 {
@@ -536,22 +538,22 @@ Real-world speedup typically lands between **1.4x and 2x** on Apple Silicon for 
 - Prompts are highly stochastic / high-temperature — acceptance drops and overhead dominates.
 - You're using vision-language models that don't expose `.language_model` (most VLMs work, but a few do not).
 
-### Migration from `OLMLX_EXPERIMENTAL_SPECULATIVE_*`
+### Migration from `APPLERUM_EXPERIMENTAL_SPECULATIVE_*`
 
-The settings have been promoted out of `experimental`. The new env vars are `OLMLX_SPECULATIVE`, `OLMLX_SPECULATIVE_DRAFT_MODEL`, and `OLMLX_SPECULATIVE_TOKENS`. The legacy `OLMLX_EXPERIMENTAL_SPECULATIVE*` names are still honoured for one release: their values are forwarded to the new settings (the new names win when both are set) and a deprecation warning is logged at startup. Per-model `models.json` entries that previously placed these keys under `"experimental": {...}` now go at the top level — loading an old config raises a clear migration error pointing at the new location.
+The settings have been promoted out of `experimental`. The new env vars are `APPLERUM_SPECULATIVE`, `APPLERUM_SPECULATIVE_DRAFT_MODEL`, and `APPLERUM_SPECULATIVE_TOKENS`. The legacy `APPLERUM_EXPERIMENTAL_SPECULATIVE*` names are still honoured for one release: their values are forwarded to the new settings (the new names win when both are set) and a deprecation warning is logged at startup. Per-model `models.json` entries that previously placed these keys under `"experimental": {...}` now go at the top level — loading an old config raises a clear migration error pointing at the new location.
 
-**Important — also rename the keys in your `.env`.** pydantic-settings reads the project's `.env` file to populate `Settings`; if your `.env` still has the old `OLMLX_EXPERIMENTAL_SPECULATIVE*` names, the deprecation banner and per-field forwarder honour them too. Rename the keys in `.env` to the new names; the legacy names are scanned and forwarded for one release only.
+**Important — also rename the keys in your `.env`.** pydantic-settings reads the project's `.env` file to populate `Settings`; if your `.env` still has the old `APPLERUM_EXPERIMENTAL_SPECULATIVE*` names, the deprecation banner and per-field forwarder honour them too. Rename the keys in `.env` to the new names; the legacy names are scanned and forwarded for one release only.
 
-**Important — `.env` opt-outs during the deprecation window.** The legacy env-var forwarder cannot distinguish "field was never set" from "field was explicitly written to its schema default in `.env`" (e.g. `OLMLX_SPECULATIVE=false`). If you have an explicit-default `.env` opt-out **and** the old `OLMLX_EXPERIMENTAL_SPECULATIVE*` still set in your shell, the legacy value will silently overwrite the `.env` value — and speculative will be re-enabled despite your `.env` saying otherwise. Two ways to avoid this surprise:
+**Important — `.env` opt-outs during the deprecation window.** The legacy env-var forwarder cannot distinguish "field was never set" from "field was explicitly written to its schema default in `.env`" (e.g. `APPLERUM_SPECULATIVE=false`). If you have an explicit-default `.env` opt-out **and** the old `APPLERUM_EXPERIMENTAL_SPECULATIVE*` still set in your shell, the legacy value will silently overwrite the `.env` value — and speculative will be re-enabled despite your `.env` saying otherwise. Two ways to avoid this surprise:
 
-- Remove the legacy `OLMLX_EXPERIMENTAL_SPECULATIVE*` exports from your shell profile before upgrading.
+- Remove the legacy `APPLERUM_EXPERIMENTAL_SPECULATIVE*` exports from your shell profile before upgrading.
 - Watch the startup logs for `Forwarding legacy …` warnings — they fire per-field whenever the forwarder applies a value, so you can spot an unwanted override immediately.
 
 **Behaviour change — Settings now validate on assignment.** As part of this change, `Settings` runs Pydantic validators on every programmatic field assignment (not just the speculative ones). Code that previously did `settings.port = 0` to test error handling will now raise `ValidationError` instead of silently accepting the bad value. This is intentional — invalid settings should never be reachable — but it is a behaviour change for anyone who was monkey-patching settings in tests or tools.
 
 ## LLM in a Flash
 
-Run models larger than available GPU memory by keeping only active neurons in RAM and loading the rest from SSD on demand. The primary user-facing knobs (`OLMLX_FLASH*`) are stable; only advanced tuning (speculative-prefetch, window size, I/O thread count, etc.) remains under the `OLMLX_EXPERIMENTAL_*` prefix.
+Run models larger than available GPU memory by keeping only active neurons in RAM and loading the rest from SSD on demand. The primary user-facing knobs (`APPLERUM_FLASH*`) are stable; only advanced tuning (speculative-prefetch, window size, I/O thread count, etc.) remains under the `APPLERUM_EXPERIMENTAL_*` prefix.
 
 ### Setup
 
@@ -562,46 +564,46 @@ Run models larger than available GPU memory by keeping only active neurons in RA
 #    same as the model itself (you keep both the original safetensors
 #    and the bundled .flashweights — the original still hosts attention
 #    weights at load time).
-olmlx flash prepare mlx-community/Qwen2.5-32B-Instruct-4bit
+applerum flash prepare mlx-community/Qwen2.5-32B-Instruct-4bit
 
 # 2. Check preparation status
-olmlx flash info mlx-community/Qwen2.5-32B-Instruct-4bit
+applerum flash info mlx-community/Qwen2.5-32B-Instruct-4bit
 
 # 3. Start with flash enabled
-olmlx serve --flash
-# (or: OLMLX_FLASH=true olmlx serve)
+applerum serve --flash
+# (or: APPLERUM_FLASH=true applerum serve)
 ```
 
 ### Supported architectures
 
-Flash dense (sparse FFN with SSD-backed neurons) is validated on Qwen3-family text models today (`Qwen3`, `Qwen3-Coder`, and the hybrid linear-attention variants `Qwen3.5` / `Qwen3-Coder-Next` text towers). Architectures with non-standard FFN shapes (gated MoE, vision encoders, hybrid Mamba blocks) may need adapter work. For Mixture-of-Experts targets use Flash-MoE instead — it routes through a separate code path (`OLMLX_FLASH_MOE=true`).
+Flash dense (sparse FFN with SSD-backed neurons) is validated on Qwen3-family text models today (`Qwen3`, `Qwen3-Coder`, and the hybrid linear-attention variants `Qwen3.5` / `Qwen3-Coder-Next` text towers). Architectures with non-standard FFN shapes (gated MoE, vision encoders, hybrid Mamba blocks) may need adapter work. For Mixture-of-Experts targets use Flash-MoE instead — it routes through a separate code path (`APPLERUM_FLASH_MOE=true`).
 
 ### Tuning the sparsity threshold
 
-`OLMLX_FLASH_SPARSITY_THRESHOLD` (default `0.5`) controls how aggressively neurons are pruned per step. Lower values keep more neurons resident (faster, more RAM), higher values load fewer (slower, less RAM). The trained sparsity predictor outputs a per-neuron activation score; only the top-K above this threshold are loaded for the current token. `OLMLX_FLASH_MIN_ACTIVE_NEURONS` and `OLMLX_FLASH_MAX_ACTIVE_NEURONS` clamp the floor and ceiling so that even a very confident predictor cannot starve a layer or thrash the SSD.
+`APPLERUM_FLASH_SPARSITY_THRESHOLD` (default `0.5`) controls how aggressively neurons are pruned per step. Lower values keep more neurons resident (faster, more RAM), higher values load fewer (slower, less RAM). The trained sparsity predictor outputs a per-neuron activation score; only the top-K above this threshold are loaded for the current token. `APPLERUM_FLASH_MIN_ACTIVE_NEURONS` and `APPLERUM_FLASH_MAX_ACTIVE_NEURONS` clamp the floor and ceiling so that even a very confident predictor cannot starve a layer or thrash the SSD.
 
 ### Speculative decoding
 
 Combine flash with a small draft model for faster token generation:
 
 ```bash
-OLMLX_FLASH=true \
-OLMLX_FLASH_SPECULATIVE=true \
-OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL=mlx-community/Qwen2.5-0.5B-Instruct-4bit \
-olmlx serve
+APPLERUM_FLASH=true \
+APPLERUM_FLASH_SPECULATIVE=true \
+APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL=mlx-community/Qwen2.5-0.5B-Instruct-4bit \
+applerum serve
 ```
 
 Or with CLI flags:
 
 ```bash
-olmlx serve \
+applerum serve \
   --flash \
   --flash-speculative \
   --flash-speculative-draft-model mlx-community/Qwen2.5-0.5B-Instruct-4bit \
   --flash-speculative-tokens 4
 ```
 
-You can also pin per-model defaults in `~/.olmlx/models.json`:
+You can also pin per-model defaults in `~/.applerum/models.json`:
 
 ```json
 {
@@ -618,7 +620,7 @@ The draft model generates candidate tokens in-memory, then the flash model verif
 
 ### Neuron prefetching
 
-Prefetching predicts and pre-loads neuron weights from SSD before they are needed, hiding I/O latency during Flash inference. It is gated on `OLMLX_FLASH_PREFETCH=true` (or `--flash-prefetch` on `olmlx serve`) and provides two complementary paths:
+Prefetching predicts and pre-loads neuron weights from SSD before they are needed, hiding I/O latency during Flash inference. It is gated on `APPLERUM_FLASH_PREFETCH=true` (or `--flash-prefetch` on `applerum serve`) and provides two complementary paths:
 
 | Configuration | Prefetch path(s) active | How it works |
 |---|---|---|
@@ -627,41 +629,41 @@ Prefetching predicts and pre-loads neuron weights from SSD before they are neede
 | Dense, no speculative | — (no Flash, no prefetch) | Standard in-memory inference; prefetch is a Flash-only feature |
 | Dense + speculative | — (no Flash, no prefetch) | Standard speculative decoding without SSD neuron prefetch |
 
-`LookaheadBank` opt-in: when `OLMLX_FLASH_PREFETCH=true` is set during `olmlx flash prepare`, dedicated cross-layer predictors are trained for Path A (otherwise falls back to reusing the layer L+1 sparsity predictor).
+`LookaheadBank` opt-in: when `APPLERUM_FLASH_PREFETCH=true` is set during `applerum flash prepare`, dedicated cross-layer predictors are trained for Path A (otherwise falls back to reusing the layer L+1 sparsity predictor).
 
 The four prefetch tuning knobs remain under the experimental prefix:
 
 | Variable | Default | Description |
 |---|---|---|
-| `OLMLX_EXPERIMENTAL_FLASH_PREFETCH_CONFIDENCE_THRESHOLD` | `0.3` | Minimum predictor confidence for prefetching |
-| `OLMLX_EXPERIMENTAL_FLASH_PREFETCH_MIN_NEURONS` | `64` | Minimum neurons per prefetch batch |
-| `OLMLX_EXPERIMENTAL_FLASH_PREFETCH_MAX_NEURONS` | *(unset)* | Maximum neurons per prefetch batch |
-| `OLMLX_EXPERIMENTAL_FLASH_PREFETCH_IO_THREADS` | `16` | I/O threads for prefetch loading |
+| `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_CONFIDENCE_THRESHOLD` | `0.3` | Minimum predictor confidence for prefetching |
+| `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_MIN_NEURONS` | `64` | Minimum neurons per prefetch batch |
+| `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_MAX_NEURONS` | *(unset)* | Maximum neurons per prefetch batch |
+| `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH_IO_THREADS` | `16` | I/O threads for prefetch loading |
 
-### Migration from `OLMLX_EXPERIMENTAL_FLASH_*`
+### Migration from `APPLERUM_EXPERIMENTAL_FLASH_*`
 
 Flash inference's primary knobs have been promoted out of `experimental`. Rename:
 
 | Old | New |
 |---|---|
-| `OLMLX_EXPERIMENTAL_FLASH` | `OLMLX_FLASH` |
-| `OLMLX_EXPERIMENTAL_FLASH_SPARSITY_THRESHOLD` | `OLMLX_FLASH_SPARSITY_THRESHOLD` |
-| `OLMLX_EXPERIMENTAL_FLASH_MIN_ACTIVE_NEURONS` | `OLMLX_FLASH_MIN_ACTIVE_NEURONS` |
-| `OLMLX_EXPERIMENTAL_FLASH_MAX_ACTIVE_NEURONS` | `OLMLX_FLASH_MAX_ACTIVE_NEURONS` |
-| `OLMLX_EXPERIMENTAL_FLASH_MEMORY_BUDGET_FRACTION` | `OLMLX_FLASH_MEMORY_BUDGET_FRACTION` |
-| `OLMLX_EXPERIMENTAL_FLASH_PREFETCH` | `OLMLX_FLASH_PREFETCH` |
-| `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE` | `OLMLX_FLASH_SPECULATIVE` |
-| `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL` | `OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL` |
-| `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS` | `OLMLX_FLASH_SPECULATIVE_TOKENS` |
+| `APPLERUM_EXPERIMENTAL_FLASH` | `APPLERUM_FLASH` |
+| `APPLERUM_EXPERIMENTAL_FLASH_SPARSITY_THRESHOLD` | `APPLERUM_FLASH_SPARSITY_THRESHOLD` |
+| `APPLERUM_EXPERIMENTAL_FLASH_MIN_ACTIVE_NEURONS` | `APPLERUM_FLASH_MIN_ACTIVE_NEURONS` |
+| `APPLERUM_EXPERIMENTAL_FLASH_MAX_ACTIVE_NEURONS` | `APPLERUM_FLASH_MAX_ACTIVE_NEURONS` |
+| `APPLERUM_EXPERIMENTAL_FLASH_MEMORY_BUDGET_FRACTION` | `APPLERUM_FLASH_MEMORY_BUDGET_FRACTION` |
+| `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH` | `APPLERUM_FLASH_PREFETCH` |
+| `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE` | `APPLERUM_FLASH_SPECULATIVE` |
+| `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL` | `APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL` |
+| `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS` | `APPLERUM_FLASH_SPECULATIVE_TOKENS` |
 
-The legacy names for all nine fields above are **no longer honored** — the server emits a warning and ignores them. Use the new `OLMLX_FLASH*` names listed in the table above. Per-model `models.json` entries that previously placed these keys under `"experimental": {...}` now go at the top level — loading an old config raises a clear migration error pointing at the new location. Only the advanced tuning fields (`OLMLX_EXPERIMENTAL_FLASH_WINDOW_SIZE`, `..._IO_THREADS`, `..._CACHE_BUDGET_NEURONS`, `..._BYPASS_OS_CACHE`, `..._PREALLOCATED_BUFFER`, `..._PREFETCH_CONFIDENCE_THRESHOLD`, `..._PREFETCH_MIN_NEURONS`, `..._PREFETCH_MAX_NEURONS`, `..._PREFETCH_IO_THREADS`) remain under the experimental prefix. The Flash-MoE primary knobs were promoted too — use `OLMLX_FLASH_MOE*` (see above); their legacy `OLMLX_EXPERIMENTAL_FLASH_MOE*` names are no longer honored.
+The legacy names for all nine fields above are **no longer honored** — the server emits a warning and ignores them. Use the new `APPLERUM_FLASH*` names listed in the table above. Per-model `models.json` entries that previously placed these keys under `"experimental": {...}` now go at the top level — loading an old config raises a clear migration error pointing at the new location. Only the advanced tuning fields (`APPLERUM_EXPERIMENTAL_FLASH_WINDOW_SIZE`, `..._IO_THREADS`, `..._CACHE_BUDGET_NEURONS`, `..._BYPASS_OS_CACHE`, `..._PREALLOCATED_BUFFER`, `..._PREFETCH_CONFIDENCE_THRESHOLD`, `..._PREFETCH_MIN_NEURONS`, `..._PREFETCH_MAX_NEURONS`, `..._PREFETCH_IO_THREADS`) remain under the experimental prefix. The Flash-MoE primary knobs were promoted too — use `APPLERUM_FLASH_MOE*` (see above); their legacy `APPLERUM_EXPERIMENTAL_FLASH_MOE*` names are no longer honored.
 
 ### Flash-MoE
 
 For Mixture-of-Experts models (DeepSeek-V3, Kimi-K2.5, Qwen3-MoE incl. Qwen3-235B-A22B, Qwen3-Next MoE, MiniMax, gpt-oss), Flash-MoE keeps only the router in RAM and loads routed experts from SSD on demand:
 
 ```bash
-OLMLX_FLASH_MOE=true olmlx serve
+APPLERUM_FLASH_MOE=true applerum serve
 ```
 
 ### TurboQuant KV cache
@@ -670,47 +672,47 @@ Compress the KV cache ~4-8x using TurboQuant quantization, enabling longer conte
 
 ```bash
 # 4-bit (~3.9x compression)
-OLMLX_KV_CACHE_QUANT=turboquant:4
+APPLERUM_KV_CACHE_QUANT=turboquant:4
 
 # 2-bit (~7.5x compression, lower quality)
-OLMLX_KV_CACHE_QUANT=turboquant:2
+APPLERUM_KV_CACHE_QUANT=turboquant:2
 ```
 
 **SpectralQuant** improves on TurboQuant with data-driven eigenvector rotations and non-uniform bit allocation (~19% better compression, +2.6pp cosine similarity). Requires one-time calibration:
 
 ```bash
 # Calibrate the model (one-time)
-olmlx spectral prepare <model>
+applerum spectral prepare <model>
 
 # Use spectral quant
-OLMLX_KV_CACHE_QUANT=spectral:4
+APPLERUM_KV_CACHE_QUANT=spectral:4
 ```
 
-**Attention-aware SpectralQuant** (`spectral-qa`, issue #749, after NOVA-KV) calibrates the key side to minimize error in the attention products q·k instead of key reconstruction error: calibration also captures each layer's query statistics, and the key basis and bit split are chosen to spend bits where queries look (falling back to the plain spectral calibration per layer when nothing beats it). Same runtime codec and memory footprint as `spectral`; it reads its own `spectral_qa/` calibration, so both can coexist for A/B runs (`olmlx bench` has `spectral-qa-{2,4}` scenarios). On Qwen3-0.6B / 4B it cuts held-out attention-logit error to ~0.35x at 2 bits and ~0.8–0.9x at 4 bits; on Qwen3-4B `spectral-qa:2` stays coherent where `spectral:2` does not.
+**Attention-aware SpectralQuant** (`spectral-qa`, issue #749, after NOVA-KV) calibrates the key side to minimize error in the attention products q·k instead of key reconstruction error: calibration also captures each layer's query statistics, and the key basis and bit split are chosen to spend bits where queries look (falling back to the plain spectral calibration per layer when nothing beats it). Same runtime codec and memory footprint as `spectral`; it reads its own `spectral_qa/` calibration, so both can coexist for A/B runs (`applerum bench` has `spectral-qa-{2,4}` scenarios). On Qwen3-0.6B / 4B it cuts held-out attention-logit error to ~0.35x at 2 bits and ~0.8–0.9x at 4 bits; on Qwen3-4B `spectral-qa:2` stays coherent where `spectral:2` does not.
 
 ```bash
-olmlx spectral prepare <model> --objective attention --avg-bits 2
-OLMLX_KV_CACHE_QUANT=spectral-qa:2
+applerum spectral prepare <model> --objective attention --avg-bits 2
+APPLERUM_KV_CACHE_QUANT=spectral-qa:2
 ```
 
 **Shard** (issue #377, ref [krish1905/shard](https://github.com/krish1905/shard)) treats K and V asymmetrically: keys are de-RoPE'd into a per-head PCA basis with rank truncation, values get a Hadamard rotation + product vector quantization, and the first 4 (sink) + last 64 (window) tokens stay uncompressed. The compressed middle is dequantized on read, so this is a memory-capacity win (longer context in the same RAM), not a speed win. Requires one-time calibration:
 
 ```bash
 # Calibrate the model (one-time)
-olmlx shard prepare <model>
+applerum shard prepare <model>
 
 # Use shard quant (2, 4, or 8 bits)
-OLMLX_KV_CACHE_QUANT=shard:4
+APPLERUM_KV_CACHE_QUANT=shard:4
 ```
 
 **KVarN** (issue #748, modeled on Huawei CSL's KVarN) applies a randomized Hadamard rotation, normalizes each tile to zero mean / unit variance before Lloyd-Max quantization, and stores a per-tile scale chosen so each token's magnitude survives quantization exactly. Keys and values take independent widths. No calibration:
 
 ```bash
 # 4-bit keys, 2-bit values (~4.6x at head_dim 128): near 4-bit quality
-OLMLX_KV_CACHE_QUANT=kvarn:k4v2
+APPLERUM_KV_CACHE_QUANT=kvarn:k4v2
 
 # Symmetric: kvarn:4 (~3.6x) or kvarn:2 (~6.4x)
-OLMLX_KV_CACHE_QUANT=kvarn:2
+APPLERUM_KV_CACHE_QUANT=kvarn:2
 ```
 
 Note: TurboQuant, SpectralQuant, Shard, and KVarN are incompatible with disk cache offload.
@@ -723,9 +725,9 @@ Run models across multiple Apple Silicon machines connected via network (Thunder
 
 ### Setup
 
-1. **Both machines** need olmlx installed and the same model downloaded:
+1. **Both machines** need applerum installed and the same model downloaded:
    ```bash
-   cd ~/Documents/olmlx_distributed
+   cd ~/Documents/applerum_distributed
    git clone <repo-url> . && uv sync --no-editable
    ```
 
@@ -735,7 +737,7 @@ Run models across multiple Apple Silicon machines connected via network (Thunder
    ssh-keyscan -H worker-ip >> ~/.ssh/known_hosts
    ```
 
-3. **Create a hostfile** on the coordinator at `~/.olmlx/hostfile.json`:
+3. **Create a hostfile** on the coordinator at `~/.applerum/hostfile.json`:
    ```json
    {
      "hosts": ["10.0.1.1", "10.0.1.2"],
@@ -746,19 +748,19 @@ Run models across multiple Apple Silicon machines connected via network (Thunder
 
 4. **Configure** the coordinator with a `.env` file or environment variables:
    ```bash
-   OLMLX_DISTRIBUTED=true
-   OLMLX_DISTRIBUTED_HOSTFILE=~/.olmlx/hostfile.json
-   OLMLX_DISTRIBUTED_BACKEND=ring
-   OLMLX_DISTRIBUTED_PORT=32323
-   OLMLX_DISTRIBUTED_SIDEBAND_PORT=32400
-   OLMLX_DISTRIBUTED_REMOTE_WORKING_DIR=~/Documents/olmlx_distributed
-   OLMLX_DISTRIBUTED_REMOTE_PYTHON=.venv/bin/python
-   OLMLX_HOST=0.0.0.0
+   APPLERUM_DISTRIBUTED=true
+   APPLERUM_DISTRIBUTED_HOSTFILE=~/.applerum/hostfile.json
+   APPLERUM_DISTRIBUTED_BACKEND=ring
+   APPLERUM_DISTRIBUTED_PORT=32323
+   APPLERUM_DISTRIBUTED_SIDEBAND_PORT=32400
+   APPLERUM_DISTRIBUTED_REMOTE_WORKING_DIR=~/Documents/applerum_distributed
+   APPLERUM_DISTRIBUTED_REMOTE_PYTHON=.venv/bin/python
+   APPLERUM_HOST=0.0.0.0
    ```
 
 5. **Start the server** on the coordinator only — workers are launched automatically via SSH:
    ```bash
-   .venv/bin/python -m olmlx serve
+   .venv/bin/python -m applerum serve
    ```
 
 6. **Send requests** using the model from the hostfile:
@@ -780,7 +782,7 @@ Run models across multiple Apple Silicon machines connected via network (Thunder
 
 ### Combining with Flash inference
 
-Flash and distributed can be used together for dense (non-MoE) models. Attention is distributed across ranks while each rank loads active MLP neurons from its local SSD. Each machine must independently run `olmlx flash prepare <model>`. Enable with `OLMLX_FLASH=true` alongside distributed settings. See [DISTRIBUTED.md](DISTRIBUTED.md) for details.
+Flash and distributed can be used together for dense (non-MoE) models. Attention is distributed across ranks while each rank loads active MLP neurons from its local SSD. Each machine must independently run `applerum flash prepare <model>`. Enable with `APPLERUM_FLASH=true` alongside distributed settings. See [DISTRIBUTED.md](DISTRIBUTED.md) for details.
 
 ### Limitations
 
@@ -808,7 +810,7 @@ Key internals:
 
 When you see `Model 'X' not found`, the model name isn't recognized. Fix it by:
 
-1. **Add a mapping** to `~/.olmlx/models.json`:
+1. **Add a mapping** to `~/.applerum/models.json`:
    ```json
    {
      "my-model:latest": "mlx-community/Model-Repo-Name"
@@ -825,18 +827,18 @@ When you see `Model 'X' not found`, the model name isn't recognized. Fix it by:
 
 ### Metal GPU crashes / out of memory
 
-If a model is too large for your system, olmlx will reject it at load time with a clear error message (HTTP 507) instead of crashing. The server checks Metal GPU memory usage after loading and compares it against `OLMLX_MEMORY_LIMIT_FRACTION` (default: 75% of system RAM).
+If a model is too large for your system, applerum will reject it at load time with a clear error message (HTTP 507) instead of crashing. The server checks Metal GPU memory usage after loading and compares it against `APPLERUM_MEMORY_LIMIT_FRACTION` (default: 75% of system RAM).
 
 If you still experience crashes or want to adjust the threshold:
 
 1. **Use a smaller model** — try 4-bit quantized models instead of 8-bit or 16-bit
-2. **Increase the limit** — set `OLMLX_MEMORY_LIMIT_FRACTION=0.85` if you have headroom
+2. **Increase the limit** — set `APPLERUM_MEMORY_LIMIT_FRACTION=0.85` if you have headroom
 3. **Free memory** — close other GPU-heavy apps (video editors, 3D apps)
-4. **Check logs** — if running as a service, view `~/.olmlx/olmlx.log`
+4. **Check logs** — if running as a service, view `~/.applerum/applerum.log`
 
 ### Model won't unload / memory pressure
 
-Models stay loaded based on `OLMLX_DEFAULT_KEEP_ALIVE`:
+Models stay loaded based on `APPLERUM_DEFAULT_KEEP_ALIVE`:
 
 - `5m` (default) — unload after 5 minutes idle
 - `0` — unload immediately after use
@@ -869,7 +871,7 @@ Tool calling requires:
 2. Tools passed in the request
 3. A chat template that supports tools
 
-If the template doesn't support tools, olmlx falls back to injecting tool descriptions into the system message.
+If the template doesn't support tools, applerum falls back to injecting tool descriptions into the system message.
 
 ## Model Compatibility
 

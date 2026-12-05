@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from olmlx.proxy_tuning_pipeline.eval_schema import (
+from applerum.proxy_tuning_pipeline.eval_schema import (
     EvalPrompt,
     load_eval_prompts,
 )
@@ -28,7 +28,7 @@ def test_load_eval_prompts_parses_jsonl(tmp_path):
             "messages": [
                 {
                     "role": "user",
-                    "content": "Add a config flag following olmlx conventions.",
+                    "content": "Add a config flag following applerum conventions.",
                 }
             ],
         },
@@ -96,7 +96,7 @@ def test_load_eval_prompts_skips_blank_lines(tmp_path):
 # Stage-3: generate_one tests
 # ---------------------------------------------------------------------------
 
-from olmlx.proxy_tuning_pipeline.eval_driver import generate_one  # noqa: E402
+from applerum.proxy_tuning_pipeline.eval_driver import generate_one  # noqa: E402
 
 
 class _FakeTok:
@@ -152,7 +152,7 @@ def test_generate_one_empty_on_immediate_eos():
 # Stage-3: ProxyEvalJudge tests
 # ---------------------------------------------------------------------------
 
-from olmlx.proxy_tuning_pipeline.eval_judge import ProxyEvalJudge  # noqa: E402
+from applerum.proxy_tuning_pipeline.eval_judge import ProxyEvalJudge  # noqa: E402
 
 
 class _FakeGen:
@@ -200,8 +200,8 @@ def test_judge_raises_on_unparseable():
         judge.score(prompt="p", completion="c")
 
 
-from olmlx.proxy_tuning_pipeline.eval import aggregate, ship_decision, run_eval  # noqa: E402
-from olmlx.proxy_tuning_pipeline.eval_schema import EvalScore  # noqa: E402
+from applerum.proxy_tuning_pipeline.eval import aggregate, ship_decision, run_eval  # noqa: E402
+from applerum.proxy_tuning_pipeline.eval_schema import EvalScore  # noqa: E402
 
 
 def _score(alpha, conv, coh, pid="p"):
@@ -277,7 +277,9 @@ def test_run_eval_orchestration_with_fakes(tmp_path, monkeypatch):
             alpha = float(completion.split("@")[1])
             return (5 if alpha > 0 else 3, 5, "r")
 
-    monkeypatch.setattr("olmlx.proxy_tuning_pipeline.eval.generate_one", fake_generate)
+    monkeypatch.setattr(
+        "applerum.proxy_tuning_pipeline.eval.generate_one", fake_generate
+    )
 
     out_path = tmp_path / "results.json"
     report = run_eval(
@@ -318,7 +320,9 @@ def test_run_eval_skips_failing_prompt(tmp_path, monkeypatch):
                 raise RuntimeError("judge transient failure")
             return (5, 5, "ok")
 
-    monkeypatch.setattr("olmlx.proxy_tuning_pipeline.eval.generate_one", fake_generate)
+    monkeypatch.setattr(
+        "applerum.proxy_tuning_pipeline.eval.generate_one", fake_generate
+    )
 
     out_path = tmp_path / "results.json"
     # Only alpha 0.0 and 1.0; the "bad" prompt fails in both, "good" succeeds in both.

@@ -12,7 +12,7 @@ class TestSpeculativeStreamBase:
 
     @pytest.fixture()
     def shared_decoder(self):
-        from olmlx.engine.speculative import SpeculativeDecoder
+        from applerum.engine.speculative import SpeculativeDecoder
 
         vocab_size, hidden_size = 32, 16
         draft = MockModel(vocab_size, hidden_size)
@@ -28,7 +28,7 @@ class TestSpeculativeStreamBase:
         )
 
     def test_stream_yields_tokens(self, shared_decoder):
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         cancel = threading.Event()
         responses = list(
@@ -43,7 +43,7 @@ class TestSpeculativeStreamBase:
             assert hasattr(resp, "token")
 
     def test_stream_respects_max_tokens(self, shared_decoder):
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         cancel = threading.Event()
         responses = list(
@@ -55,14 +55,16 @@ class TestSpeculativeStreamBase:
         assert len(responses) <= 8
 
     def test_async_stream_importable(self):
-        from olmlx.engine.speculative_stream import async_speculative_stream
+        from applerum.engine.speculative_stream import async_speculative_stream
 
         assert callable(async_speculative_stream)
 
     def test_flash_module_reexports(self):
         """Flash speculative_stream module should re-export from base."""
-        from olmlx.engine.speculative_stream import speculative_stream_generate as base
-        from olmlx.engine.flash.speculative_stream import (
+        from applerum.engine.speculative_stream import (
+            speculative_stream_generate as base,
+        )
+        from applerum.engine.flash.speculative_stream import (
             speculative_stream_generate as flash,
         )
 
@@ -125,7 +127,7 @@ class TestSpecialTokenTextStripping:
             return "".join(parts)
 
     def test_streamed_text_omits_eos_special_token(self):
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         decoder = self._StubDecoder([1, 2, 3, 99])
         tok = self._MockTokenizer()
@@ -157,7 +159,7 @@ class TestSpecialTokenTextStripping:
 
     def test_streamed_text_omits_eos_when_first_token_is_eos(self):
         """Edge case: prefill returns EOS as the very first token."""
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         decoder = self._StubDecoder([99])
         tok = self._MockTokenizer()
@@ -195,7 +197,7 @@ class TestMultipleEosIds:
             return (accepted, n) if accepted else ([0], 1)
 
     def test_stops_on_secondary_eos_id(self):
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         decoder = self._StubDecoder([1, 2, 98, 5, 6, 99])
         responses = list(
@@ -211,7 +213,7 @@ class TestMultipleEosIds:
         assert responses[-1].finish_reason == "stop"
 
     def test_first_token_secondary_eos_stops(self):
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         decoder = self._StubDecoder([98, 5, 6])
         responses = list(
@@ -226,7 +228,7 @@ class TestMultipleEosIds:
         assert [r.token for r in responses] == [98]
 
     def test_tokenizer_eos_ids_union(self):
-        from olmlx.engine.speculative_stream import tokenizer_eos_ids
+        from applerum.engine.speculative_stream import tokenizer_eos_ids
 
         class _Tok:
             eos_token_id = 1
@@ -235,7 +237,7 @@ class TestMultipleEosIds:
         assert tokenizer_eos_ids(_Tok()) == frozenset({1, 106})
 
     def test_tokenizer_eos_ids_single_only(self):
-        from olmlx.engine.speculative_stream import tokenizer_eos_ids
+        from applerum.engine.speculative_stream import tokenizer_eos_ids
 
         class _Tok:
             eos_token_id = 7
@@ -248,7 +250,7 @@ class TestMultipleEosIds:
         ``[1, 106]``) to the raw HF tokenizer as ``stopping_criteria`` — the
         HF tokenizer itself has no ``eos_token_ids``. Speculative VLM targets
         pass that raw tokenizer, so the criteria must be folded in."""
-        from olmlx.engine.speculative_stream import tokenizer_eos_ids
+        from applerum.engine.speculative_stream import tokenizer_eos_ids
 
         class _Criteria:
             eos_token_ids = [1, 106]
@@ -261,7 +263,7 @@ class TestMultipleEosIds:
         assert tokenizer_eos_ids(_HFTok()) == frozenset({1, 106, 107})
 
     def test_tokenizer_eos_ids_list_valued_eos_token_id(self):
-        from olmlx.engine.speculative_stream import tokenizer_eos_ids
+        from applerum.engine.speculative_stream import tokenizer_eos_ids
 
         class _Tok:
             eos_token_id = [1, 106]
@@ -271,7 +273,7 @@ class TestMultipleEosIds:
     def test_tokenizer_eos_ids_numpy_ints(self):
         import numpy as np
 
-        from olmlx.engine.speculative_stream import tokenizer_eos_ids
+        from applerum.engine.speculative_stream import tokenizer_eos_ids
 
         class _Tok:
             eos_token_id = np.int64(1)
@@ -282,7 +284,7 @@ class TestMultipleEosIds:
         assert all(type(t) is int for t in ids)
 
     def test_tokenizer_eos_ids_list_valued_stopping_criteria(self):
-        from olmlx.engine.speculative_stream import tokenizer_eos_ids
+        from applerum.engine.speculative_stream import tokenizer_eos_ids
 
         class _Tok:
             eos_token_id = 1
@@ -291,7 +293,7 @@ class TestMultipleEosIds:
         assert tokenizer_eos_ids(_Tok()) == frozenset({1, 106})
 
     async def test_async_stream_uses_all_eos_ids(self):
-        from olmlx.engine.speculative_stream import async_speculative_stream
+        from applerum.engine.speculative_stream import async_speculative_stream
 
         class _Tok:
             eos_token_id = 99
@@ -341,7 +343,7 @@ class TestSpeculativeStreamTiming:
     def _run(self, monkeypatch, max_tokens):
         from types import SimpleNamespace
 
-        from olmlx.engine import speculative_stream as ss
+        from applerum.engine import speculative_stream as ss
 
         clock = SimpleNamespace(t=0.0)
         monkeypatch.setattr(ss, "time", SimpleNamespace(perf_counter=lambda: clock.t))
@@ -363,8 +365,8 @@ class TestSpeculativeStreamTiming:
         assert last.generation_tps == pytest.approx(9 / 0.4)
 
     def test_server_durations_match_true_prefill_and_decode(self, monkeypatch):
-        from olmlx.engine.inference import _derive_timing_stats
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine.inference import _derive_timing_stats
+        from applerum.utils.timing import TimingStats
 
         last = self._run(monkeypatch, max_tokens=9)[-1]
         stats = TimingStats(prompt_eval_count=1000, eval_count=last.generation_tokens)
@@ -385,9 +387,9 @@ class TestSpeculativeStreamTiming:
         equals the prefill sends _derive_timing_stats into its 50/50 split."""
         from types import SimpleNamespace
 
-        from olmlx.engine import speculative_stream as ss
-        from olmlx.engine.inference import _derive_timing_stats
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine import speculative_stream as ss
+        from applerum.engine.inference import _derive_timing_stats
+        from applerum.utils.timing import TimingStats
 
         clock = SimpleNamespace(t=0.0)
         monkeypatch.setattr(ss, "time", SimpleNamespace(perf_counter=lambda: clock.t))

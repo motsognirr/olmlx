@@ -78,7 +78,7 @@ jobs:
           # MCP tools here.
           claude_args: --max-turns 80 --allowedTools "Bash,Edit,Write,Read,Grep,Glob"
           prompt: |
-            You are the IMPLEMENTATION agent for the olmlx software factory.
+            You are the IMPLEMENTATION agent for the applerum software factory.
 
             Implement the APPROVED plan for issue #${{ github.event.issue.number }}.
 

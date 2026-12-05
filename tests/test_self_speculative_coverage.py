@@ -1,5 +1,5 @@
 """Regression coverage for the LayerSkip self-speculative decoder
-(``olmlx.engine.self_speculative.decoder``).
+(``applerum.engine.self_speculative.decoder``).
 
 The decoder uses the target model's own early layers as an
 autoregressive draft, then verifies with the full model. These tests
@@ -21,8 +21,8 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-import olmlx.engine.self_speculative.decoder as ssd
-from olmlx.engine.self_speculative.decoder import (
+import applerum.engine.self_speculative.decoder as ssd
+from applerum.engine.self_speculative.decoder import (
     SelfSpeculativeDecoder,
     _eval_cache,
     _find_module,

@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.registry."""
+"""Tests for applerum.engine.registry."""
 
 import json
 import os
@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from olmlx.engine.registry import (
+from applerum.engine.registry import (
     ModelConfig,
     ModelRegistry,
     ModelsConfigError,
@@ -45,7 +45,7 @@ class TestModelRegistry:
 
     def test_add_alias(self, registry, tmp_path, monkeypatch):
         monkeypatch.setattr(
-            "olmlx.engine.registry.settings.models_config",
+            "applerum.engine.registry.settings.models_config",
             tmp_path / "models.json",
         )
         registry._aliases_path = tmp_path / "aliases.json"
@@ -66,7 +66,9 @@ class TestModelRegistry:
 
     def test_remove_mapping(self, registry, tmp_path, monkeypatch):
         models_json = tmp_path / "models_rm.json"
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_json)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", models_json
+        )
         registry._aliases_path = tmp_path / "aliases.json"
         registry.add_mapping("removable", "org/removable-model")
         assert registry.resolve("removable").hf_path == "org/removable-model"
@@ -78,7 +80,9 @@ class TestModelRegistry:
         to `<name>:latest` in-memory so mutators (which normalize) can find it."""
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps({"foo": "org/foo-model"}))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert "foo:latest" in reg._mappings
@@ -89,7 +93,9 @@ class TestModelRegistry:
         disk, not leave a dangling entry pointing at a deleted directory."""
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps({"foo": "org/foo-model"}))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg._aliases_path = tmp_path / "aliases.json"
@@ -107,7 +113,9 @@ class TestModelRegistry:
         rather than create a duplicate `foo` + `foo:latest` pair."""
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps({"foo": "org/foo-old"}))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg._aliases_path = tmp_path / "aliases.json"
@@ -131,7 +139,9 @@ class TestModelRegistry:
                 }
             )
         )
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg._aliases_path = tmp_path / "aliases.json"
@@ -151,7 +161,9 @@ class TestModelRegistry:
         disk depending on which save ran last."""
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps({"foo": "org/foo-model"}))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -178,7 +190,9 @@ class TestModelRegistry:
         file order (matching resolve()), not whichever iterates last."""
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(entries))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg._aliases_path = tmp_path / "aliases.json"
@@ -200,14 +214,18 @@ class TestModelRegistry:
     def test_load_empty_config(self, tmp_path, monkeypatch):
         config_path = tmp_path / "models.json"
         # No file exists
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert reg._mappings == {}
 
     def test_add_mapping(self, registry, tmp_path, monkeypatch):
         models_json = tmp_path / "models2.json"
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_json)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", models_json
+        )
         registry.add_mapping("new-model", "org/new-model-MLX")
         assert registry.resolve("new-model").hf_path == "org/new-model-MLX"
         # Should be persisted
@@ -218,52 +236,54 @@ class TestModelRegistry:
 
     def test_add_mapping_idempotent(self, registry, tmp_path, monkeypatch):
         models_json = tmp_path / "models2.json"
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_json)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", models_json
+        )
         registry.add_mapping("qwen3", "Qwen/Qwen3-8B-MLX")
         # Should not raise, mapping already exists
 
     def test_validate_model_name_rejects_empty(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="empty"):
             validate_model_name("")
 
     def test_validate_model_name_rejects_whitespace_only(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="empty"):
             validate_model_name("   ")
 
     def test_validate_model_name_rejects_path_traversal(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="path traversal"):
             validate_model_name("../etc/passwd")
 
     def test_validate_model_name_rejects_embedded_path_traversal(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="path traversal"):
             validate_model_name("model/../secret")
 
     def test_validate_model_name_rejects_too_long(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="256"):
             validate_model_name("a" * 257)
 
     def test_validate_model_name_accepts_ollama_style(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         validate_model_name("qwen3:8b")  # should not raise
 
     def test_validate_model_name_accepts_hf_style(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         validate_model_name("Qwen/Qwen3-8B")  # should not raise
 
     def test_validate_model_name_accepts_256_chars(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         validate_model_name("a" * 256)  # should not raise
 
@@ -280,7 +300,7 @@ class TestModelRegistry:
             registry.add_mapping("", "org/model")
 
     def test_validate_model_name_rejects_absolute_path(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="path traversal"):
             validate_model_name("/etc/passwd")
@@ -322,25 +342,25 @@ class TestModelRegistry:
             registry.add_mapping("my-model", "../evil/path")
 
     def test_validate_model_name_rejects_null_bytes(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="null bytes"):
             validate_model_name("legit\x00evil")
 
     def test_validate_hf_path_rejects_null_bytes(self):
-        from olmlx.engine.registry import validate_hf_path
+        from applerum.engine.registry import validate_hf_path
 
         with pytest.raises(ValueError, match="null bytes"):
             validate_hf_path("org/model\x00evil")
 
     def test_validate_model_name_rejects_bare_dotdot(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         with pytest.raises(ValueError, match="path traversal"):
             validate_model_name("..")
 
     def test_validate_model_name_allows_double_dots_in_name(self):
-        from olmlx.engine.registry import validate_model_name
+        from applerum.engine.registry import validate_model_name
 
         validate_model_name("gpt2..medium")  # should not raise
 
@@ -377,7 +397,9 @@ class TestModelRegistrySearch:
         config = {f"model{i}:latest": f"org/model{i}" for i in range(20)}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         results = reg.search("model", max_results=3)
@@ -406,7 +428,9 @@ class TestAtomicWriteJson:
 
     def test_atomic_write_json_cleans_up_on_failure(self, tmp_path):
         target = tmp_path / "data.json"
-        with patch("olmlx.engine.registry.json.dump", side_effect=IOError("disk full")):
+        with patch(
+            "applerum.engine.registry.json.dump", side_effect=IOError("disk full")
+        ):
             with pytest.raises(IOError, match="disk full"):
                 _atomic_write_json({"a": 1}, target)
         assert not target.exists()
@@ -416,7 +440,9 @@ class TestAtomicWriteJson:
         target = tmp_path / "data.json"
         original = {"original": True}
         target.write_text(json.dumps(original))
-        with patch("olmlx.engine.registry.json.dump", side_effect=IOError("disk full")):
+        with patch(
+            "applerum.engine.registry.json.dump", side_effect=IOError("disk full")
+        ):
             with pytest.raises(IOError, match="disk full"):
                 _atomic_write_json({"new": True}, target)
         assert json.loads(target.read_text()) == original
@@ -721,8 +747,8 @@ class TestModelConfig:
     def test_resolved_flash_rejects_inverted_global_per_model_combo(self, monkeypatch):
         """resolved_flash() catches the cross-layer case: per-model min
         combined with global max produces an inverted range."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         # Set the global min below the global max first so the Settings
         # cross-field validator stays happy — the test exercises the
@@ -736,8 +762,8 @@ class TestModelConfig:
 
     def test_resolved_flash_falls_back_to_global(self, monkeypatch):
         """When per-model Flash fields are None, the global Settings are used."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         monkeypatch.setattr(_settings, "flash", True)
         monkeypatch.setattr(_settings, "flash_sparsity_threshold", 0.4)
@@ -750,8 +776,8 @@ class TestModelConfig:
 
     def test_resolved_flash_per_model_overrides_global(self, monkeypatch):
         """Per-model Flash fields take precedence over the global Settings."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         monkeypatch.setattr(_settings, "flash", False)
         monkeypatch.setattr(_settings, "flash_sparsity_threshold", 0.5)
@@ -766,8 +792,8 @@ class TestModelConfig:
 
     def test_resolved_kv_cache_quant_falls_back_to_global(self, monkeypatch):
         """When per-model kv_cache_quant is None, the global setting is used."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "turboquant:4")
         mc = ModelConfig(hf_path="org/model", kv_cache_quant=None)
@@ -775,8 +801,8 @@ class TestModelConfig:
 
     def test_resolved_kv_cache_quant_per_model_overrides_global(self, monkeypatch):
         """Per-model kv_cache_quant takes precedence over the global setting."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         monkeypatch.setattr(_settings, "kv_cache_quant", "turboquant:4")
         mc = ModelConfig(hf_path="org/model", kv_cache_quant="turboquant:2")
@@ -784,8 +810,8 @@ class TestModelConfig:
 
     def test_resolved_weight_quant_falls_back_to_global(self, monkeypatch):
         """When per-model weight_quant is None, the global setting is used."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         monkeypatch.setattr(_settings, "weight_quant", "hqq:4")
         mc = ModelConfig(hf_path="org/model", weight_quant=None)
@@ -793,8 +819,8 @@ class TestModelConfig:
 
     def test_resolved_weight_quant_per_model_overrides_global(self, monkeypatch):
         """Per-model weight_quant takes precedence over the global setting."""
-        from olmlx.config import settings as _settings
-        from olmlx.engine.registry import ModelConfig
+        from applerum.config import settings as _settings
+        from applerum.engine.registry import ModelConfig
 
         monkeypatch.setattr(_settings, "weight_quant", "hqq:4")
         mc = ModelConfig(hf_path="org/model", weight_quant="hqq:8")
@@ -879,7 +905,7 @@ class TestModelConfig:
         assert round_trip.prompt_cache is False
 
     def test_batching_default_none(self):
-        """``batching`` defaults to None (global OLMLX_BATCHING applies)."""
+        """``batching`` defaults to None (global APPLERUM_BATCHING applies)."""
         mc = ModelConfig.from_entry({"hf_path": "org/model"})
         assert mc.batching is None
 
@@ -909,7 +935,7 @@ class TestModelConfig:
         assert mc.to_entry() == "org/model"
 
     def test_moe_gate_up_fusion_default_none(self):
-        """Unset means the global OLMLX_MOE_GATE_UP_FUSION applies."""
+        """Unset means the global APPLERUM_MOE_GATE_UP_FUSION applies."""
         mc = ModelConfig.from_entry({"hf_path": "org/model"})
         assert mc.moe_gate_up_fusion is None
 
@@ -937,7 +963,7 @@ class TestModelConfig:
     def test_resolved_moe_gate_up_fusion_falls_back_to_global(
         self, monkeypatch, global_value
     ):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "moe_gate_up_fusion", global_value)
         mc = ModelConfig(hf_path="org/model")
@@ -947,7 +973,7 @@ class TestModelConfig:
     def test_resolved_moe_gate_up_fusion_per_model_overrides_global(
         self, monkeypatch, value
     ):
-        from olmlx.config import settings as _settings
+        from applerum.config import settings as _settings
 
         monkeypatch.setattr(_settings, "moe_gate_up_fusion", not value)
         mc = ModelConfig(hf_path="org/model", moe_gate_up_fusion=value)
@@ -1065,7 +1091,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert isinstance(reg._mappings["llama3:latest"], ModelConfig)
@@ -1081,7 +1109,9 @@ class TestRegistryModelConfig:
         config = {"qwen3:latest": "Qwen/Qwen3-8B-MLX"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         result = reg.resolve("qwen3")
@@ -1099,7 +1129,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         result = reg.resolve("qwen3")
@@ -1117,7 +1149,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         result = reg.resolve("qwen3")
@@ -1138,7 +1172,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert "qwen3:latest" not in reg._mappings
@@ -1149,7 +1185,9 @@ class TestRegistryModelConfig:
         """Direct HF paths return a ModelConfig with just hf_path."""
         config_path = tmp_path / "models.json"
         config_path.write_text("{}")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         result = reg.resolve("org/model-name")
@@ -1168,7 +1206,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         # Request without :latest tag — must still find the rich config
@@ -1189,7 +1229,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         # Trigger save by adding a new mapping
@@ -1206,7 +1248,9 @@ class TestRegistryModelConfig:
         """Models with no overrides are saved as plain strings for readability."""
         config_path = tmp_path / "models.json"
         config_path.write_text("{}")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg.add_mapping("simple", "org/simple-model")
@@ -1224,7 +1268,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         models = reg.list_models()
@@ -1234,7 +1280,9 @@ class TestRegistryModelConfig:
         """add_mapping() can accept a ModelConfig to store rich config."""
         config_path = tmp_path / "models.json"
         config_path.write_text("{}")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         mc = ModelConfig(
@@ -1257,7 +1305,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg._aliases_path = tmp_path / "aliases.json"
         reg.load()
@@ -1277,7 +1327,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg._aliases_path = tmp_path / "aliases.json"
         reg.load()
@@ -1299,7 +1351,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg._aliases_path = tmp_path / "aliases.json"
         reg.load()
@@ -1320,7 +1374,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg._aliases_path = tmp_path / "aliases.json"
         reg.load()
@@ -1364,7 +1420,7 @@ class TestRegistryModelConfig:
     def test_option_num_predict_above_token_limit_accepted(self, monkeypatch):
         """``max_tokens_limit`` caps client-supplied lengths only; an
         operator-set per-model default above it must not drop the entry."""
-        monkeypatch.setattr("olmlx.config.settings.max_tokens_limit", 1000)
+        monkeypatch.setattr("applerum.config.settings.max_tokens_limit", 1000)
         cfg = ModelConfig.from_entry(
             {"hf_path": "org/model", "options": {"num_predict": 1001}}
         )
@@ -1373,9 +1429,9 @@ class TestRegistryModelConfig:
     def test_request_num_predict_above_token_limit_still_rejected(self, monkeypatch):
         from pydantic import ValidationError
 
-        from olmlx.schemas.common import ModelOptions
+        from applerum.schemas.common import ModelOptions
 
-        monkeypatch.setattr("olmlx.config.settings.max_tokens_limit", 1000)
+        monkeypatch.setattr("applerum.config.settings.max_tokens_limit", 1000)
         with pytest.raises(ValidationError, match="exceeds configured limit"):
             ModelOptions(num_predict=1001)
 
@@ -1400,8 +1456,8 @@ class TestRegistryModelConfig:
         """``ModelOptions`` allows extras, which it never range-checks — every
         per-model option key must be a declared field or its bounds are
         silently skipped by ``_validate_options``."""
-        from olmlx.engine.registry import VALID_OPTION_KEYS
-        from olmlx.schemas.common import ModelOptions
+        from applerum.engine.registry import VALID_OPTION_KEYS
+        from applerum.schemas.common import ModelOptions
 
         assert VALID_OPTION_KEYS <= set(ModelOptions.model_fields)
 
@@ -1459,7 +1515,9 @@ class TestRegistryModelConfig:
         """add_mapping rejects model_config with mismatched hf_path."""
         config_path = tmp_path / "models.json"
         config_path.write_text("{}")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         mc = ModelConfig(hf_path="org/other-model")
@@ -1494,7 +1552,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert "good-model:latest" in reg._mappings
@@ -1510,7 +1570,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         mc = reg.resolve("Qwen/Qwen3-8B")
@@ -1524,7 +1586,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         # Add an alias "my-model:latest" → some other model
@@ -1547,7 +1611,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg._aliases_path = tmp_path / "aliases.json"
@@ -1587,7 +1653,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         # Call add_mapping without model_config (as store.py pull does)
@@ -1607,7 +1675,9 @@ class TestRegistryModelConfig:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert "broken:latest" in reg._raw_unrecognized
@@ -1631,7 +1701,9 @@ class TestCorruptedJsonFiles:
         """Corrupted models.json must raise — never silently clear the file."""
         config_path = tmp_path / "models.json"
         config_path.write_text("{invalid json content!!!")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         with pytest.raises(ModelsConfigError, match="Could not parse"):
             reg.load()
@@ -1642,7 +1714,9 @@ class TestCorruptedJsonFiles:
         """models.json that isn't a JSON object must raise without clobbering."""
         config_path = tmp_path / "models.json"
         config_path.write_text("[1, 2, 3]")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         with pytest.raises(ModelsConfigError, match="JSON object"):
             reg.load()
@@ -1654,7 +1728,9 @@ class TestCorruptedJsonFiles:
         config_path.write_text("{}")
         aliases_path = tmp_path / "aliases.json"
         aliases_path.write_text("not valid json [[[")
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert reg._aliases == {}
@@ -1671,7 +1747,9 @@ class TestCorruptedJsonFiles:
         config_path.write_text("{}")
         aliases_path = tmp_path / "aliases.json"
         aliases_path.write_text('["foo", "bar"]')
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         assert reg._aliases == {}
@@ -1689,7 +1767,9 @@ class TestCorruptedJsonFiles:
         config_path.write_text("{}")
         aliases_path = tmp_path / "aliases.json"
         aliases_path.write_text('{"a:latest": "b:latest"}')
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
 
         real_open = open
@@ -1718,7 +1798,9 @@ class TestExtraKeysPreserved:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         # Trigger save by adding a new mapping
@@ -1741,7 +1823,9 @@ class TestExtraKeysPreserved:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         # Re-point to a different quantization (no model_config supplied)
@@ -1764,7 +1848,9 @@ class TestExtraKeysPreserved:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1787,7 +1873,9 @@ class TestExtraKeysPreserved:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
         reg.add_mapping("trigger", "org/trigger-model")
@@ -1807,7 +1895,9 @@ class TestDiskMergeOnSave:
         config = {"modelA:latest": "org/model-a", "modelB:latest": "org/model-b"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1830,7 +1920,9 @@ class TestDiskMergeOnSave:
         config = {"mymodel:latest": {"hf_path": "org/my-model"}}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1865,7 +1957,9 @@ class TestDiskMergeOnSave:
         }
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1893,7 +1987,9 @@ class TestDiskMergeOnSave:
         config = {"mymodel:latest": "org/my-model"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1919,7 +2015,9 @@ class TestDiskMergeOnSave:
         config = {"modelA:latest": "org/model-a", "modelB:latest": "org/model-b"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg._aliases_path = tmp_path / "aliases.json"
         reg.load()
@@ -1935,7 +2033,9 @@ class TestDiskMergeOnSave:
         config = {"modelA:latest": "org/model-a"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1956,7 +2056,9 @@ class TestDiskMergeOnSave:
         config = {"modelA:latest": "org/model-a"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg.load()
 
@@ -1975,7 +2077,9 @@ class TestDiskMergeOnSave:
         config = {"modelA:latest": "org/model-a", "modelB:latest": "org/model-b"}
         config_path = tmp_path / "models.json"
         config_path.write_text(json.dumps(config))
-        monkeypatch.setattr("olmlx.engine.registry.settings.models_config", config_path)
+        monkeypatch.setattr(
+            "applerum.engine.registry.settings.models_config", config_path
+        )
         reg = ModelRegistry()
         reg._aliases_path = tmp_path / "aliases.json"
         reg.load()
@@ -1997,7 +2101,7 @@ class TestDiskMergeOnSave:
 class TestFlashPrefetchSpeculativePromotionRegistry:
     def test_promoted_keys_in_experimental_raise(self):
         import pytest
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         for key in (
             "flash_prefetch",
@@ -2018,7 +2122,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
                 )
 
     def test_prefetch_tuning_keys_still_allowed_in_experimental(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig.from_entry(
             {
@@ -2029,7 +2133,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
         assert mc.experimental == {"flash_prefetch_io_threads": 8}
 
     def test_promoted_fields_top_level_resolve(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig.from_entry(
             {
@@ -2050,7 +2154,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
         assert rf.flash_speculative_tokens == 5
 
     def test_to_entry_round_trips_promoted_fields(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         entry = {
             "hf_path": "Qwen/Qwen3-8B",
@@ -2063,21 +2167,21 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
 
     def test_flash_speculative_tokens_rejects_bool(self):
         import pytest
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         with pytest.raises(ValueError, match="flash_speculative_tokens"):
             ModelConfig(hf_path="Qwen/Qwen3-8B", flash_speculative_tokens=True)
 
     def test_flash_speculative_tokens_rejects_nonpositive(self):
         import pytest
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         with pytest.raises(ValueError, match="flash_speculative_tokens"):
             ModelConfig(hf_path="Qwen/Qwen3-8B", flash_speculative_tokens=0)
 
     def test_flash_speculative_draft_model_strips_whitespace(self):
         """ModelConfig.__post_init__ must store the stripped value, not the original."""
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig(
             hf_path="Qwen/Qwen3-8B",
@@ -2087,7 +2191,7 @@ class TestFlashPrefetchSpeculativePromotionRegistry:
 
     def test_flash_speculative_draft_model_from_entry_strips_whitespace(self):
         """from_entry round-trip preserves the stripped value."""
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig.from_entry(
             {

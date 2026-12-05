@@ -1,4 +1,4 @@
-from olmlx.engine.model_manager import LoadedModel, _is_cross_encoder_config
+from applerum.engine.model_manager import LoadedModel, _is_cross_encoder_config
 
 
 def test_is_cross_encoder_config_true_for_sequence_classification():

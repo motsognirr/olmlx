@@ -3,7 +3,7 @@ exactness against plain greedy decoding.
 
 Usage:
     uv run python scripts/dflash_acceptance_probe.py \
-        --target ~/.olmlx/models/mlx-community_Qwen3-0.6B-4bit \
+        --target ~/.applerum/models/mlx-community_Qwen3-0.6B-4bit \
         --draft /tmp/dflash-qwen3-0.6b-smoke \
         --max-tokens 200
 
@@ -24,9 +24,9 @@ import mlx.core as mx
 from mlx_lm import load
 from mlx_lm.models.cache import make_prompt_cache
 
-from olmlx.engine.dflash.decoder import DFlashDecoder
-from olmlx.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
-from olmlx.engine.speculative_loaders import _resolve_attention_causal
+from applerum.engine.dflash.decoder import DFlashDecoder
+from applerum.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
+from applerum.engine.speculative_loaders import _resolve_attention_causal
 
 PROMPTS = [
     "Explain how a transformer language model works in simple terms.",

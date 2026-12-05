@@ -10,14 +10,14 @@ import pytest
 
 class TestPromptCacheDispatch:
     def test_shard_method_dispatches_to_make_shard_cache(self):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         lm = MagicMock()
         lm.kv_cache_quant = "shard:4"
         lm.is_vlm = False
         lm.shard_calibration_dir = Path("/tmp/fake-shard")
         with patch(
-            "olmlx.engine.shardquant_cache.make_shard_cache",
+            "applerum.engine.shardquant_cache.make_shard_cache",
             return_value=["sentinel"],
         ) as mk:
             result = inference._make_prompt_cache_for_lm(lm)
@@ -28,13 +28,13 @@ class TestPromptCacheDispatch:
         )
 
     def test_spectral_dispatch_unchanged(self):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         lm = MagicMock()
         lm.kv_cache_quant = "spectral:4"
         lm.is_vlm = False
         with patch(
-            "olmlx.engine.spectralquant_cache.make_spectral_cache",
+            "applerum.engine.spectralquant_cache.make_spectral_cache",
             return_value=["spectral-sentinel"],
         ):
             assert inference._make_prompt_cache_for_lm(lm) == ["spectral-sentinel"]
@@ -42,8 +42,8 @@ class TestPromptCacheDispatch:
 
 class TestSerializableGuard:
     def test_shard_cache_blocks_disk_save(self):
-        from olmlx.engine.model_manager import _is_serializable_cache
-        from olmlx.engine.shardquant_cache import ShardKVCache
+        from applerum.engine.model_manager import _is_serializable_cache
+        from applerum.engine.shardquant_cache import ShardKVCache
 
         cache = ShardKVCache.__new__(ShardKVCache)  # isinstance check only
         assert _is_serializable_cache([cache]) is False
@@ -51,13 +51,13 @@ class TestSerializableGuard:
     def test_plain_cache_still_serializable(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.model_manager import _is_serializable_cache
+        from applerum.engine.model_manager import _is_serializable_cache
 
         assert _is_serializable_cache([KVCache()]) is True
 
 
 def _manager_with_store(tmp_path):
-    from olmlx.engine.model_manager import ModelManager
+    from applerum.engine.model_manager import ModelManager
 
     mgr = ModelManager.__new__(ModelManager)
     store = MagicMock()
@@ -73,12 +73,12 @@ class TestFindShardDir:
         assert mgr._find_shard_dir("m", "spectral:4") is None
 
     def test_missing_calibration_raises_with_command(self, tmp_path):
-        from olmlx.engine.model_manager import ShardCalibrationMissingError
+        from applerum.engine.model_manager import ShardCalibrationMissingError
 
         mgr = _manager_with_store(tmp_path)
         with pytest.raises(ShardCalibrationMissingError) as exc:
             mgr._find_shard_dir("org/model", "shard:4")
-        assert "olmlx shard prepare org/model" in str(exc.value)
+        assert "applerum shard prepare org/model" in str(exc.value)
 
     def test_found_when_calibration_exists(self, tmp_path):
         shard = tmp_path / "shard"
@@ -88,7 +88,7 @@ class TestFindShardDir:
         assert mgr._find_shard_dir("org/model", "shard:4") == shard
 
     def test_bits_mismatch_raises(self, tmp_path):
-        from olmlx.engine.model_manager import ShardCalibrationMissingError
+        from applerum.engine.model_manager import ShardCalibrationMissingError
 
         shard = tmp_path / "shard"
         shard.mkdir()
@@ -102,7 +102,7 @@ class TestFindShardDir:
         """Starlette resolves handlers by walking type(exc).__mro__, so the
         existing 400 handler for SpectralCalibrationMissingError catches the
         shard error too — no app.py change needed."""
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             ShardCalibrationMissingError,
             SpectralCalibrationMissingError,
         )
@@ -112,8 +112,8 @@ class TestFindShardDir:
 
 class TestCliShardPrepare:
     def test_shard_prepare_invokes_calibration(self, tmp_path):
-        from olmlx import cli
-        from olmlx.cli import models_cmd, prepare_cmd
+        from applerum import cli
+        from applerum.cli import models_cmd, prepare_cmd
 
         args = SimpleNamespace(
             model="org/model",
@@ -130,7 +130,7 @@ class TestCliShardPrepare:
             patch.object(models_cmd, "_create_store", return_value=store),
             patch.object(prepare_cmd, "_configure_logging"),
             patch(
-                "olmlx.engine.shardquant_calibrate.calibrate_model_shard",
+                "applerum.engine.shardquant_calibrate.calibrate_model_shard",
                 return_value=tmp_path / "shard",
             ) as cal,
         ):
@@ -146,7 +146,7 @@ class TestCliShardPrepare:
         )
 
     def test_parser_accepts_shard_prepare(self):
-        from olmlx.cli import build_parser
+        from applerum.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["shard", "prepare", "org/model", "--bits", "8"])

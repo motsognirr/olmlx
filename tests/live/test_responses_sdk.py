@@ -1,4 +1,4 @@
-"""Live acceptance test: the real OpenAI SDK against olmlx /v1/responses (#368).
+"""Live acceptance test: the real OpenAI SDK against applerum /v1/responses (#368).
 
 Drives `AsyncOpenAI` over an in-process ASGI transport (no real server) so the
 SDK's own response-schema validation exercises our /v1/responses shapes — the
@@ -13,13 +13,13 @@ import json
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 MODEL = "mlx-community/Qwen3-4B-4bit"
 
 
 def _model_present() -> bool:
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return (settings.models_dir / _safe_dir_name(MODEL) / "config.json").exists()
 
@@ -41,12 +41,14 @@ async def sdk_client(tmp_path, monkeypatch):
     models_config.write_text(json.dumps({}))
     aliases_path = tmp_path / "aliases.json"
     aliases_path.write_text("{}")
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -55,7 +57,7 @@ async def sdk_client(tmp_path, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry

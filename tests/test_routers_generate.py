@@ -1,11 +1,11 @@
-"""Tests for olmlx.routers.generate."""
+"""Tests for applerum.routers.generate."""
 
 import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
 
 class TestGenerateRouter:
@@ -15,7 +15,7 @@ class TestGenerateRouter:
         mock_result = {"text": "Generated text", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -43,7 +43,7 @@ class TestGenerateRouter:
             return gen()
 
         with patch(
-            "olmlx.routers.generate.generate_completion", side_effect=mock_stream
+            "applerum.routers.generate.generate_completion", side_effect=mock_stream
         ):
             resp = await app_client.post(
                 "/api/generate",
@@ -63,7 +63,7 @@ class TestGenerateRouter:
         mock_result = {"text": "result", "done": True, "stats": TimingStats()}
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -88,7 +88,7 @@ class TestGenerateRouter:
         mock_result = {"text": "result", "done": True, "stats": TimingStats()}
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -114,7 +114,7 @@ class TestGenerateRouter:
         mock_result = {"text": "result", "done": True, "stats": TimingStats()}
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             await app_client.post(
@@ -130,7 +130,7 @@ class TestGenerateRouter:
         mock_result = {"text": "result", "done": True, "stats": TimingStats()}
 
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             await app_client.post(
@@ -150,7 +150,7 @@ class TestGenerateRouter:
         """No `think` field -> enable_thinking=None (off-by-default preserved)."""
         mock_result = {"text": "out", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -164,7 +164,7 @@ class TestGenerateRouter:
     async def test_generate_think_true(self, app_client):
         mock_result = {"text": "out", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -189,7 +189,7 @@ class TestGenerateRouter:
             "stats": TimingStats(),
         }
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -221,7 +221,7 @@ class TestGenerateRouter:
             return gen()
 
         with patch(
-            "olmlx.routers.generate.generate_completion", side_effect=mock_stream
+            "applerum.routers.generate.generate_completion", side_effect=mock_stream
         ):
             resp = await app_client.post(
                 "/api/generate",
@@ -257,7 +257,7 @@ class TestGenerateRouter:
             return gen()
 
         with patch(
-            "olmlx.routers.generate.generate_completion", side_effect=mock_stream
+            "applerum.routers.generate.generate_completion", side_effect=mock_stream
         ):
             resp = await app_client.post(
                 "/api/generate",
@@ -286,7 +286,7 @@ class TestContextField:
     async def test_request_context_forwarded_to_engine(self, app_client):
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             await app_client.post(
@@ -311,7 +311,7 @@ class TestContextField:
             "stats": TimingStats(),
         }
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -336,7 +336,7 @@ class TestContextField:
             return gen()
 
         with patch(
-            "olmlx.routers.generate.generate_completion", side_effect=mock_stream
+            "applerum.routers.generate.generate_completion", side_effect=mock_stream
         ):
             resp = await app_client.post(
                 "/api/generate",
@@ -351,7 +351,7 @@ class TestContextField:
     async def test_non_streaming_response_omits_context_when_absent(self, app_client):
         mock_result = {"text": "ok", "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -366,11 +366,11 @@ class TestFormatField:
 
     @pytest.mark.asyncio
     async def test_format_json_string(self, app_client):
-        from olmlx.engine.grammar import GrammarSpec
+        from applerum.engine.grammar import GrammarSpec
 
         mock_result = {"text": '{"a": 1}', "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -403,12 +403,12 @@ class TestFormatField:
 
     @pytest.mark.asyncio
     async def test_format_schema_dict(self, app_client):
-        from olmlx.engine.grammar import GrammarSpec
+        from applerum.engine.grammar import GrammarSpec
 
         mock_result = {"text": '{"x": 1}', "done": True, "stats": TimingStats()}
         schema = {"type": "object", "properties": {"x": {"type": "integer"}}}
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -438,7 +438,7 @@ class TestLoadUnloadRequests:
         with (
             patch.object(manager, "ensure_loaded", new_callable=AsyncMock) as load,
             patch(
-                "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+                "applerum.routers.generate.generate_completion", new_callable=AsyncMock
             ) as gen,
         ):
             resp = await app_client.post(
@@ -490,7 +490,7 @@ class TestNumPredictZeroRejected:
     @pytest.mark.parametrize("stream", [True, False])
     async def test_api_generate_rejects_num_predict_zero(self, app_client, stream):
         with patch(
-            "olmlx.routers.generate.generate_completion", new_callable=AsyncMock
+            "applerum.routers.generate.generate_completion", new_callable=AsyncMock
         ) as mock_gen:
             resp = await app_client.post(
                 "/api/generate",

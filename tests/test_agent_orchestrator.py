@@ -1,4 +1,4 @@
-"""Tests for olmlx.engine.agent.orchestrator — the goal-pursuit loop."""
+"""Tests for applerum.engine.agent.orchestrator — the goal-pursuit loop."""
 
 import asyncio
 import time
@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 
-from olmlx.engine.agent.orchestrator import (
+from applerum.engine.agent.orchestrator import (
     CONTINUATION_NUDGE,
     AgentContext,
     Budgets,
     Orchestrator,
 )
-from olmlx.engine.agent.store import AgentStore
+from applerum.engine.agent.store import AgentStore
 
 
 @pytest.fixture

@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.gdn_rollback import GDNBuffer, GDNStateCapture
+from applerum.engine.gdn_rollback import GDNBuffer, GDNStateCapture
 
 
 @pytest.fixture
@@ -111,7 +111,7 @@ class TestRollbackAutoregressive:
         gated_delta_update call."""
         buf = GDNBuffer(expected_modules=[])
         cache = [_TrimmableLayer("L0")]
-        with patch("olmlx.engine.gdn_rollback._gd_mod") as mock_gd:
+        with patch("applerum.engine.gdn_rollback._gd_mod") as mock_gd:
             fake_capture.rollback_autoregressive(
                 buf, cache=cache, num_steps=4, num_keep_steps=4, trim=0
             )
@@ -146,7 +146,7 @@ class TestRollbackAutoregressive:
         # Patch gated_delta_update so we can inspect its call and return
         # a known state to write into the cache.
         replayed_state = mx.array([42.0])
-        with patch("olmlx.engine.gdn_rollback._gd_mod") as mock_gd:
+        with patch("applerum.engine.gdn_rollback._gd_mod") as mock_gd:
             mock_gd.gated_delta_update.return_value = (None, replayed_state)
             fake_capture.rollback_autoregressive(
                 buf,
@@ -211,7 +211,7 @@ class TestRollbackAutoregressive:
         kv_layer_post = _TrimmableLayer("kv-post")
         cache = [kv_layer_pre, gdn_layer, kv_layer_post]
 
-        with patch("olmlx.engine.gdn_rollback._gd_mod") as mock_gd:
+        with patch("applerum.engine.gdn_rollback._gd_mod") as mock_gd:
             mock_gd.gated_delta_update.return_value = (None, mx.array([0.0]))
             fake_capture.rollback_autoregressive(
                 buf, cache=cache, num_steps=2, num_keep_steps=1, trim=1
@@ -290,7 +290,7 @@ class TestRollbackAutoregressive:
         # capture. The second one would be silently corrupted.
         cache = [_StubLayer("gdn"), _StubLayer("rogue")]
 
-        with patch("olmlx.engine.gdn_rollback._gd_mod") as mock_gd:
+        with patch("applerum.engine.gdn_rollback._gd_mod") as mock_gd:
             mock_gd.gated_delta_update.return_value = (None, mx.array([0.0]))
             with pytest.raises(RuntimeError, match="no corresponding GDN capture"):
                 fake_capture.rollback_autoregressive(
@@ -317,7 +317,7 @@ class TestRollbackSingle:
 
         cache = [_StubLayer("gdn"), _StubLayer("rogue")]
 
-        with patch("olmlx.engine.gdn_rollback._gd_mod") as mock_gd:
+        with patch("applerum.engine.gdn_rollback._gd_mod") as mock_gd:
             mock_gd.gated_delta_update.return_value = (None, mx.array([0.0]))
             with pytest.raises(RuntimeError, match="no corresponding GDN capture"):
                 fake_capture.rollback_single(buf, cache=cache, accepted=2, trim=0)

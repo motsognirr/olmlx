@@ -1,4 +1,4 @@
-"""Tests for the proxy-tuning data pipeline (olmlx/proxy_tuning_pipeline)."""
+"""Tests for the proxy-tuning data pipeline (applerum/proxy_tuning_pipeline)."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ import subprocess
 
 import pytest
 
-from olmlx.proxy_tuning_pipeline.cli import run_pipeline
-from olmlx.proxy_tuning_pipeline.curate import (
+from applerum.proxy_tuning_pipeline.cli import run_pipeline
+from applerum.proxy_tuning_pipeline.curate import (
     dedupe_examples,
     quality_filter,
     split_train_valid,
 )
-from olmlx.proxy_tuning_pipeline.expand import (
+from applerum.proxy_tuning_pipeline.expand import (
     DEFAULT_MODEL,
     OpenAIGenerator,
     build_messages,
@@ -23,7 +23,7 @@ from olmlx.proxy_tuning_pipeline.expand import (
     load_examples,
     parse_pairs,
 )
-from olmlx.proxy_tuning_pipeline.extract import (
+from applerum.proxy_tuning_pipeline.extract import (
     dedupe_units,
     extract_commits,
     extract_docs,
@@ -33,7 +33,7 @@ from olmlx.proxy_tuning_pipeline.extract import (
     extract_tests,
     strip_secrets,
 )
-from olmlx.proxy_tuning_pipeline.schema import (
+from applerum.proxy_tuning_pipeline.schema import (
     ChatExample,
     ExtractionUnit,
     read_jsonl,
@@ -51,13 +51,13 @@ def test_jsonl_round_trip(tmp_path):
 def test_extraction_unit_to_dict():
     u = ExtractionUnit(
         kind="function",
-        provenance="olmlx/foo.py:10",
+        provenance="applerum/foo.py:10",
         instruction_hint="explain this",
         source_context="def f(): ...",
     )
     assert u.to_dict() == {
         "kind": "function",
-        "provenance": "olmlx/foo.py:10",
+        "provenance": "applerum/foo.py:10",
         "instruction_hint": "explain this",
         "source_context": "def f(): ...",
     }
@@ -66,7 +66,7 @@ def test_extraction_unit_to_dict():
 def test_chat_example_to_jsonl_row_is_mlx_chat_format():
     ex = ChatExample(
         kind="function",
-        provenance="olmlx/foo.py:10",
+        provenance="applerum/foo.py:10",
         user="How does f work?",
         assistant="It returns nothing.",
     )
@@ -83,7 +83,7 @@ def test_strip_secrets_redacts_known_token_shapes():
     text = (
         "key sk-abc123def456ghi789jkl012mno345pqr and "
         "hf_AbCdEfGhIjKlMnOpQrStUvWxYz012345 plus "
-        "OLMLX_SECRET=topsecretvalue123 done"
+        "APPLERUM_SECRET=topsecretvalue123 done"
     )
     out = strip_secrets(text)
     assert "sk-abc123" not in out
@@ -151,7 +151,7 @@ def test_extract_docs_chunks_by_section(tmp_path):
     d = tmp_path / "docs"
     d.mkdir()
     (d / "a.md").write_text(
-        "# Intro\n\nWelcome to olmlx.\n\n"
+        "# Intro\n\nWelcome to applerum.\n\n"
         "## Speculative\n\nDraft then verify.\n\n"
         "## Flash\n\nSSD-backed MoE.\n"
     )
@@ -228,8 +228,8 @@ def test_dedupe_units_drops_identical_source_context():
 
 def test_extract_repo_composes_all_extractors(tmp_path):
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
     (repo / "CLAUDE.md").write_text(
         "## Non-Obvious Invariants\n\n**Inv one** — a rule.\n"
     )
@@ -463,8 +463,8 @@ def test_split_train_valid_guarantees_at_least_one_valid():
 def test_run_pipeline_end_to_end(tmp_path):
     # Minimal fixture repo.
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text('def f():\n    """doc."""\n    return 1\n')
     (repo / "CLAUDE.md").write_text(
         "## Non-Obvious Invariants\n\n**Inv one** — a real rule about streams.\n"
     )
@@ -480,7 +480,7 @@ def test_run_pipeline_end_to_end(tmp_path):
             self.calls += 1
             return (
                 f'{{"pairs": [{{"instruction": "Explain unit {self.calls} clearly?", '
-                f'"response": "A grounded answer about olmlx unit {self.calls} detail."}}]}}'
+                f'"response": "A grounded answer about applerum unit {self.calls} detail."}}]}}'
             )
 
     gen = _VaryingGenerator()
@@ -514,8 +514,8 @@ def test_run_pipeline_limit_units_bounds_expansion(tmp_path):
     # still write output — without this, a smoke run over the full repo only
     # writes after expanding every unit, so interrupting it produces nothing.
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text(
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text(
         'def f():\n    """doc f."""\n    return 1\n\n'
         'def g():\n    """doc g."""\n    return 2\n'
     )
@@ -531,8 +531,8 @@ def test_run_pipeline_limit_units_bounds_expansion(tmp_path):
         def generate(self, system: str, user: str) -> str:
             self.calls += 1
             return (
-                f'{{"pairs": [{{"instruction": "Q{self.calls} about olmlx?", '
-                f'"response": "A grounded answer about olmlx detail {self.calls}."}}]}}'
+                f'{{"pairs": [{{"instruction": "Q{self.calls} about applerum?", '
+                f'"response": "A grounded answer about applerum detail {self.calls}."}}]}}'
             )
 
     gen = _CountingGenerator()
@@ -557,8 +557,8 @@ def test_run_pipeline_limit_units_bounds_expansion(tmp_path):
 def test_run_pipeline_limit_units_none_processes_all(tmp_path):
     # Default (no limit) must process every extracted unit.
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text("def f():\n    return 1\n")
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text("def f():\n    return 1\n")
     (repo / "CLAUDE.md").write_text("## Non-Obvious Invariants\n\n**Inv** — rule.\n")
     n_units = len(extract_repo(repo))
 
@@ -614,8 +614,8 @@ class _PairGenerator:
             self.calls += 1
             n = self.calls
         return (
-            f'{{"pairs": [{{"instruction": "Q{n} about olmlx?", '
-            f'"response": "A grounded answer about olmlx detail {n}."}}]}}'
+            f'{{"pairs": [{{"instruction": "Q{n} about applerum?", '
+            f'"response": "A grounded answer about applerum detail {n}."}}]}}'
         )
 
 
@@ -690,7 +690,7 @@ def test_openai_generator_default_max_retries():
 
 
 def test_parse_pairs_handles_braces_inside_string_values():
-    # olmlx responses contain code with { } — the string-aware walker must not
+    # applerum responses contain code with { } — the string-aware walker must not
     # miscount depth on braces inside quoted values.
     text = (
         '{"pairs": [{"instruction": "Show the dict literal?", '
@@ -704,8 +704,8 @@ def test_parse_pairs_handles_braces_inside_string_values():
 
 def test_run_pipeline_refuses_mismatched_checkpoint_config(tmp_path):
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text("def f():\n    return 1\n")
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text("def f():\n    return 1\n")
     out_dir = tmp_path / "out"
 
     class _G:
@@ -726,13 +726,13 @@ def test_run_pipeline_refuses_mismatched_checkpoint_config(tmp_path):
 def test_run_pipeline_adopts_legacy_raw_without_meta(tmp_path):
     # A raw.jsonl from an older run (no raw.meta.json) must be resumable, not refused.
     repo = tmp_path / "repo"
-    (repo / "olmlx").mkdir(parents=True)
-    (repo / "olmlx" / "m.py").write_text("def f():\n    return 1\n")
+    (repo / "applerum").mkdir(parents=True)
+    (repo / "applerum" / "m.py").write_text("def f():\n    return 1\n")
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     # Pre-seed a legacy checkpoint with no meta sidecar.
     (out_dir / "raw.jsonl").write_text(
-        '{"kind": "function", "provenance": "olmlx/m.py:1", '
+        '{"kind": "function", "provenance": "applerum/m.py:1", '
         '"user": "Q?", "assistant": "A long enough answer here."}\n'
     )
 
@@ -748,7 +748,7 @@ def test_run_pipeline_adopts_legacy_raw_without_meta(tmp_path):
     assert (out_dir / "raw.meta.json").exists()
 
 
-from olmlx.proxy_tuning_pipeline.curate import cap_kind_fraction  # noqa: E402
+from applerum.proxy_tuning_pipeline.curate import cap_kind_fraction  # noqa: E402
 
 
 def test_cap_kind_fraction_downsamples_to_target_share():

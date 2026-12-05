@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from olmlx.schemas.audio import SpeechRequest
+from applerum.schemas.audio import SpeechRequest
 
 
 def test_defaults():

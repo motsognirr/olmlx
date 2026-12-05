@@ -11,16 +11,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import olmlx.engine.inference as inf
-from olmlx.engine.inference import (
+import applerum.engine.inference as inf
+from applerum.engine.inference import (
     ContextLengthExceededError,
     generate_chat,
     generate_completion,
 )
-from olmlx.engine.kv_budget import resolve_context_length
-from olmlx.engine.model_manager import LoadedModel, ModelManager
-from olmlx.engine.registry import ModelConfig
-from olmlx.engine.template_caps import TemplateCaps
+from applerum.engine.kv_budget import resolve_context_length
+from applerum.engine.model_manager import LoadedModel, ModelManager
+from applerum.engine.registry import ModelConfig
+from applerum.engine.template_caps import TemplateCaps
 
 
 class TestResolveContextLength:
@@ -459,7 +459,7 @@ class TestLoaderRecordsContextLength:
         self, registry, mock_store, monkeypatch
     ):
         monkeypatch.setattr(
-            "olmlx.engine.model_manager.settings.model_load_timeout", None
+            "applerum.engine.model_manager.settings.model_load_timeout", None
         )
         manager = ModelManager(registry, mock_store)
         manager.registry.resolve = MagicMock(  # type: ignore[method-assign]
@@ -497,7 +497,7 @@ class TestLoaderRecordsContextLength:
             json.dumps({"max_position_embeddings": 32768})
         )
         tok = SimpleNamespace(model_max_length=131072)
-        with caplog.at_level("INFO", logger="olmlx.engine.model_manager"):
+        with caplog.at_level("INFO", logger="applerum.engine.model_manager"):
             assert manager._read_context_length("qwen/repo", tok, False) == 131072
         assert any(
             "32768" in r.getMessage() and "131072" in r.getMessage()
@@ -512,7 +512,7 @@ class TestLoaderRecordsContextLength:
             json.dumps({"max_position_embeddings": 8192})
         )
         tok = SimpleNamespace(model_max_length=8192)
-        with caplog.at_level("INFO", logger="olmlx.engine.model_manager"):
+        with caplog.at_level("INFO", logger="applerum.engine.model_manager"):
             assert manager._read_context_length("llama/repo", tok, False) == 8192
         assert not any("declares" in r.getMessage() for r in caplog.records)
 
@@ -645,7 +645,7 @@ class TestEvictionCacheLossRemediatedByAttach:
         would silently re-break #715 fails here first."""
         import base64
 
-        from olmlx.utils.audio_input import cleanup_temp_audio, materialize_audio
+        from applerum.utils.audio_input import cleanup_temp_audio, materialize_audio
 
         lm = self._lm(mock_manager)
         lm.speculative_decoder = object()  # speculative lm: media decides

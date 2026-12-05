@@ -1,4 +1,4 @@
-"""Regression coverage for olmlx.chat.mcp_client.
+"""Regression coverage for applerum.chat.mcp_client.
 
 Focuses on the connect/retry/teardown lifecycle, tool discovery,
 tool invocation routing, and uniform error propagation. All MCP
@@ -14,9 +14,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import olmlx.chat.mcp_client as mcp_client_mod
-from olmlx.chat.errors import ToolError
-from olmlx.chat.mcp_client import MCPClientManager
+import applerum.chat.mcp_client as mcp_client_mod
+from applerum.chat.errors import ToolError
+from applerum.chat.mcp_client import MCPClientManager
 
 
 # ---------------------------------------------------------------------------

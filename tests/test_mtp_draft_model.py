@@ -2,7 +2,7 @@ import pytest
 import mlx.core as mx
 import mlx.nn as nn
 
-from olmlx.engine.mtp.draft_model import MTPConfig, MTPDraftModel
+from applerum.engine.mtp.draft_model import MTPConfig, MTPDraftModel
 from tests.test_mtp_config import _DENSE_CFG
 
 

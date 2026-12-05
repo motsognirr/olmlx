@@ -20,7 +20,7 @@ class TestLookupDraft:
 
     @pytest.fixture()
     def decoder(self):
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         # MockModel only exists so PromptLookupDecoder.__init__ can probe
         # for a GDN class (it won't find one). The forward path isn't
@@ -128,7 +128,7 @@ class TestLookupDraft:
 
     def test_min_ngram_floor(self):
         """``min_ngram_size=2`` rejects unigram-only matches."""
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         decoder = PromptLookupDecoder(
@@ -143,7 +143,7 @@ class TestLookupDraft:
         assert decoder._lookup_draft() == []
 
     def test_invalid_ngram_range_rejected(self):
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         with pytest.raises(ValueError, match="n-gram range"):
@@ -162,7 +162,7 @@ class TestLookupDraft:
             )
 
     def test_invalid_lambda_rejected(self):
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         with pytest.raises(ValueError, match="num_speculative_tokens"):
@@ -185,7 +185,7 @@ class TestLookupDraft:
         prefill/step boundaries, and tests should follow the same
         contract.
         """
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         # 13-token prompt: token 1 only at position 0, then nine 8s,
@@ -227,7 +227,7 @@ class TestLookupDraft:
 
     def test_lookup_window_too_small_rejected(self):
         """``lookup_window < max_ngram_size`` is rejected at construction."""
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         with pytest.raises(ValueError, match="lookup_window"):
@@ -251,7 +251,7 @@ class TestLookupDraft:
         with only the trailing window. The prefix beyond the window
         can never participate in n-gram search anyway, so paying the
         Metal-to-Python cost for it is pure waste."""
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         decoder = PromptLookupDecoder(
@@ -271,7 +271,7 @@ class TestLookupDraft:
         repeated steps. This is the load-bearing memory invariant for
         long conversations — without it the list accumulates every
         generated token for the lifetime of the request."""
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         decoder = PromptLookupDecoder(
@@ -298,7 +298,7 @@ class TestPromptLookupDecoder:
 
     @pytest.fixture()
     def decoder(self):
-        from olmlx.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative import PromptLookupDecoder
 
         target = MockModel(32, 16)
         return PromptLookupDecoder(
@@ -399,7 +399,7 @@ class TestPromptLookupDecoder:
         """
         from mlx_lm.models.cache import make_prompt_cache
 
-        from olmlx.engine.speculative import (
+        from applerum.engine.speculative import (
             PromptLookupDecoder,
             _logits,
             _prefill_last_logit,
@@ -482,8 +482,8 @@ class TestPromptLookupDecoder:
         """
         import threading
 
-        from olmlx.engine.speculative import PromptLookupDecoder
-        from olmlx.engine.speculative_stream import speculative_stream_generate
+        from applerum.engine.speculative import PromptLookupDecoder
+        from applerum.engine.speculative_stream import speculative_stream_generate
 
         target = MockModel(vocab_size=32, hidden_size=16)
         pld = PromptLookupDecoder(

@@ -15,11 +15,11 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.dflash.selfgen import (
+from applerum.engine.dflash.selfgen import (
     cycle_training_batches,
     generate_training_sequences,
 )
-from olmlx.engine.dflash.prepare import (
+from applerum.engine.dflash.prepare import (
     _select_pivot,
     _select_pivots,
     prepare_dflash_draft,
@@ -256,7 +256,7 @@ class TestMinPivot:
 
 class TestPrepareSelfGenerate:
     def test_pivot_lo_tuple_batches_thread_min_pivot(self, tmp_path, monkeypatch):
-        from olmlx.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash import prepare as prepare_mod
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)
         seen: list[int] = []
@@ -318,7 +318,7 @@ class TestPrepareSelfGenerate:
         with 0, so the loop must still use the pad-aware ``_select_pivots``
         (the inline unpadded sampler would let pivots land inside padding
         and train the draft on pad tokens unmasked)."""
-        from olmlx.engine.dflash import prepare as prepare_mod
+        from applerum.engine.dflash import prepare as prepare_mod
         from tests.test_dflash_prepare import _MockTokenizer, _Target
 
         _write_target_config(tmp_path, vocab_size=64, hidden_size=16)

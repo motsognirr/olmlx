@@ -2,7 +2,7 @@
 
 Registry mappings, the model manager's loaded dict, and the prompt-cache
 stores are mutated without locks on the assumption that every mutator runs
-on the single asyncio event-loop thread.  ``olmlx.utils.loop_affinity``
+on the single asyncio event-loop thread.  ``applerum.utils.loop_affinity``
 makes that contract enforced: the app lifespan binds the loop thread and
 mutating entry points raise immediately when called from any other thread.
 
@@ -19,10 +19,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from olmlx.engine.model_manager import CachedPromptState, PromptCacheStore
-from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
-from olmlx.engine.speculative import _SpecCacheStore
-from olmlx.utils import loop_affinity
+from applerum.engine.model_manager import CachedPromptState, PromptCacheStore
+from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+from applerum.engine.speculative import _SpecCacheStore
+from applerum.utils import loop_affinity
 
 
 @pytest.fixture(autouse=True)
@@ -101,7 +101,7 @@ class TestRegistryAffinity:
         assert "newmodel:latest" in registry._mappings
 
     def test_unbound_cli_style_off_thread_ok(self, registry):
-        # CLI processes (`olmlx models pull`) never bind, so mutation from
+        # CLI processes (`applerum models pull`) never bind, so mutation from
         # whatever thread they use stays allowed.
         assert (
             _run_in_thread(lambda: registry.add_mapping("newmodel", "org/new")) is None
@@ -274,11 +274,11 @@ class TestSpecCacheStoreSerializedAccess:
 class TestLifespanBinding:
     @pytest.mark.asyncio
     async def test_lifespan_binds_and_unbinds(self, tmp_path, monkeypatch):
-        from olmlx.app import lifespan
+        from applerum.app import lifespan
 
-        monkeypatch.setattr("olmlx.app.settings.models_dir", tmp_path / "models")
+        monkeypatch.setattr("applerum.app.settings.models_dir", tmp_path / "models")
         monkeypatch.setattr(
-            "olmlx.app.settings.models_config", tmp_path / "models.json"
+            "applerum.app.settings.models_config", tmp_path / "models.json"
         )
         (tmp_path / "models.json").write_text("{}")
 

@@ -1,6 +1,6 @@
 """Tests for PromptCacheStore (per-agent KV cache LRU store)."""
 
-from olmlx.engine.model_manager import CachedPromptState, PromptCacheStore
+from applerum.engine.model_manager import CachedPromptState, PromptCacheStore
 
 
 def _make_state(token_id: int = 1) -> CachedPromptState:

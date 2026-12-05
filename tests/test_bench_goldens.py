@@ -1,10 +1,10 @@
-"""Tests for olmlx.bench.goldens."""
+"""Tests for applerum.bench.goldens."""
 
 from __future__ import annotations
 
 import pytest
 
-from olmlx.bench.goldens import (
+from applerum.bench.goldens import (
     golden_path,
     goldens_dir,
     load_golden,

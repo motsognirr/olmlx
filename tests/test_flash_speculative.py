@@ -4,7 +4,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import pytest
 
-from olmlx.engine.flash.speculative import SpeculativeFlashDecoder
+from applerum.engine.flash.speculative import SpeculativeFlashDecoder
 
 
 class MockAttention(nn.Module):
@@ -334,7 +334,7 @@ class TestSpeculativeKVCache:
 
     def test_prefill_raises_when_trim_prompt_cache_is_none(self):
         """prefill() should raise early when trim_prompt_cache is None."""
-        import olmlx.engine.speculative as spec_mod
+        import applerum.engine.speculative as spec_mod
 
         vocab_size, hidden_size = 32, 16
         draft = MockDraftModel(vocab_size, hidden_size)
@@ -392,7 +392,7 @@ class TestTrimPromptCacheNoneGuard:
 
     def test_init_raises_when_trim_prompt_cache_is_none(self, monkeypatch):
         """Construction must fail early when trim_prompt_cache is None."""
-        import olmlx.engine.speculative as spec_mod
+        import applerum.engine.speculative as spec_mod
 
         monkeypatch.setattr(spec_mod, "trim_prompt_cache", None)
 
@@ -408,8 +408,8 @@ class TestTrimPromptCacheNoneGuard:
 
 
 def test_resolved_flash_carries_speculative_and_prefetch(monkeypatch):
-    from olmlx.config import settings
-    from olmlx.engine.registry import ModelConfig
+    from applerum.config import settings
+    from applerum.engine.registry import ModelConfig
 
     monkeypatch.setattr(settings, "flash_speculative", True)
     monkeypatch.setattr(settings, "flash_speculative_draft_model", "d/m")

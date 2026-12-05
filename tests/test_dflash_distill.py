@@ -25,7 +25,7 @@ class TestDraftLossDistillation:
     """Unit tests for ``_draft_loss`` with the distillation term."""
 
     def _make_draft(self):
-        from olmlx.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
+        from applerum.engine.dflash.draft_model import DFlashDraftModel, DraftConfig
 
         cfg = DraftConfig(
             hidden_size=16,
@@ -49,7 +49,7 @@ class TestDraftLossDistillation:
         return draft, cfg
 
     def test_alpha_zero_falls_back_to_pure_ce(self):
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         draft, cfg = self._make_draft()
         block_size = 2
@@ -74,7 +74,7 @@ class TestDraftLossDistillation:
 
     def test_alpha_one_matches_kl_only(self):
         """alpha=1.0 should produce the pure KL term (CE weight zeroed)."""
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         draft, cfg = self._make_draft()
         block_size = 2
@@ -99,7 +99,7 @@ class TestDraftLossDistillation:
 
     def test_kl_zero_when_target_equals_draft(self):
         """KL(p || p) = 0; loss should equal alpha-weighted (1-alpha)*CE."""
-        from olmlx.engine.dflash.prepare import _draft_loss
+        from applerum.engine.dflash.prepare import _draft_loss
 
         draft, cfg = self._make_draft()
         block = mx.array([[3, 0, 0]])
@@ -138,7 +138,7 @@ class TestPrepareDistill:
     def test_distill_loss_decreases(self, tmp_path):
         import random as _stdlib_random
 
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         # Seed both RNGs: ``mx.random`` for data init, Python ``random``
         # for pivot sampling (see ``prepare.py`` for why we don't use
@@ -180,7 +180,7 @@ class TestPrepareDistill:
         assert tail < head, f"distill loss did not decrease: head={head}, tail={tail}"
 
     def test_distill_with_precomputed_raises(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, 64, 16)
         with pytest.raises(ValueError, match="incompatible with --use-precomputed"):
@@ -194,7 +194,7 @@ class TestPrepareDistill:
             )
 
     def test_distill_alpha_validated(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, 64, 16)
         with pytest.raises(ValueError, match="distill_alpha"):
@@ -207,7 +207,7 @@ class TestPrepareDistill:
             )
 
     def test_distill_temp_validated(self, tmp_path):
-        from olmlx.engine.dflash.prepare import prepare_dflash_draft
+        from applerum.engine.dflash.prepare import prepare_dflash_draft
 
         _write_target_config(tmp_path, 64, 16)
         with pytest.raises(ValueError, match="distill_temp"):

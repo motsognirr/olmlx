@@ -1,10 +1,10 @@
 # Streaming Architecture
 
-This document describes olmlx's streaming architecture for bridging synchronous MLX inference with async FastAPI.
+This document describes applerum's streaming architecture for bridging synchronous MLX inference with async FastAPI.
 
 ## Overview
 
-MLX inference (`mlx_lm.stream_generate()`, `mlx_vlm.stream_generate()`) runs synchronously on a background thread. olmlx bridges this to async via `CancellableStream`, which:
+MLX inference (`mlx_lm.stream_generate()`, `mlx_vlm.stream_generate()`) runs synchronously on a background thread. applerum bridges this to async via `CancellableStream`, which:
 
 1. Runs the sync generator in a daemon thread
 2. Yields tokens through an `asyncio.Queue`
@@ -14,7 +14,7 @@ MLX inference (`mlx_lm.stream_generate()`, `mlx_vlm.stream_generate()`) runs syn
 
 ### CancellableStream
 
-Located in `olmlx/utils/streaming.py`.
+Located in `applerum/utils/streaming.py`.
 
 - **Purpose**: Wrap a sync generator as an async iterable
 - **Cancellation**: Uses `threading.Event` to signal the background thread
@@ -65,7 +65,7 @@ The streaming architecture exists to prevent Metal crashes:
 
 ## Deferred Cleanup
 
-When a thread is stuck (e.g., long prefill that doesn't respond to cancellation), `_schedule_deferred_inference_cleanup()` in `olmlx/engine/inference.py`:
+When a thread is stuck (e.g., long prefill that doesn't respond to cancellation), `_schedule_deferred_inference_cleanup()` in `applerum/engine/inference.py`:
 
 1. Polls the thread until it exits (up to 10 minutes)
 2. Synchronizes Metal only after thread exits

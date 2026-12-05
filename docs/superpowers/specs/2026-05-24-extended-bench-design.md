@@ -6,12 +6,12 @@
 
 ## Goal
 
-Produce a complete report comparing the 23 models in `~/.olmlx/models.json` on both speed and quality, with deep enough quality grading that ranking signals do not bottom out on saturated mini-suites. Output is a markdown report plus matplotlib charts under `docs/benchmarks/extended-2026-05/`, including a "future research directions" section derived from gaps the run exposes.
+Produce a complete report comparing the 23 models in `~/.applerum/models.json` on both speed and quality, with deep enough quality grading that ranking signals do not bottom out on saturated mini-suites. Output is a markdown report plus matplotlib charts under `docs/benchmarks/extended-2026-05/`, including a "future research directions" section derived from gaps the run exposes.
 
 ## Constraints
 
 - **Wall-clock budget: ~48 h.** Drives every sizing choice. Realistic total is 50–52 h with model-load overhead; the run is started on a Friday evening.
-- **Single Apple-Silicon machine.** No farm; serial per-model execution with a single `olmlx serve` process per model load.
+- **Single Apple-Silicon machine.** No farm; serial per-model execution with a single `applerum serve` process per model load.
 - **Heterogeneous fleet.** Throughput spans 7 tok/s (`gpt-oss-120b` under flash-MoE) to ~150 tok/s (small drafts). Naive uniform suite sizing blows the budget on the slow rows.
 - **Mini-suites are saturated.** The May 2026 report scored 9/10 models at 46–50/50 on GSM8K-20 + MMLU-20 + HumanEval-10; this run must use larger or harder sets to discriminate.
 
@@ -23,19 +23,19 @@ A **tiered task ladder** runs a discriminating Core suite on all 23 models, an E
 
 ### Reuses (no new code)
 
-- `olmlx/bench/quality.py` graders (`numeric`, `regex_match`, `code_exec`, `contains`, `regression_snapshot`)
-- `olmlx/bench/prompts.py` (`BenchPrompt` dataclass)
-- `olmlx/bench/worker.py` (per-model subprocess lifecycle)
-- `olmlx/bench/api_bench.py` for the speed suite
-- `olmlx bench run` CLI
+- `applerum/bench/quality.py` graders (`numeric`, `regex_match`, `code_exec`, `contains`, `regression_snapshot`)
+- `applerum/bench/prompts.py` (`BenchPrompt` dataclass)
+- `applerum/bench/worker.py` (per-model subprocess lifecycle)
+- `applerum/bench/api_bench.py` for the speed suite
+- `applerum bench run` CLI
 
 ### New files
 
 | File | Purpose |
 |---|---|
-| `olmlx/bench/extended_suites.py` | Builds the seven new prompt sets (HumanEval+, MBPP+, GSM8K, MATH-500, MMLU-Pro, GPQA-Diamond, IFEval) and a small RULER-style needle-in-haystack generator. Caches under `~/.olmlx/bench-cache/`. |
-| `olmlx/bench/ifeval_grader.py` | Vendored IFEval verifiable-constraint checks, registered into `quality.GRADERS` as `"ifeval"`. |
-| `scripts/run_extended_bench.py` | Orchestrator: reads the model list, applies the tier table, drives one olmlx server per model, writes per-row JSON. |
+| `applerum/bench/extended_suites.py` | Builds the seven new prompt sets (HumanEval+, MBPP+, GSM8K, MATH-500, MMLU-Pro, GPQA-Diamond, IFEval) and a small RULER-style needle-in-haystack generator. Caches under `~/.applerum/bench-cache/`. |
+| `applerum/bench/ifeval_grader.py` | Vendored IFEval verifiable-constraint checks, registered into `quality.GRADERS` as `"ifeval"`. |
+| `scripts/run_extended_bench.py` | Orchestrator: reads the model list, applies the tier table, drives one applerum server per model, writes per-row JSON. |
 | `scripts/build_extended_report.py` | Pure post-processor: reads result JSON, renders charts (matplotlib) and the README markdown. Idempotent; can re-render without re-benching. |
 
 ### Data layout
@@ -55,7 +55,7 @@ docs/benchmarks/extended-2026-05/
         └── <model>-<knob>.json
 ```
 
-`~/.olmlx/bench-cache/` holds downloaded source datasets, content-addressed by upstream commit/checksum so repeat runs don't re-download.
+`~/.applerum/bench-cache/` holds downloaded source datasets, content-addressed by upstream commit/checksum so repeat runs don't re-download.
 
 ## Quality suites
 
@@ -123,7 +123,7 @@ Re-run HumanEval+ 80 + GSM8K 70 (the Core code + math) under alternative configu
 
 ## Speed measurements
 
-Per-model `olmlx bench run` with the scenario matching each model's `models.json` config: `baseline` for plain dense, `flash-moe+tq4` for flash-MoE rows, `speculative` for the two models with speculative on. Report **decode tok/s p50** and **TTFT p50** at three prompt-length buckets (short factual, medium coding, long reasoning) using the existing 7-prompt suite.
+Per-model `applerum bench run` with the scenario matching each model's `models.json` config: `baseline` for plain dense, `flash-moe+tq4` for flash-MoE rows, `speculative` for the two models with speculative on. Report **decode tok/s p50** and **TTFT p50** at three prompt-length buckets (short factual, medium coding, long reasoning) using the existing 7-prompt suite.
 
 ## Determinism & fairness
 
@@ -192,14 +192,14 @@ Model-load + warmup overhead: **~4–6 h** (cold loads at 30 s – 15 min × 23 
 
 ## Migration / cleanup
 
-None — purely additive. Existing `olmlx/bench/task_prompts.py` and `goldens.py` continue to work for fast smoke tests; the new extended suites live alongside.
+None — purely additive. Existing `applerum/bench/task_prompts.py` and `goldens.py` continue to work for fast smoke tests; the new extended suites live alongside.
 
 ## Reproducing (post-run, for the report's "Reproducing" section)
 
 ```bash
 # Run the full extended benchmark (writes raw/ and overwrites README.md)
 python scripts/run_extended_bench.py \
-    --models-config ~/.olmlx/models.json \
+    --models-config ~/.applerum/models.json \
     --output docs/benchmarks/extended-2026-05/ \
     --enable-code-exec
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import mlx.core as mx
 import mlx.nn as nn
 
-from olmlx.engine.reap.arch import (
+from applerum.engine.reap.arch import (
     STYLE_DEEPSEEK,
     STYLE_GPT_OSS,
     STYLE_MINIMAX,

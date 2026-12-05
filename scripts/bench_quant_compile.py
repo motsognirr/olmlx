@@ -18,7 +18,7 @@ from collections.abc import Callable
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.turboquant import (
+from applerum.engine.turboquant import (
     GAUSSIAN_CODEBOOKS,
     TurboQuantRotation,
     pack_indices,
@@ -26,7 +26,7 @@ from olmlx.engine.turboquant import (
     turboquant_quantize,
     unpack_indices,
 )
-from olmlx.engine.spectralquant import (
+from applerum.engine.spectralquant import (
     SpectralRotation,
     fit_codebook,
     pack_indices as sq_pack_indices,

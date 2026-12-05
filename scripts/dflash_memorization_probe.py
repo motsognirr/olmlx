@@ -17,7 +17,7 @@ from pathlib import Path
 import mlx.core as mx
 from mlx_lm import load
 
-from olmlx.engine.spec_decoder_base import _patch_model, _unpatch_model
+from applerum.engine.spec_decoder_base import _patch_model, _unpatch_model
 
 sys.path.insert(0, str(Path(__file__).parent))
 from dflash_acceptance_probe import load_draft  # noqa: E402

@@ -2,8 +2,8 @@
 
 from unittest.mock import MagicMock
 
-from olmlx.engine.template_caps import TemplateCaps, detect_caps
-from olmlx.engine.tool_parser import parse_model_output
+from applerum.engine.template_caps import TemplateCaps, detect_caps
+from applerum.engine.tool_parser import parse_model_output
 
 
 # ---------------------------------------------------------------------------
@@ -295,7 +295,7 @@ class TestGptOssStreamFilter:
     def _run_filter(token_texts):
         """Feed token texts through the filter; return the non-empty
         ``(channel, text)`` outputs in order."""
-        from olmlx.engine.logits_processors import _GptOssChannelFilter
+        from applerum.engine.logits_processors import _GptOssChannelFilter
 
         filt = _GptOssChannelFilter()
         out = []
@@ -456,7 +456,7 @@ class TestGptOssStreamFilter:
         ]
 
     def test_full_text_accumulates_all_tokens(self):
-        from olmlx.engine.logits_processors import _GptOssChannelFilter
+        from applerum.engine.logits_processors import _GptOssChannelFilter
 
         filt = _GptOssChannelFilter()
         for t in ["<|channel|>", "final", "<|message|>", "hi"]:
@@ -466,7 +466,7 @@ class TestGptOssStreamFilter:
     def test_streamed_split_matches_non_streaming_parse(self):
         """Streamed thinking/content must match ``_parse_gpt_oss_channels`` on
         the raw text for the normal analysis + preamble + final shape."""
-        from olmlx.engine.tool_parser import _parse_gpt_oss_channels
+        from applerum.engine.tool_parser import _parse_gpt_oss_channels
 
         tokens = [
             "<|start|>",
@@ -507,9 +507,9 @@ class TestGptOssStreamingThinking:
         from dataclasses import replace
         from unittest.mock import AsyncMock, patch
 
-        from olmlx.engine.inference import _stream_completion
-        from olmlx.utils.streaming import CancellableStream, StreamToken
-        from olmlx.utils.timing import TimingStats
+        from applerum.engine.inference import _stream_completion
+        from applerum.utils.streaming import CancellableStream, StreamToken
+        from applerum.utils.timing import TimingStats
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.template_caps = replace(lm.template_caps, has_channel_format=True)
@@ -556,8 +556,10 @@ class TestGptOssStreamingThinking:
 
         chunks = []
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.async_mlx_stream", return_value=mock_stream),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch(
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
+            ),
         ):
             async for c in _stream_completion(lm, "Hi", 32, {}, TimingStats()):
                 chunks.append(c)

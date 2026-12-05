@@ -8,8 +8,8 @@ import mlx.nn as nn
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import convert, draft_head
-from olmlx.engine.edge0.pack import Edge0PackError
+from applerum.engine.edge0 import convert, draft_head
+from applerum.engine.edge0.pack import Edge0PackError
 from tests.edge0_factories import make_full_pack, tiny_tokens
 
 
@@ -134,7 +134,7 @@ class TestLoading:
     def test_setting_disables_it(self, converted, monkeypatch):
         from tests.test_edge0_loader import _load
 
-        monkeypatch.setattr("olmlx.config.settings.edge0_draft_head", False)
+        monkeypatch.setattr("applerum.config.settings.edge0_draft_head", False)
         wrapped, _, store = _load(converted.root)
         try:
             assert wrapped._vlm_draft_head is None
@@ -176,7 +176,7 @@ class TestLoading:
         # run with the suite's CPU default device. Since mlx-vlm 0.8 it reads
         # them inside its generation stream, which is bound at import to the
         # default device of that moment (the CPU under
-        # OLMLX_TESTS_CPU_DEVICE), so hand it the limits read here.
+        # APPLERUM_TESTS_CPU_DEVICE), so hand it the limits read here.
         import mlx.core as mx
         from mlx_vlm import stream_generate
 
@@ -226,7 +226,7 @@ def _lm(drafter=None, **overrides):
 
 class TestRequestGating:
     def _will(self, lm, gen_kwargs=None, **overrides):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         args = dict(has_media=False, grammar_active=False, max_tokens=64)
         args.update(overrides)
@@ -255,7 +255,7 @@ class TestRequestGating:
         # The Ollama-parity defaults reach mlx-vlm as plain kwargs
         # (repetition_penalty=...), not as a logits processor, so an ordinary
         # request is still eligible to draft.
-        from olmlx.engine.generation_options import _build_generate_kwargs
+        from applerum.engine.generation_options import _build_generate_kwargs
 
         kwargs = _build_generate_kwargs(
             {"temperature": 0.8, "top_p": 0.9, "top_k": 40, "repeat_penalty": 1.1},
@@ -281,7 +281,7 @@ class TestRequestGating:
         assert not self._will(MagicMock())
 
     def test_prompt_cache_wins_by_default(self, monkeypatch):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         args = dict(has_media=False, grammar_active=False, max_tokens=64)
         lm = _lm(nn.Linear(2, 2))
@@ -292,7 +292,7 @@ class TestRequestGating:
         assert not inference._draft_replaces_prompt_cache(_lm(None), {}, **args)
 
     def test_attach_adds_mlx_vlm_kwargs(self, monkeypatch):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference.settings, "edge0_draft_block_size", 3)
         drafter = nn.Linear(2, 2)
@@ -307,7 +307,7 @@ class TestRequestGating:
         assert kwargs["sampler"] is sampler
 
     def test_greedy_request_drops_the_sampler(self):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         kwargs = {"temperature": 0, "sampler": object()}
         inference._attach_vlm_draft_head(
@@ -321,7 +321,7 @@ class TestRequestGating:
 
     @pytest.mark.parametrize("key", ["prompt_cache", "prompt_cache_state"])
     def test_attach_skips_when_a_cache_is_already_attached(self, key):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         kwargs = {key: object()}
         assert not inference._attach_vlm_draft_head(

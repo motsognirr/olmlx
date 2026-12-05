@@ -8,7 +8,7 @@ import pytest
 
 class TestRopeSpec:
     def _spec(self, dims=64, base=10000.0, traditional=False, scale=1.0):
-        from olmlx.engine.shardquant import RopeSpec
+        from applerum.engine.shardquant import RopeSpec
 
         freqs = scale * mx.power(
             mx.array(base, dtype=mx.float32),
@@ -18,7 +18,7 @@ class TestRopeSpec:
 
     def test_roundtrip_inverse(self):
         """inverse(apply(x)) reconstructs x for any offset."""
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         spec = self._spec()
         mx.random.seed(0)
@@ -34,7 +34,7 @@ class TestRopeSpec:
 
     def test_matches_nn_rope(self):
         """Forward application matches mlx.nn.RoPE (non-traditional)."""
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         dims = 32
         rope = nn.RoPE(dims, traditional=False, base=10000.0)
@@ -47,7 +47,7 @@ class TestRopeSpec:
             np.testing.assert_allclose(np.array(got), np.array(expected), atol=1e-4)
 
     def test_matches_nn_rope_traditional(self):
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         dims = 32
         rope = nn.RoPE(dims, traditional=True, base=10000.0)
@@ -60,7 +60,7 @@ class TestRopeSpec:
 
     def test_partial_dims_passthrough(self):
         """Dims beyond spec.dims are untouched (partial rotary models)."""
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         spec = self._spec(dims=16)
         mx.random.seed(3)
@@ -71,7 +71,7 @@ class TestRopeSpec:
         )
 
     def test_rotation_preserves_norms(self):
-        from olmlx.engine.shardquant import rope_transform
+        from applerum.engine.shardquant import rope_transform
 
         spec = self._spec()
         mx.random.seed(4)
@@ -86,7 +86,7 @@ class TestRopeSpec:
 
 class TestDetectRopeSpec:
     def test_detects_nn_rope(self):
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class Attn:
             rope = nn.RoPE(64, traditional=False, base=500000.0, scale=1.0)
@@ -104,7 +104,7 @@ class TestDetectRopeSpec:
         """mlx-lm custom ropes (Llama3RoPE etc.) carry wavelength-like _freqs
         and call mx.fast.rope(..., base=None, freqs=self._freqs); the spec's
         angular freqs are their reciprocal."""
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class FakeLlama3RoPE:
             dims = 32
@@ -126,7 +126,7 @@ class TestDetectRopeSpec:
         )
 
     def test_no_rope_returns_none(self):
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class Attn:
             pass
@@ -134,7 +134,7 @@ class TestDetectRopeSpec:
         assert detect_rope_spec(Attn()) is None
 
     def test_unknown_rope_returns_none(self):
-        from olmlx.engine.shardquant import detect_rope_spec
+        from applerum.engine.shardquant import detect_rope_spec
 
         class WeirdRope:
             pass  # no dims, no _freqs
@@ -147,7 +147,7 @@ class TestDetectRopeSpec:
 
 class TestVRotation:
     def test_hadamard_for_power_of_two(self):
-        from olmlx.engine.shardquant import make_v_rotation
+        from applerum.engine.shardquant import make_v_rotation
 
         R = make_v_rotation(64)
         Rn = np.array(R)
@@ -157,7 +157,7 @@ class TestVRotation:
         np.testing.assert_allclose(np.abs(Rn), 1.0 / 8.0, atol=1e-6)
 
     def test_qr_fallback_for_non_power_of_two(self):
-        from olmlx.engine.shardquant import make_v_rotation
+        from applerum.engine.shardquant import make_v_rotation
 
         R = make_v_rotation(80, seed=3)
         Rn = np.array(R)
@@ -169,7 +169,7 @@ class TestVRotation:
 class TestProductVQ:
     def test_fit_assign_gather_roundtrip_exact_on_clustered_data(self):
         """Data drawn exactly from K distinct subvectors reconstructs exactly."""
-        from olmlx.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
+        from applerum.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
 
         rng = np.random.RandomState(0)
         P, g, K = 4, 2, 16
@@ -189,7 +189,7 @@ class TestProductVQ:
 
     def test_quality_on_gaussian_data(self):
         """256 centroids on unit-sphere-ish 2-dim subvectors: high cosine sim."""
-        from olmlx.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
+        from applerum.engine.shardquant import fit_vq_codebooks, vq_assign, vq_gather
 
         rng = np.random.RandomState(1)
         N, D, g = 4000, 16, 2
@@ -204,7 +204,7 @@ class TestProductVQ:
         assert cos.mean() > 0.95
 
     def test_fewer_points_than_centroids(self):
-        from olmlx.engine.shardquant import fit_vq_codebooks
+        from applerum.engine.shardquant import fit_vq_codebooks
 
         rng = np.random.RandomState(2)
         cbs = fit_vq_codebooks(rng.randn(50, 8).astype(np.float32), group_size=2)
@@ -214,29 +214,29 @@ class TestProductVQ:
 
 class TestConfigValidation:
     def test_shard_4_accepted(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format("shard:4") == "shard:4"
 
     def test_shard_2_accepted(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format("shard:2") == "shard:2"
 
     def test_shard_8_accepted(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         assert validate_kv_cache_quant_format("shard:8") == "shard:8"
 
     def test_shard_3_rejected(self):
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         with pytest.raises(ValueError):
             validate_kv_cache_quant_format("shard:3")
 
     def test_spectral_8_still_rejected(self):
         """8-bit is shard-only; spectral/turboquant stay {2,4}."""
-        from olmlx.config import validate_kv_cache_quant_format
+        from applerum.config import validate_kv_cache_quant_format
 
         with pytest.raises(ValueError):
             validate_kv_cache_quant_format("spectral:8")
@@ -253,11 +253,11 @@ def _random_orthogonal(dim, seed):
 class TestKeyCompress:
     def test_roundtrip_high_quality_full_rank_8bit(self):
         """Full rank + 8-bit: reconstruction within scalar-quant error."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D = 1, 2, 50, 32
         basis = mx.array(
@@ -285,11 +285,11 @@ class TestKeyCompress:
 
     def test_rank_truncation_on_low_rank_data(self):
         """Data living in an r-dim subspace survives rank-r truncation."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D, R = 1, 1, 200, 16, 4
         rng = np.random.RandomState(7)
@@ -316,11 +316,11 @@ class TestKeyCompress:
 
     def test_per_head_bases_are_independent(self):
         """Head h must be projected with basis[h], not basis[0]."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         D = 8
         basis = mx.array(
@@ -344,11 +344,11 @@ class TestKeyCompress:
         """Rank not a multiple of the pack width: the spectral packers pad
         the tail and unpack slices it back, so an odd rank must round-trip
         without corrupting the coefficient count."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D, R = 1, 2, 40, 16, 5  # 5 is odd; 4-bit packs 2/byte
         basis = mx.array(np.stack([_random_orthogonal(D, 20 + h) for h in range(H)]))
@@ -381,11 +381,11 @@ class TestKeyCompressMeanCentering:
         centered-covariance eigenbasis drops the mean direction — the
         dominant component of every key — which is the root cause of the
         K-quality gap measured by scripts/shard_ab_bench.py."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D, R = 1, 1, 400, 16, 3
         rng = np.random.RandomState(13)
@@ -430,11 +430,11 @@ class TestKeyCompressMeanCentering:
     def test_mean_none_matches_legacy_behavior(self):
         """mean=None must reproduce the un-centered pipeline bit-for-bit
         (backward compatibility with Tier-1 calibration artifacts)."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         D = 8
         basis = mx.array(_random_orthogonal(D, 3).reshape(1, D, D))
@@ -453,7 +453,7 @@ class TestKeyCompressMeanCentering:
 
 class TestPerHeadCodebooks:
     def test_scalar_assign_per_head_matches_naive(self):
-        from olmlx.engine.shardquant import scalar_assign
+        from applerum.engine.shardquant import scalar_assign
 
         rng = np.random.RandomState(23)
         H, K = 3, 16
@@ -477,11 +477,11 @@ class TestPerHeadCodebooks:
         all-zeros codebook and verify head 0's reconstruction is unaffected
         while head 1's collapses. A shared-codebook implementation (or one
         indexing codebook[0] for every head) cannot produce this split."""
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             shard_compress_keys,
             shard_decompress_keys,
         )
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.spectralquant import fit_codebook
 
         B, H, S, D = 1, 2, 200, 8
         basis = mx.array(np.stack([_random_orthogonal(D, 30 + h) for h in range(H)]))
@@ -509,7 +509,7 @@ class TestPerHeadCodebooks:
 
 class TestValueCompress:
     def test_roundtrip_quality(self):
-        from olmlx.engine.shardquant import (
+        from applerum.engine.shardquant import (
             fit_vq_codebooks,
             make_v_rotation,
             shard_compress_values,
@@ -542,7 +542,7 @@ class TestValueCompress:
 
 class TestScalarAssign:
     def test_matches_naive_argmin(self):
-        from olmlx.engine.shardquant import scalar_assign
+        from applerum.engine.shardquant import scalar_assign
 
         rng = np.random.RandomState(3)
         codebook = mx.array(np.sort(rng.randn(16)).astype(np.float32))

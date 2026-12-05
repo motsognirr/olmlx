@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify multi-turn tool-use works for every model olmlx serves.
+"""Verify multi-turn tool-use works for every model applerum serves.
 
 For each registered model this drives a real two-round tool-calling
 conversation against the OpenAI-compatible endpoint and reports PASS/FAIL with
@@ -20,7 +20,7 @@ speculative multi-turn drift).
 Usage:
     python scripts/verify_multiturn_tools.py
     python scripts/verify_multiturn_tools.py --model mlx-community/Qwen3-8B-4bit:latest
-    OLMLX_URL=http://localhost:11434/v1 python scripts/verify_multiturn_tools.py
+    APPLERUM_URL=http://localhost:11434/v1 python scripts/verify_multiturn_tools.py
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-DEFAULT_BASE_URL = os.environ.get("OLMLX_URL", "http://localhost:11434/v1")
+DEFAULT_BASE_URL = os.environ.get("APPLERUM_URL", "http://localhost:11434/v1")
 LOCATION = "Paris"
 USER_PROMPT = (
     "What's the weather where I am right now, in celsius? Use the tools to find out."
@@ -318,7 +318,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--out",
-        default=os.path.join(tempfile.gettempdir(), "olmlx_multiturn_verify.json"),
+        default=os.path.join(tempfile.gettempdir(), "applerum_multiturn_verify.json"),
     )
     args = ap.parse_args()
 

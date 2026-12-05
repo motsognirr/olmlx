@@ -16,13 +16,13 @@ from tests.test_flash_speculative import MockModel
 
 class TestLookaheadConstruction:
     def test_rejects_zero_window(self):
-        from olmlx.engine.lookahead_decoder import LookaheadDecoder
+        from applerum.engine.lookahead_decoder import LookaheadDecoder
 
         with pytest.raises(ValueError, match="num_speculative_tokens must be >= 1"):
             LookaheadDecoder(target_model=MockModel(32, 16), num_speculative_tokens=0)
 
     def test_no_gdn_capture_for_plain_model(self):
-        from olmlx.engine.lookahead_decoder import LookaheadDecoder
+        from applerum.engine.lookahead_decoder import LookaheadDecoder
 
         dec = LookaheadDecoder(target_model=MockModel(32, 16))
         # MockModel is not a hybrid GatedDeltaNet target.
@@ -33,7 +33,7 @@ class TestLookaheadConstruction:
 class TestLookaheadDecoder:
     @pytest.fixture()
     def decoder(self):
-        from olmlx.engine.lookahead_decoder import LookaheadDecoder
+        from applerum.engine.lookahead_decoder import LookaheadDecoder
 
         return LookaheadDecoder(
             target_model=MockModel(32, 16), num_speculative_tokens=4
@@ -118,8 +118,8 @@ class TestLookaheadExactness:
     """The core guarantee: lookahead emits exactly the greedy sequence."""
 
     def test_output_matches_greedy_reference(self):
-        from olmlx.engine.lookahead_decoder import LookaheadDecoder
-        from olmlx.engine.speculative import _logits, _prefill_last_logit
+        from applerum.engine.lookahead_decoder import LookaheadDecoder
+        from applerum.engine.speculative import _logits, _prefill_last_logit
 
         target = MockModel(vocab_size=32, hidden_size=16)
         # Repetition gives the Jacobi guess something to converge on, exercising
@@ -155,8 +155,8 @@ class TestLookaheadExactness:
 
     def test_exactness_with_window_one(self):
         """Window=1 still matches greedy (degenerate single-token guess)."""
-        from olmlx.engine.lookahead_decoder import LookaheadDecoder
-        from olmlx.engine.speculative import _logits, _prefill_last_logit
+        from applerum.engine.lookahead_decoder import LookaheadDecoder
+        from applerum.engine.speculative import _logits, _prefill_last_logit
         from mlx_lm.models.cache import make_prompt_cache
 
         target = MockModel(vocab_size=24, hidden_size=12)
@@ -182,7 +182,7 @@ class TestLookaheadExactness:
 
 class TestLookaheadRegistration:
     def test_registered_strategy(self):
-        from olmlx.engine.registry import (
+        from applerum.engine.registry import (
             _FLASH_MOE_INCOMPATIBLE_STRATEGIES,
             _VALID_SPECULATIVE_STRATEGIES,
         )
@@ -192,13 +192,13 @@ class TestLookaheadRegistration:
         assert "lookahead" not in _FLASH_MOE_INCOMPATIBLE_STRATEGIES
 
     def test_settings_accepts_lookahead(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(speculative_strategy="lookahead", _env_file=None)
         assert s.speculative_strategy == "lookahead"
 
     def test_metrics_strategy_label(self):
-        from olmlx.engine.lookahead_decoder import LookaheadDecoder
-        from olmlx.utils.metrics import _STRATEGY_BY_CLASS
+        from applerum.engine.lookahead_decoder import LookaheadDecoder
+        from applerum.utils.metrics import _STRATEGY_BY_CLASS
 
         assert _STRATEGY_BY_CLASS[LookaheadDecoder.__name__] == "lookahead"

@@ -15,26 +15,26 @@ import mlx.core as mx
 import pytest
 from mlx.utils import tree_map
 
-from olmlx.engine import inference
-from olmlx.engine.cache_capabilities import (
+from applerum.engine import inference
+from applerum.engine.cache_capabilities import (
     _cache_supports_checkpoint_persistence,
     _cache_supports_trim,
     _vlm_checkpoint_capable,
 )
-from olmlx.engine.chat_templating import (
+from applerum.engine.chat_templating import (
     _message_boundary_token_ids,
     tokenize_segmented_chat,
 )
-from olmlx.engine.loaded_model import LoadedModel
-from olmlx.engine.logits_processors import _InklingMessageFilter
-from olmlx.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
-from olmlx.engine.prompt_cache.store import PromptCacheStore
-from olmlx.engine.template_caps import (
+from applerum.engine.loaded_model import LoadedModel
+from applerum.engine.logits_processors import _InklingMessageFilter
+from applerum.engine.prompt_cache.checkpoint import snapshot_cache_for_persistence
+from applerum.engine.prompt_cache.store import PromptCacheStore
+from applerum.engine.template_caps import (
     TemplateCaps,
     _find_template_variables,
     detect_caps,
 )
-from olmlx.engine.tool_parser import _parse_inkling_messages, parse_model_output
+from applerum.engine.tool_parser import _parse_inkling_messages, parse_model_output
 
 THINK = "<|message_model|><|content_thinking|>"
 TEXT = "<|message_model|><|content_text|>"
@@ -126,7 +126,7 @@ def test_vlm_reasoning_effort(caps, enable_thinking, effort, expected):
     ],
 )
 def test_text_template_only_gets_a_level_it_takes(caps, effort, forwarded):
-    from olmlx.engine.chat_templating import apply_chat_template_text
+    from applerum.engine.chat_templating import apply_chat_template_text
 
     seen: dict = {}
 
@@ -149,7 +149,7 @@ def test_vlm_template_receives_the_effort():
             seen.update(kwargs)
             return "prompt"
 
-    from olmlx.engine.chat_templating import _render_vlm_prompt
+    from applerum.engine.chat_templating import _render_vlm_prompt
 
     tools = [{"type": "function", "function": {"name": "f", "parameters": {}}}]
     _render_vlm_prompt(
@@ -376,7 +376,7 @@ def test_parse_accepts_leading_whitespace_and_a_headerless_first_message():
 
 
 def test_vlm_stream_without_a_cache_is_not_wrapped():
-    from olmlx.utils.streaming import _finalize_vlm_caches
+    from applerum.utils.streaming import _finalize_vlm_caches
 
     gen = iter(())
     assert _finalize_vlm_caches(gen, {}) is gen
@@ -524,7 +524,7 @@ def _finish_like_mlx_vlm(vlm, state, ids):
     """What mlx-vlm's stream_generate does on a prefix hit."""
     from mlx_vlm.generate import dispatch
 
-    from olmlx.engine.mlx_vlm_fixes import install_prefix_trim_guard
+    from applerum.engine.mlx_vlm_fixes import install_prefix_trim_guard
 
     install_prefix_trim_guard()
     prefix = state.find_prefix_length(ids)
@@ -566,8 +566,8 @@ def test_mlx_vlm_would_reuse_a_stale_cache_without_the_guard(vlm):
     """Why the guard exists: the conversation in the cache is longer than
     the shared prefix, the layout can't be trimmed, and mlx-vlm still said
     "no trim needed"."""
-    from olmlx.engine import mlx_vlm_fixes
-    from olmlx.engine.mlx_vlm_fixes import install_prefix_trim_guard
+    from applerum.engine import mlx_vlm_fixes
+    from applerum.engine.mlx_vlm_fixes import install_prefix_trim_guard
 
     install_prefix_trim_guard()
     cache = vlm.language_model.make_cache()
@@ -632,7 +632,7 @@ def test_resuming_leaves_the_stored_checkpoint_untouched(vlm, monkeypatch):
 def test_param_estimate_counts_experts_sized_by_intermediate_size():
     """Inkling 2 has no ``moe_intermediate_size``; its 128 experts were
     counted as one dense MLP (1.1B for a ~26B model)."""
-    from olmlx.models.store import _estimate_param_count
+    from applerum.models.store import _estimate_param_count
 
     cfg = {
         "model_type": "inkling2_loop",

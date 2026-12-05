@@ -14,15 +14,15 @@
 
 | File | Responsibility |
 |------|----------------|
-| `olmlx/engine/rerank/__init__.py` | Package marker, re-export `XLMRobertaCrossEncoder`, `RerankerConfig`, `load_cross_encoder` |
-| `olmlx/engine/rerank/config.py` | `RerankerConfig` dataclass parsed from HF `config.json` |
-| `olmlx/engine/rerank/model.py` | `XLMRobertaCrossEncoder` nn.Module (embeddings, encoder layers, classification head) |
-| `olmlx/engine/rerank/weights.py` | Key-layout detection + two remap functions (standard / flash), `load_cross_encoder(path)` |
-| `olmlx/schemas/rerank.py` | `RerankRequest`, `RerankResult`, `RerankResponse` |
-| `olmlx/routers/rerank.py` | `POST /v1/rerank` + `POST /rerank` handlers |
-| `olmlx/engine/inference.py` | Add `generate_rerank(...)` |
-| `olmlx/engine/model_manager.py` | `_detect_model_kind` reranker branch; `_load_model` reranker branch; `LoadedModel.is_reranker`; guards |
-| `olmlx/app.py` | Register the router |
+| `applerum/engine/rerank/__init__.py` | Package marker, re-export `XLMRobertaCrossEncoder`, `RerankerConfig`, `load_cross_encoder` |
+| `applerum/engine/rerank/config.py` | `RerankerConfig` dataclass parsed from HF `config.json` |
+| `applerum/engine/rerank/model.py` | `XLMRobertaCrossEncoder` nn.Module (embeddings, encoder layers, classification head) |
+| `applerum/engine/rerank/weights.py` | Key-layout detection + two remap functions (standard / flash), `load_cross_encoder(path)` |
+| `applerum/schemas/rerank.py` | `RerankRequest`, `RerankResult`, `RerankResponse` |
+| `applerum/routers/rerank.py` | `POST /v1/rerank` + `POST /rerank` handlers |
+| `applerum/engine/inference.py` | Add `generate_rerank(...)` |
+| `applerum/engine/model_manager.py` | `_detect_model_kind` reranker branch; `_load_model` reranker branch; `LoadedModel.is_reranker`; guards |
+| `applerum/app.py` | Register the router |
 | `CLAUDE.md` | Document endpoint + reranker kind |
 | `tests/test_rerank_model.py` | Unit: encoder math, position offset, both remaps |
 | `tests/test_rerank_schemas.py` | Unit: request/response validation |
@@ -35,15 +35,15 @@
 ## Task 1: Reranker config dataclass
 
 **Files:**
-- Create: `olmlx/engine/rerank/__init__.py`
-- Create: `olmlx/engine/rerank/config.py`
+- Create: `applerum/engine/rerank/__init__.py`
+- Create: `applerum/engine/rerank/config.py`
 - Test: `tests/test_rerank_model.py`
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 # tests/test_rerank_model.py
-from olmlx.engine.rerank.config import RerankerConfig
+from applerum.engine.rerank.config import RerankerConfig
 
 
 def test_rerankerconfig_from_dict_bge():
@@ -89,21 +89,21 @@ def test_rerankerconfig_num_labels_from_num_labels_key():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_rerank_model.py -q`
-Expected: FAIL — `ModuleNotFoundError: No module named 'olmlx.engine.rerank'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'applerum.engine.rerank'`
 
 - [ ] **Step 3: Write minimal implementation**
 
 ```python
-# olmlx/engine/rerank/__init__.py
+# applerum/engine/rerank/__init__.py
 """Native MLX cross-encoder reranker (XLM-RoBERTa family). Issue #369."""
 
-from olmlx.engine.rerank.config import RerankerConfig
+from applerum.engine.rerank.config import RerankerConfig
 
 __all__ = ["RerankerConfig"]
 ```
 
 ```python
-# olmlx/engine/rerank/config.py
+# applerum/engine/rerank/config.py
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -159,7 +159,7 @@ Expected: PASS (2 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/rerank/__init__.py olmlx/engine/rerank/config.py tests/test_rerank_model.py
+git add applerum/engine/rerank/__init__.py applerum/engine/rerank/config.py tests/test_rerank_model.py
 git commit -m "feat(rerank): RerankerConfig parsed from HF config.json (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -170,7 +170,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 2: Encoder module — embeddings + RoBERTa position offset
 
 **Files:**
-- Create: `olmlx/engine/rerank/model.py`
+- Create: `applerum/engine/rerank/model.py`
 - Test: `tests/test_rerank_model.py`
 
 This task builds only the embedding stage and the position-id helper so we can pin the
@@ -181,7 +181,7 @@ RoBERTa offset behavior before the full forward exists.
 ```python
 # add to tests/test_rerank_model.py
 import mlx.core as mx
-from olmlx.engine.rerank.model import roberta_position_ids
+from applerum.engine.rerank.model import roberta_position_ids
 
 
 def test_roberta_position_ids_offset_no_padding():
@@ -206,13 +206,13 @@ Expected: FAIL — `ImportError: cannot import name 'roberta_position_ids'`
 - [ ] **Step 3: Write minimal implementation**
 
 ```python
-# olmlx/engine/rerank/model.py
+# applerum/engine/rerank/model.py
 from __future__ import annotations
 
 import mlx.core as mx
 import mlx.nn as nn
 
-from olmlx.engine.rerank.config import RerankerConfig
+from applerum.engine.rerank.config import RerankerConfig
 
 
 def roberta_position_ids(input_ids: mx.array, pad_token_id: int) -> mx.array:
@@ -259,7 +259,7 @@ Expected: PASS (4 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/rerank/model.py tests/test_rerank_model.py
+git add applerum/engine/rerank/model.py tests/test_rerank_model.py
 git commit -m "feat(rerank): XLM-RoBERTa embeddings + RoBERTa position offset (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -270,14 +270,14 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 3: Encoder layer + full forward + classification head
 
 **Files:**
-- Modify: `olmlx/engine/rerank/model.py`
+- Modify: `applerum/engine/rerank/model.py`
 - Test: `tests/test_rerank_model.py`
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 # add to tests/test_rerank_model.py
-from olmlx.engine.rerank.model import XLMRobertaCrossEncoder
+from applerum.engine.rerank.model import XLMRobertaCrossEncoder
 
 
 def _tiny_config() -> RerankerConfig:
@@ -320,7 +320,7 @@ Expected: FAIL — `ImportError: cannot import name 'XLMRobertaCrossEncoder'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Append to `olmlx/engine/rerank/model.py`:
+Append to `applerum/engine/rerank/model.py`:
 
 ```python
 class XLMRobertaSelfAttention(nn.Module):
@@ -407,7 +407,7 @@ Expected: PASS (6 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/rerank/model.py tests/test_rerank_model.py
+git add applerum/engine/rerank/model.py tests/test_rerank_model.py
 git commit -m "feat(rerank): XLM-RoBERTa encoder layers + classification head (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -418,8 +418,8 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 4: Weight loading — layout detection + two remaps
 
 **Files:**
-- Create: `olmlx/engine/rerank/weights.py`
-- Modify: `olmlx/engine/rerank/__init__.py`
+- Create: `applerum/engine/rerank/weights.py`
+- Modify: `applerum/engine/rerank/__init__.py`
 - Test: `tests/test_rerank_model.py`
 
 `detect_layout(keys)` returns `"flash"` when any key contains `mixer.Wqkv` or `emb_ln`,
@@ -431,7 +431,7 @@ arrays) into a flat `{our_attr_path: mx.array}` dict matching the module in Task
 ```python
 # add to tests/test_rerank_model.py
 import numpy as np
-from olmlx.engine.rerank.weights import detect_layout, remap_standard, remap_flash
+from applerum.engine.rerank.weights import detect_layout, remap_standard, remap_flash
 
 
 def test_detect_layout():
@@ -519,12 +519,12 @@ def test_remap_flash_splits_fused_qkv():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_rerank_model.py::test_detect_layout -q`
-Expected: FAIL — `ModuleNotFoundError: No module named 'olmlx.engine.rerank.weights'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'applerum.engine.rerank.weights'`
 
 - [ ] **Step 3: Write minimal implementation**
 
 ```python
-# olmlx/engine/rerank/weights.py
+# applerum/engine/rerank/weights.py
 from __future__ import annotations
 
 import glob
@@ -535,8 +535,8 @@ from typing import Any
 import mlx.core as mx
 import numpy as np
 
-from olmlx.engine.rerank.config import RerankerConfig
-from olmlx.engine.rerank.model import XLMRobertaCrossEncoder
+from applerum.engine.rerank.config import RerankerConfig
+from applerum.engine.rerank.model import XLMRobertaCrossEncoder
 
 
 def detect_layout(keys: list[str]) -> str:
@@ -633,11 +633,11 @@ def load_cross_encoder(path: str) -> XLMRobertaCrossEncoder:
     return model
 ```
 
-Add to `olmlx/engine/rerank/__init__.py`:
+Add to `applerum/engine/rerank/__init__.py`:
 
 ```python
-from olmlx.engine.rerank.model import XLMRobertaCrossEncoder
-from olmlx.engine.rerank.weights import detect_layout, load_cross_encoder
+from applerum.engine.rerank.model import XLMRobertaCrossEncoder
+from applerum.engine.rerank.weights import detect_layout, load_cross_encoder
 
 __all__ = [
     "RerankerConfig",
@@ -655,7 +655,7 @@ Expected: PASS (9 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/rerank/ tests/test_rerank_model.py
+git add applerum/engine/rerank/ tests/test_rerank_model.py
 git commit -m "feat(rerank): weight loader with standard + flash (fused-QKV) remaps (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -666,7 +666,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 5: Request/response schemas
 
 **Files:**
-- Create: `olmlx/schemas/rerank.py`
+- Create: `applerum/schemas/rerank.py`
 - Test: `tests/test_rerank_schemas.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -676,7 +676,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 import pytest
 from pydantic import ValidationError
 
-from olmlx.schemas.rerank import RerankRequest, RerankResponse, RerankResult
+from applerum.schemas.rerank import RerankRequest, RerankResponse, RerankResult
 
 
 def test_rerank_request_defaults():
@@ -716,17 +716,17 @@ def test_rerank_response_shape():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_rerank_schemas.py -q`
-Expected: FAIL — `ModuleNotFoundError: No module named 'olmlx.schemas.rerank'`
+Expected: FAIL — `ModuleNotFoundError: No module named 'applerum.schemas.rerank'`
 
 - [ ] **Step 3: Write minimal implementation**
 
 ```python
-# olmlx/schemas/rerank.py
+# applerum/schemas/rerank.py
 from __future__ import annotations
 
 from pydantic import BaseModel, field_validator
 
-from olmlx.schemas.common import ModelName, validate_non_empty_text_input
+from applerum.schemas.common import ModelName, validate_non_empty_text_input
 
 
 class RerankRequest(BaseModel):
@@ -781,7 +781,7 @@ Expected: PASS (5 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/schemas/rerank.py tests/test_rerank_schemas.py
+git add applerum/schemas/rerank.py tests/test_rerank_schemas.py
 git commit -m "feat(rerank): Cohere-v2 request/response schemas (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -792,7 +792,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 6: `LoadedModel.is_reranker` + kind detection
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py`
+- Modify: `applerum/engine/model_manager.py`
 - Test: `tests/test_rerank_manager.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -801,7 +801,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 # tests/test_rerank_manager.py
 import json
 
-from olmlx.engine.model_manager import ModelManager
+from applerum.engine.model_manager import ModelManager
 
 
 def _write_config(tmp_path, store_dir, hf_path, config):
@@ -835,7 +835,7 @@ def test_detect_model_kind_reranker(tmp_path, monkeypatch):
 
 
 def _kind_for_config(cfg):
-    from olmlx.engine.model_manager import _is_cross_encoder_config
+    from applerum.engine.model_manager import _is_cross_encoder_config
 
     return "reranker" if _is_cross_encoder_config(cfg) else "other"
 ```
@@ -853,7 +853,7 @@ Expected: FAIL — `ImportError: cannot import name '_is_cross_encoder_config'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-In `olmlx/engine/model_manager.py`, add a module-level helper near the other detection
+In `applerum/engine/model_manager.py`, add a module-level helper near the other detection
 code:
 
 ```python
@@ -900,7 +900,7 @@ Expected: PASS (no regressions)
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_rerank_manager.py
+git add applerum/engine/model_manager.py tests/test_rerank_manager.py
 git commit -m "feat(rerank): detect reranker kind + LoadedModel.is_reranker (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -911,14 +911,14 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 7: `_load_model` reranker branch + LLM-only-path guards
 
 **Files:**
-- Modify: `olmlx/engine/model_manager.py`
+- Modify: `applerum/engine/model_manager.py`
 - Test: covered by Task 10 live test (loading requires real weights); add a guard unit test
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 # add to tests/test_rerank_manager.py
-from olmlx.engine.model_manager import LoadedModel
+from applerum.engine.model_manager import LoadedModel
 
 
 def test_is_reranker_guards_skip_llm_paths():
@@ -947,7 +947,7 @@ In `_load_model`, in the kind-dispatch block (after the `kind == "vlm"` branch, 
         if kind == "reranker":
             from transformers import AutoTokenizer
 
-            from olmlx.engine.rerank import load_cross_encoder
+            from applerum.engine.rerank import load_cross_encoder
 
             model = load_cross_encoder(load_path)
             tokenizer = AutoTokenizer.from_pretrained(load_path)
@@ -979,7 +979,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/model_manager.py tests/test_rerank_manager.py
+git add applerum/engine/model_manager.py tests/test_rerank_manager.py
 git commit -m "feat(rerank): _load_model reranker branch + is_reranker guards (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -990,7 +990,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 8: `generate_rerank` engine function
 
 **Files:**
-- Modify: `olmlx/engine/inference.py`
+- Modify: `applerum/engine/inference.py`
 - Test: `tests/test_rerank_engine.py`
 
 `generate_rerank` mirrors `generate_embeddings` (inference lock, pinned ref, trailing
@@ -1003,7 +1003,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 import mlx.core as mx
 import pytest
 
-from olmlx.engine.inference import _build_rerank_results, _score_pairs
+from applerum.engine.inference import _build_rerank_results, _score_pairs
 
 
 class _FakeTokenizer:
@@ -1076,7 +1076,7 @@ Expected: FAIL — `ImportError: cannot import name '_score_pairs'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Add to `olmlx/engine/inference.py` (near `generate_embeddings`):
+Add to `applerum/engine/inference.py` (near `generate_embeddings`):
 
 ```python
 def _score_pairs(
@@ -1205,7 +1205,7 @@ Expected: PASS (4 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_rerank_engine.py
+git add applerum/engine/inference.py tests/test_rerank_engine.py
 git commit -m "feat(rerank): generate_rerank engine function (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -1216,8 +1216,8 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ## Task 9: Router + app registration
 
 **Files:**
-- Create: `olmlx/routers/rerank.py`
-- Modify: `olmlx/app.py:22-35` (imports), `:399` (registration)
+- Create: `applerum/routers/rerank.py`
+- Modify: `applerum/app.py:22-35` (imports), `:399` (registration)
 - Test: `tests/test_routers_rerank.py`
 
 - [ ] **Step 1: Write the failing test**
@@ -1233,7 +1233,7 @@ class TestRerankRouter:
     @pytest.mark.asyncio
     async def test_rerank_v1(self, app_client):
         with patch(
-            "olmlx.routers.rerank.generate_rerank", new_callable=AsyncMock
+            "applerum.routers.rerank.generate_rerank", new_callable=AsyncMock
         ) as mock:
             mock.return_value = {
                 "results": [
@@ -1260,7 +1260,7 @@ class TestRerankRouter:
     @pytest.mark.asyncio
     async def test_rerank_alias(self, app_client):
         with patch(
-            "olmlx.routers.rerank.generate_rerank", new_callable=AsyncMock
+            "applerum.routers.rerank.generate_rerank", new_callable=AsyncMock
         ) as mock:
             mock.return_value = {"results": []}
             resp = await app_client.post(
@@ -1286,13 +1286,13 @@ Expected: FAIL — 404 (route not registered) / import error
 - [ ] **Step 3: Write minimal implementation**
 
 ```python
-# olmlx/routers/rerank.py
+# applerum/routers/rerank.py
 import uuid
 
 from fastapi import APIRouter, Request
 
-from olmlx.engine.inference import generate_rerank
-from olmlx.schemas.rerank import RerankRequest, RerankResponse, RerankResult
+from applerum.engine.inference import generate_rerank
+from applerum.schemas.rerank import RerankRequest, RerankResponse, RerankResult
 
 router = APIRouter()
 
@@ -1326,7 +1326,7 @@ async def rerank_alias(req: RerankRequest, request: Request) -> RerankResponse:
     return await _rerank(req, request)
 ```
 
-In `olmlx/app.py`, add `rerank` to the routers import block (`app.py:22`) and register it
+In `applerum/app.py`, add `rerank` to the routers import block (`app.py:22`) and register it
 alongside the others (after `embed.router`, `app.py:399`):
 
 ```python
@@ -1346,7 +1346,7 @@ Expected: PASS (router registration doesn't break app construction)
 - [ ] **Step 6: Commit**
 
 ```bash
-git add olmlx/routers/rerank.py olmlx/app.py tests/test_routers_rerank.py
+git add applerum/routers/rerank.py applerum/app.py tests/test_routers_rerank.py
 git commit -m "feat(rerank): /v1/rerank router (+ /rerank alias) (#369)
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
@@ -1388,7 +1388,7 @@ def test_checkpoint_layout_matches_expectation(repo, expected):
 
     import mlx.core as mx
 
-    from olmlx.engine.rerank.weights import detect_layout
+    from applerum.engine.rerank.weights import detect_layout
 
     path = _local_dir(repo)
     files = sorted(glob.glob(os.path.join(path, "*.safetensors")))
@@ -1417,8 +1417,8 @@ def test_load_and_rank(repo):
     import numpy as np
     from transformers import AutoTokenizer
 
-    from olmlx.engine.inference import _build_rerank_results, _score_pairs
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.inference import _build_rerank_results, _score_pairs
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     path = _local_dir(repo)
     model = load_cross_encoder(path)
@@ -1440,8 +1440,8 @@ def test_load_and_rank(repo):
 def test_batch_of_100_documents():
     from transformers import AutoTokenizer
 
-    from olmlx.engine.inference import _score_pairs
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.inference import _score_pairs
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     path = _local_dir(BGE)
     model = load_cross_encoder(path)
@@ -1461,8 +1461,8 @@ def test_parity_against_transformers_reference():
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-    from olmlx.engine.inference import _score_pairs
-    from olmlx.engine.rerank.weights import load_cross_encoder
+    from applerum.engine.inference import _score_pairs
+    from applerum.engine.rerank.weights import load_cross_encoder
 
     pytest.importorskip("torch")
     path = _local_dir(BGE)
@@ -1542,7 +1542,7 @@ Expected: PASS (all)
 
 - [ ] **Step 3: Lint**
 
-Run: `uv run ruff check olmlx/engine/rerank olmlx/routers/rerank.py olmlx/schemas/rerank.py olmlx/engine/inference.py olmlx/engine/model_manager.py tests/test_rerank_*.py tests/live/test_rerank_real.py && uv run ruff format --check olmlx/engine/rerank olmlx/routers/rerank.py olmlx/schemas/rerank.py`
+Run: `uv run ruff check applerum/engine/rerank applerum/routers/rerank.py applerum/schemas/rerank.py applerum/engine/inference.py applerum/engine/model_manager.py tests/test_rerank_*.py tests/live/test_rerank_real.py && uv run ruff format --check applerum/engine/rerank applerum/routers/rerank.py applerum/schemas/rerank.py`
 Expected: no errors (run `ruff format` to fix formatting if the check fails)
 
 - [ ] **Step 4: Commit**

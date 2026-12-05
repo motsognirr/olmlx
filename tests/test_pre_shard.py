@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 
-from olmlx.engine.pre_shard import (
+from applerum.engine.pre_shard import (
     FakeGroup,
     _filter_pipeline_weights,
     collect_non_weight_files,
@@ -191,7 +191,7 @@ class TestPreShardForRank:
 
 
 class TestPreShardAllWorkers:
-    @patch("olmlx.engine.pre_shard.pre_shard_for_rank")
+    @patch("applerum.engine.pre_shard.pre_shard_for_rank")
     def test_shards_ranks_1_to_n(self, mock_shard, tmp_path):
         model_dir = tmp_path / "model"
         model_dir.mkdir()
@@ -217,7 +217,7 @@ class TestPreShardAllWorkers:
         assert 1 in result
         assert 2 in result
 
-    @patch("olmlx.engine.pre_shard.pre_shard_for_rank")
+    @patch("applerum.engine.pre_shard.pre_shard_for_rank")
     def test_returns_shard_dirs(self, mock_shard, tmp_path):
         model_dir = tmp_path / "model"
         model_dir.mkdir()
@@ -227,7 +227,7 @@ class TestPreShardAllWorkers:
 
         assert result == {1: output_base / "rank1"}
 
-    @patch("olmlx.engine.pre_shard.pre_shard_for_rank")
+    @patch("applerum.engine.pre_shard.pre_shard_for_rank")
     def test_calls_progress_callback(self, mock_shard, tmp_path):
         model_dir = tmp_path / "model"
         model_dir.mkdir()
@@ -246,9 +246,9 @@ class TestWorkerPreShardedLoading:
 
     def test_env_var_constant(self):
         """Verify the env var constant is defined and consistent."""
-        from olmlx.config import PRE_SHARDED_DIR_ENV
+        from applerum.config import PRE_SHARDED_DIR_ENV
 
-        assert PRE_SHARDED_DIR_ENV == "OLMLX_DISTRIBUTED_PRE_SHARDED_DIR"
+        assert PRE_SHARDED_DIR_ENV == "APPLERUM_DISTRIBUTED_PRE_SHARDED_DIR"
 
     def test_marker_mismatch_returns_none(self, tmp_path):
         """When marker doesn't match expected model, should signal fallback."""
@@ -353,7 +353,7 @@ class TestPreShardPipelineForRank:
         return model_dir, weights
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_filters_and_renumbers_weights(
         self, mock_load_weights, mock_save, tmp_path
     ):
@@ -381,7 +381,7 @@ class TestPreShardPipelineForRank:
         assert "model.embed_tokens.weight" in saved_weights
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_modifies_config_num_hidden_layers(
         self, mock_load_weights, mock_save, tmp_path
     ):
@@ -401,7 +401,7 @@ class TestPreShardPipelineForRank:
         assert config["num_hidden_layers"] == 2
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_slices_layer_types_for_gpt_oss(
         self, mock_load_weights, mock_save, tmp_path
     ):
@@ -430,7 +430,7 @@ class TestPreShardPipelineForRank:
         ]
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_writes_marker_with_strategy_and_layer_counts(
         self, mock_load_weights, mock_save, tmp_path
     ):
@@ -454,7 +454,7 @@ class TestPreShardPipelineForRank:
         assert marker["layer_counts"] == [2, 2]
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_copies_non_weight_files(self, mock_load_weights, mock_save, tmp_path):
         model_dir, weights = self._make_model_dir(tmp_path, num_layers=4)
         mock_load_weights.return_value = weights
@@ -471,7 +471,7 @@ class TestPreShardPipelineForRank:
         assert (output_dir / "tokenizer.json").exists()
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_uneven_split(self, mock_load_weights, mock_save, tmp_path):
         """Test 3-way uneven split like gpt-oss-120b: [19, 7, 10] across 36 layers."""
         model_dir, weights = self._make_model_dir(tmp_path, num_layers=36)
@@ -499,7 +499,7 @@ class TestPreShardPipelineForRank:
         assert len(layer_keys) == 20
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_invalid_layer_counts_sum_raises(
         self, mock_load_weights, mock_save, tmp_path
     ):
@@ -519,7 +519,7 @@ class TestPreShardPipelineForRank:
             )
 
     @patch("mlx.core.save_safetensors")
-    @patch("olmlx.engine.pre_shard._load_safetensors_weights")
+    @patch("applerum.engine.pre_shard._load_safetensors_weights")
     def test_invalid_layer_counts_length_raises(
         self, mock_load_weights, mock_save, tmp_path
     ):
@@ -540,7 +540,7 @@ class TestPreShardPipelineForRank:
 
 
 class TestPreShardPipelineAllWorkers:
-    @patch("olmlx.engine.pre_shard.pre_shard_pipeline_for_rank")
+    @patch("applerum.engine.pre_shard.pre_shard_pipeline_for_rank")
     def test_shards_ranks_1_to_n(self, mock_shard, tmp_path):
         model_dir = tmp_path / "model"
         model_dir.mkdir()
@@ -571,7 +571,7 @@ class TestPreShardPipelineAllWorkers:
         assert 1 in result
         assert 2 in result
 
-    @patch("olmlx.engine.pre_shard.pre_shard_pipeline_for_rank")
+    @patch("applerum.engine.pre_shard.pre_shard_pipeline_for_rank")
     def test_calls_progress_callback(self, mock_shard, tmp_path):
         model_dir = tmp_path / "model"
         model_dir.mkdir()
@@ -594,22 +594,22 @@ class TestConfigFields:
 
     def test_pre_shard_defaults(self, monkeypatch):
         for key in os.environ:
-            if key.startswith("OLMLX_DISTRIBUTED_"):
+            if key.startswith("APPLERUM_DISTRIBUTED_"):
                 monkeypatch.delenv(key, raising=False)
 
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings()
         assert s.distributed_pre_shard is True
-        assert s.distributed_shard_dir == Path("~/.olmlx/shards")
-        assert s.distributed_worker_shard_dir == "~/.olmlx/shards"
+        assert s.distributed_shard_dir == Path("~/.applerum/shards")
+        assert s.distributed_worker_shard_dir == "~/.applerum/shards"
 
     def test_pre_shard_env_override(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_PRE_SHARD", "false")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_SHARD_DIR", "/tmp/shards")
-        monkeypatch.setenv("OLMLX_DISTRIBUTED_WORKER_SHARD_DIR", "/remote/shards")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_PRE_SHARD", "false")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_SHARD_DIR", "/tmp/shards")
+        monkeypatch.setenv("APPLERUM_DISTRIBUTED_WORKER_SHARD_DIR", "/remote/shards")
 
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings()
         assert s.distributed_pre_shard is False

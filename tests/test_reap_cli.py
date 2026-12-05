@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-import olmlx.cli as cli
-from olmlx.cli.parser import build_parser
+import applerum.cli as cli
+from applerum.cli.parser import build_parser
 
 
 class TestParser:
@@ -53,16 +53,18 @@ class TestDispatch:
     def test_cli_main_routes(self, monkeypatch):
         called = {}
         monkeypatch.setattr(
-            "olmlx.cli.cmd_reap_plan", lambda args: called.setdefault("args", args)
+            "applerum.cli.cmd_reap_plan", lambda args: called.setdefault("args", args)
         )
-        monkeypatch.setattr("sys.argv", ["olmlx", "reap", "plan", "m", "--keep", "8"])
+        monkeypatch.setattr(
+            "sys.argv", ["applerum", "reap", "plan", "m", "--keep", "8"]
+        )
         cli.cli_main()
         assert called["args"].model == "m"
 
 
 class TestPlanHandlerValidation:
     def test_uniform_requires_keep(self, monkeypatch):
-        import olmlx.cli.reap_cmd as reap_cmd
+        import applerum.cli.reap_cmd as reap_cmd
 
         args = build_parser().parse_args(["reap", "plan", "m", "--mode", "uniform"])
         # validation must fire BEFORE any resolve/download

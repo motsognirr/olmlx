@@ -6,7 +6,7 @@ import json
 
 def _setup_fake_download(tmp_path, hf_path="Qwen/Qwen3-8B-MLX"):
     """Create fake model files as if snapshot_download had run."""
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     model_dir = tmp_path / "models" / _safe_dir_name(hf_path)
     model_dir.mkdir(parents=True, exist_ok=True)

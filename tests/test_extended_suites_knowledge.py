@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_suites import (
+from applerum.bench.extended_suites import (
     load_gpqa_diamond,
     load_ifeval,
     load_mmlu_pro,
@@ -16,7 +16,7 @@ from olmlx.bench.extended_suites import (
 
 @pytest.fixture
 def knowledge_cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     for name in ("mmlu_pro.json", "gpqa_diamond.json", "ifeval.json"):
         src = fixtures / name.replace(".json", "_sample.json")

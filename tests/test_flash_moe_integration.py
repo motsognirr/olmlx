@@ -9,7 +9,7 @@ from tests.test_flash_moe_bundler import _make_synthetic_moe_weights
 
 class TestFlashMoeConfig:
     def test_flash_moe_defaults(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings()
         assert s.flash_moe is False
@@ -17,14 +17,14 @@ class TestFlashMoeConfig:
         assert s.flash_moe_io_threads == 32
 
     def test_flash_moe_env_override(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         with patch.dict(
             "os.environ",
             {
-                "OLMLX_FLASH_MOE": "true",
-                "OLMLX_FLASH_MOE_CACHE_BUDGET_EXPERTS": "64",
-                "OLMLX_FLASH_MOE_IO_THREADS": "16",
+                "APPLERUM_FLASH_MOE": "true",
+                "APPLERUM_FLASH_MOE_CACHE_BUDGET_EXPERTS": "64",
+                "APPLERUM_FLASH_MOE_IO_THREADS": "16",
             },
         ):
             s = Settings()
@@ -35,14 +35,14 @@ class TestFlashMoeConfig:
 
 class TestIsMoeModel:
     def test_moe_model_detected(self, tmp_path):
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         config = {"n_routed_experts": 8, "hidden_size": 64}
         (tmp_path / "config.json").write_text(json.dumps(config))
         assert is_moe_model(tmp_path) is True
 
     def test_dense_model_not_detected(self, tmp_path):
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         config = {"hidden_size": 64, "intermediate_size": 256}
         (tmp_path / "config.json").write_text(json.dumps(config))
@@ -50,7 +50,7 @@ class TestIsMoeModel:
 
     def test_wrapper_model_detected(self, tmp_path):
         """Models like Kimi-K2.5 wrap the text config inside text_config."""
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         config = {
             "model_type": "kimi_k25",
@@ -61,20 +61,20 @@ class TestIsMoeModel:
 
     def test_qwen3_moe_detected(self, tmp_path):
         """Qwen3-MoE uses 'num_experts' instead of 'n_routed_experts'."""
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         config = {"model_type": "qwen3_moe", "num_experts": 160, "hidden_size": 6144}
         (tmp_path / "config.json").write_text(json.dumps(config))
         assert is_moe_model(tmp_path) is True
 
     def test_missing_config(self, tmp_path):
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         assert is_moe_model(tmp_path) is False
 
     def test_step3p5_moe_detected(self, tmp_path):
         """Step-3.5 uses 'moe_num_experts' instead of the other aliases."""
-        from olmlx.engine.flash.moe_prepare import is_moe_model
+        from applerum.engine.flash.moe_prepare import is_moe_model
 
         config = {
             "model_type": "step3p5",
@@ -92,7 +92,7 @@ class TestPrepareMoeForFlash:
         model_dir = _make_synthetic_moe_weights(hidden, inter, experts, 2, 1, tmp_path)
         output_dir = tmp_path / "flash_moe"
 
-        from olmlx.engine.flash.moe_prepare import prepare_moe_for_flash
+        from applerum.engine.flash.moe_prepare import prepare_moe_for_flash
 
         result = prepare_moe_for_flash(str(model_dir), output_dir)
 
@@ -127,7 +127,7 @@ class TestPrepareMoeForFlash:
             )
         )
 
-        from olmlx.engine.flash.moe_prepare import prepare_moe_for_flash
+        from applerum.engine.flash.moe_prepare import prepare_moe_for_flash
 
         output_dir = tmp_path / "flash_moe"
         prepare_moe_for_flash(str(model_dir), output_dir)
@@ -139,7 +139,7 @@ class TestPrepareMoeForFlash:
 class TestModelManagerFlashMoe:
     def test_flash_moe_dir_detection(self, tmp_path):
         """ModelManager should detect flash_moe directory."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
 
         # Create a fake model store structure
         model_dir = tmp_path / "models" / "test-model"
@@ -160,7 +160,7 @@ class TestModelManagerFlashMoe:
 
     def test_flash_moe_dir_not_found(self, tmp_path):
         """Should return None when no flash_moe directory exists."""
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.model_manager import ModelManager
         from unittest.mock import MagicMock
 
         store = MagicMock()
@@ -177,7 +177,7 @@ class TestModelManagerFlashMoe:
 class TestLoadedModelField:
     def test_is_flash_moe_field_exists(self):
         """LoadedModel should have is_flash_moe field."""
-        from olmlx.engine.model_manager import LoadedModel
+        from applerum.engine.model_manager import LoadedModel
         import dataclasses
 
         fields = {f.name for f in dataclasses.fields(LoadedModel)}
@@ -188,7 +188,7 @@ class TestSanitizeModelConfigInPlace:
     """Step-3.5 ships layer_types longer than num_hidden_layers; fix in place."""
 
     def test_truncates_oversized_layer_types(self, tmp_path):
-        from olmlx.engine.model_manager import _sanitize_model_config_in_place
+        from applerum.engine.model_manager import _sanitize_model_config_in_place
 
         cfg = {
             "num_hidden_layers": 3,
@@ -203,7 +203,7 @@ class TestSanitizeModelConfigInPlace:
         assert out["num_hidden_layers"] == 3
 
     def test_idempotent_when_lengths_match(self, tmp_path):
-        from olmlx.engine.model_manager import _sanitize_model_config_in_place
+        from applerum.engine.model_manager import _sanitize_model_config_in_place
 
         cfg = {
             "num_hidden_layers": 2,
@@ -219,7 +219,7 @@ class TestSanitizeModelConfigInPlace:
         assert out["layer_types"] == ["full", "sliding"]
 
     def test_no_op_without_layer_types(self, tmp_path):
-        from olmlx.engine.model_manager import _sanitize_model_config_in_place
+        from applerum.engine.model_manager import _sanitize_model_config_in_place
 
         cfg = {"num_hidden_layers": 4, "hidden_size": 64}
         original = json.dumps(cfg, indent=2)
@@ -231,7 +231,7 @@ class TestSanitizeModelConfigInPlace:
         assert (tmp_path / "config.json").read_text() == original
 
     def test_missing_config_is_silent(self, tmp_path):
-        from olmlx.engine.model_manager import _sanitize_model_config_in_place
+        from applerum.engine.model_manager import _sanitize_model_config_in_place
 
         # No config.json present — must not raise.
         _sanitize_model_config_in_place(tmp_path)
@@ -241,7 +241,7 @@ class TestSanitizeModelConfigInPlace:
         from pathlib import Path
         from unittest.mock import patch
 
-        from olmlx.engine.model_manager import _sanitize_model_config_in_place
+        from applerum.engine.model_manager import _sanitize_model_config_in_place
 
         cfg = {
             "num_hidden_layers": 3,

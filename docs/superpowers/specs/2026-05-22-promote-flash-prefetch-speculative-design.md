@@ -5,8 +5,8 @@ Issues: #275, #276, partial #273 (tracked by #279)
 
 ## Goal
 
-Promote two experimental features from the `OLMLX_EXPERIMENTAL_*` surface to the
-supported `OLMLX_*` surface, and resolve the `distributed_strategy` pipeline
+Promote two experimental features from the `APPLERUM_EXPERIMENTAL_*` surface to the
+supported `APPLERUM_*` surface, and resolve the `distributed_strategy` pipeline
 decision from #273. Single PR.
 
 Scope decisions (confirmed with maintainer):
@@ -25,7 +25,7 @@ Scope decisions (confirmed with maintainer):
 ## Non-goals
 
 - Running benchmarks or publishing measured numbers.
-- The `olmlx distributed init` wizard, distributed error-message quality,
+- The `applerum distributed init` wizard, distributed error-message quality,
   sideband retry progress (deferred #273 tasks).
 - Deleting the dormant pipeline implementation modules.
 
@@ -79,14 +79,14 @@ For the 4 newly-promoted keys (`flash_prefetch`, `flash_speculative`,
 3. **Env-var shim** (`config.py`): add
    `surface_legacy_flash_prefetch_speculative_env()` alongside
    `surface_legacy_flash_env` / `surface_legacy_flash_moe_env`. Forwards:
-   - `OLMLX_EXPERIMENTAL_FLASH_PREFETCH` → `OLMLX_FLASH_PREFETCH`
-   - `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE` → `OLMLX_FLASH_SPECULATIVE`
-   - `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL` → `OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL`
-   - `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS` → `OLMLX_FLASH_SPECULATIVE_TOKENS`
+   - `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH` → `APPLERUM_FLASH_PREFETCH`
+   - `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE` → `APPLERUM_FLASH_SPECULATIVE`
+   - `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_DRAFT_MODEL` → `APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL`
+   - `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE_TOKENS` → `APPLERUM_FLASH_SPECULATIVE_TOKENS`
 
    With a one-release deprecation warning, and the same "explicit
    `false` is honoured / new var wins if both set" semantics as the existing
-   shims. The 4 prefetch tuning env vars keep their `OLMLX_EXPERIMENTAL_`
+   shims. The 4 prefetch tuning env vars keep their `APPLERUM_EXPERIMENTAL_`
    prefix. Wired into the same call sites as the existing shims:
    `cli.py` (`cmd_serve` ~594, plus 1775/2127/2641) and
    `distributed_worker.py` (~198).
@@ -99,11 +99,11 @@ For the 4 newly-promoted keys (`flash_prefetch`, `flash_speculative`,
    - `cli.py:2379`: `train_lookahead=experimental.flash_prefetch` →
      `settings.flash_prefetch`.
 
-## CLI flags on `olmlx serve`
+## CLI flags on `applerum serve`
 
 Mirror existing `--flash` / `--speculative` flags:
 
-- `--flash-speculative` (store_true → `OLMLX_FLASH_SPECULATIVE`)
+- `--flash-speculative` (store_true → `APPLERUM_FLASH_SPECULATIVE`)
 - `--flash-speculative-draft-model <hf-path>`
 - `--flash-speculative-tokens <N>`
 - `--flash-prefetch` (store_true)
@@ -120,11 +120,11 @@ Mirror existing `--flash` / `--speculative` flags:
 
 ## Docs
 
-- **`README.md`**: replace the 4 `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE*` /
+- **`README.md`**: replace the 4 `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE*` /
   `_PREFETCH` env-var rows with promoted names; add a short "when to use"
   decision matrix (dense vs dense+spec vs flash vs flash+spec); Path A vs
   Path B prefetch explanation; `LookaheadBank` opt-in note (trained when
-  prefetch enabled during `olmlx flash prepare`); migration notes for renamed
+  prefetch enabled during `applerum flash prepare`); migration notes for renamed
   env vars; document distributed as tensor-only.
 - **`docs/USER_MANUAL.md`**: same env-var renames.
 - **`CLAUDE.md`**: drop "experimental" wording from the Flash prefetch &
@@ -133,7 +133,7 @@ Mirror existing `--flash` / `--speculative` flags:
 
 ## Bench
 
-`olmlx/bench/scenarios.py`: add `flash+spec` and `flash+prefetch` scenario
+`applerum/bench/scenarios.py`: add `flash+spec` and `flash+prefetch` scenario
 *definitions* with `env_overrides` and `_requires_flash` /
 `_requires_speculative_draft` skip guards. Not run in this PR.
 
@@ -141,21 +141,21 @@ Mirror existing `--flash` / `--speculative` flags:
 
 Write failing tests first, then implement:
 
-1. **Config promotion**: `OLMLX_FLASH_SPECULATIVE=true` / `OLMLX_FLASH_PREFETCH=true`
-   set the corresponding `Settings` fields. `OLMLX_FLASH_SPECULATIVE_DRAFT_MODEL=""`
+1. **Config promotion**: `APPLERUM_FLASH_SPECULATIVE=true` / `APPLERUM_FLASH_PREFETCH=true`
+   set the corresponding `Settings` fields. `APPLERUM_FLASH_SPECULATIVE_DRAFT_MODEL=""`
    and whitespace-only are rejected.
-2. **Legacy shim**: `OLMLX_EXPERIMENTAL_FLASH_SPECULATIVE=true` (with new var
+2. **Legacy shim**: `APPLERUM_EXPERIMENTAL_FLASH_SPECULATIVE=true` (with new var
    unset) forwards to the new var + warns; explicit new var wins when both set;
-   `OLMLX_EXPERIMENTAL_FLASH_PREFETCH` forwards. Prefetch tuning env vars are
+   `APPLERUM_EXPERIMENTAL_FLASH_PREFETCH` forwards. Prefetch tuning env vars are
    untouched.
 3. **Per-model migration**: a `models.json` `experimental` block containing any
    of the 4 promoted keys raises the promotion migration error; the 4 prefetch
    tuning keys are still accepted under `experimental`; the 4 promoted keys are
    accepted at the top level of a `ModelConfig` entry.
-4. **Pipeline removal**: `OLMLX_DISTRIBUTED_STRATEGY=pipeline` raises a
+4. **Pipeline removal**: `APPLERUM_DISTRIBUTED_STRATEGY=pipeline` raises a
    validation error; a hostfile with `strategy: "pipeline"` is rejected with the
    tensor-only message.
-5. **CLI flags**: `olmlx serve --flash-speculative --flash-prefetch …` set the
+5. **CLI flags**: `applerum serve --flash-speculative --flash-prefetch …` set the
    right env vars before app startup (follow the existing `--flash` flag test
    pattern).
 

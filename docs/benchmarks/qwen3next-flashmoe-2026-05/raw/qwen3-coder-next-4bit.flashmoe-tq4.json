@@ -10,8 +10,8 @@
       "scenario_name": "flash-moe+tq4",
       "scenario_description": "Flash MoE + TurboQuant 4-bit",
       "env_overrides": {
-        "OLMLX_FLASH_MOE": "true",
-        "OLMLX_KV_CACHE_QUANT": "turboquant:4"
+        "APPLERUM_FLASH_MOE": "true",
+        "APPLERUM_KV_CACHE_QUANT": "turboquant:4"
       },
       "prompt_results": [
         {

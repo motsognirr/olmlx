@@ -2,7 +2,7 @@
 
 mlx-vlm cold-prefills when the cached state holds tokens past the shared
 prefix and some layer can't be rolled back (a sliding-window RotatingKVCache
-that has wrapped, e.g. Gemma 4 after a few thousand tokens). olmlx used to
+that has wrapped, e.g. Gemma 4 after a few thousand tokens). applerum used to
 log "~19090 prefix tokens reusable" and report them as cache reads anyway.
 """
 
@@ -13,8 +13,8 @@ from unittest.mock import patch
 import pytest
 from mlx_vlm.generate import PromptCacheState
 
-from olmlx.engine import inference
-from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+from applerum.engine import inference
+from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
 
 class _Rotating:

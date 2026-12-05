@@ -4,7 +4,7 @@ The feature is an opt-in KV layout: for pure full-attention models, each layer's
 cache becomes ``RotatingKVCache(max_size=sink+window, keep=sink)`` — mlx-lm's
 own windowed cache, which keeps the first ``sink`` (attention-sink) tokens plus
 a rotating recent ``window`` and drops the middle. Correctness of the masking /
-rope is mlx-lm's; these tests cover olmlx's config plumbing, the cache-selection
+rope is mlx-lm's; these tests cover applerum's config plumbing, the cache-selection
 logic (only pure full-attention models are converted), and the eviction policy
 at the cache level (no-eviction exactness vs a plain KVCache + size bounding).
 """
@@ -19,7 +19,7 @@ from mlx_lm.models.cache import KVCache, RotatingKVCache
 
 class TestKvEvictionConfigValidation:
     def test_valid_values(self):
-        from olmlx.config import validate_kv_eviction_format
+        from applerum.config import validate_kv_eviction_format
 
         assert validate_kv_eviction_format(None) is None
         assert validate_kv_eviction_format("4:512") == "4:512"
@@ -29,21 +29,21 @@ class TestKvEvictionConfigValidation:
         "bad", ["512", "4:0", "-1:64", "a:b", "4:512:9", "4:", ":512"]
     )
     def test_invalid_values_rejected(self, bad):
-        from olmlx.config import validate_kv_eviction_format
+        from applerum.config import validate_kv_eviction_format
 
         with pytest.raises(ValueError, match="kv_eviction"):
             validate_kv_eviction_format(bad)
 
     def test_settings_env(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_KV_EVICTION", "8:256")
+        monkeypatch.setenv("APPLERUM_KV_EVICTION", "8:256")
         assert Settings().kv_eviction == "8:256"
 
     def test_settings_rejects_bad(self):
         from pydantic import ValidationError
 
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         with pytest.raises(ValidationError):
             Settings(kv_eviction="nope", _env_file=None)
@@ -51,26 +51,26 @@ class TestKvEvictionConfigValidation:
 
 class TestResolvedKvEviction:
     def test_per_model_overrides_global(self, monkeypatch):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
-        monkeypatch.setattr("olmlx.config.settings.kv_eviction", "4:512")
+        monkeypatch.setattr("applerum.config.settings.kv_eviction", "4:512")
         mc = ModelConfig(hf_path="org/m", kv_eviction="0:64")
         assert mc.resolved_kv_eviction() == "0:64"
 
     def test_falls_back_to_global(self, monkeypatch):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
-        monkeypatch.setattr("olmlx.config.settings.kv_eviction", "4:512")
+        monkeypatch.setattr("applerum.config.settings.kv_eviction", "4:512")
         assert ModelConfig(hf_path="org/m").resolved_kv_eviction() == "4:512"
 
     def test_none_when_unset(self, monkeypatch):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
-        monkeypatch.setattr("olmlx.config.settings.kv_eviction", None)
+        monkeypatch.setattr("applerum.config.settings.kv_eviction", None)
         assert ModelConfig(hf_path="org/m").resolved_kv_eviction() is None
 
     def test_from_entry_validates(self):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         mc = ModelConfig.from_entry({"hf_path": "org/m", "kv_eviction": "4:512"})
         assert mc.kv_eviction == "4:512"
@@ -80,7 +80,7 @@ class TestResolvedKvEviction:
     def test_to_entry_round_trips(self):
         """kv_eviction must survive serialization (no silent data loss on
         models.json re-save)."""
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         entry = ModelConfig(hf_path="org/m", kv_eviction="4:512").to_entry()
         assert isinstance(entry, dict)
@@ -89,21 +89,21 @@ class TestResolvedKvEviction:
 
     def test_to_entry_bare_string_when_only_hf_path(self):
         """An entry with no overrides still collapses to a bare hf_path string."""
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         assert ModelConfig(hf_path="org/m").to_entry() == "org/m"
 
 
 class TestParse:
     def test_parse(self):
-        from olmlx.engine.inference import _parse_kv_eviction
+        from applerum.engine.inference import _parse_kv_eviction
 
         assert _parse_kv_eviction("4:512") == (4, 512)
 
 
 class TestEvictionCacheBuilder:
     def test_pure_full_attention_converted(self, monkeypatch):
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(
             inference, "make_prompt_cache", lambda model: [KVCache(), KVCache()]
@@ -116,7 +116,7 @@ class TestEvictionCacheBuilder:
     def test_hybrid_model_left_untouched(self, monkeypatch):
         """A model whose default cache mixes RotatingKVCache (SWA) must not be
         converted — one per-forward mask is built from cache[0]."""
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         default = [KVCache(), RotatingKVCache(max_size=128, keep=0)]
         monkeypatch.setattr(inference, "make_prompt_cache", lambda model: default)
@@ -127,7 +127,7 @@ class TestEvictionCacheBuilder:
         """_make_prompt_cache_for_lm routes through the eviction builder."""
         from types import SimpleNamespace
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         monkeypatch.setattr(inference, "make_prompt_cache", lambda model: [KVCache()])
         monkeypatch.setattr(inference, "_get_model_for_cache", lambda m, v: m)
@@ -141,7 +141,7 @@ class TestEvictionCacheBuilder:
         """When both are set on the LoadedModel, the quant branch wins."""
         from types import SimpleNamespace
 
-        from olmlx.engine import inference
+        from applerum.engine import inference
 
         sentinel = ["quant-cache"]
         monkeypatch.setattr(
@@ -158,7 +158,7 @@ class TestEvictionCacheBuilder:
 
 class TestEvictionPolicyAtCacheLevel:
     """The sink+window behavior is mlx-lm's RotatingKVCache; pin the two
-    properties olmlx relies on."""
+    properties applerum relies on."""
 
     @staticmethod
     def _kv(n, d=4, h=2):

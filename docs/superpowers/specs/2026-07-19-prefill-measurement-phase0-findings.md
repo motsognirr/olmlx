@@ -16,10 +16,10 @@ checkpoint path) — see Caveats.
   timed out).
 - Prompt: `agentic-69k` (tokenized to **69,445 tokens**, tool-defs system
   segment + 4-message transcript), `num_predict=32`.
-- Driver: local server on the merged Phase-0 code (`olmlx serve`), `POST
+- Driver: local server on the merged Phase-0 code (`applerum serve`), `POST
   /api/chat` with `stream:true`. Numbers read from the server log's measured
   `prefill Xs (fresh F/N tok, cache-covered C)` line and the `/api/chat`
-  response stats. `olmlx bench run` was **not** used: its CLI exposes only
+  response stats. `applerum bench run` was **not** used: its CLI exposes only
   `--prompt-set {throughput,quality,all}` (no per-prompt `--prompts` filter,
   contrary to the plan's assumed command), and the measured value lives in the
   log/span, not the bench results table.
@@ -94,7 +94,7 @@ split was not just imprecise, it was unusable for deciding #503.
 2. If a per-lane (target vs draft) prefill number is wanted, run a
    **classic-draft or PLD** speculative config (Task 2's breakdown only
    populates on `_drive_spec_prefill`, i.e. classic/PLD on the reuse path) with
-   `OLMLX_LOG_LEVEL=DEBUG` to capture the `spec prefill breakdown [...]` line.
+   `APPLERUM_LOG_LEVEL=DEBUG` to capture the `spec prefill breakdown [...]` line.
    Not needed to answer the Phase-0 question.
 3. Optional: adopt the measured `ttft` as the client-facing
    `stats.prompt_eval_duration` (currently the >1000×-wrong heuristic reaches

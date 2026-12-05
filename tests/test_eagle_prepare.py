@@ -1,4 +1,4 @@
-"""Tests for ``olmlx eagle prepare`` — EAGLE draft training.
+"""Tests for ``applerum eagle prepare`` — EAGLE draft training.
 
 These tests run the training loop end-to-end against a synthetic
 target so they don't need network access or a real model. Coverage:
@@ -133,7 +133,7 @@ class TestBuildEagleConfigErrors:
     """Friendly error messages for must-have target-config fields."""
 
     def test_rejects_missing_num_attention_heads(self):
-        from olmlx.engine.eagle.prepare import _build_eagle_config
+        from applerum.engine.eagle.prepare import _build_eagle_config
 
         with pytest.raises(ValueError, match="num_attention_heads"):
             _build_eagle_config(
@@ -147,7 +147,7 @@ class TestBuildEagleConfigErrors:
         config could omit it; the bare ``text_cfg["vocab_size"]``
         access would surface as a generic ``KeyError`` instead of a
         helpful ``ValueError``. Pin the friendly path."""
-        from olmlx.engine.eagle.prepare import _build_eagle_config
+        from applerum.engine.eagle.prepare import _build_eagle_config
 
         with pytest.raises(ValueError, match="vocab_size"):
             _build_eagle_config(
@@ -159,7 +159,7 @@ class TestBuildEagleConfigErrors:
 
 class TestBuildEagleConfig:
     def test_inherits_target_dims(self):
-        from olmlx.engine.eagle.prepare import _build_eagle_config
+        from applerum.engine.eagle.prepare import _build_eagle_config
 
         target_cfg = {
             "vocab_size": 32000,
@@ -186,7 +186,7 @@ class TestBuildEagleConfig:
 
     def test_descends_into_text_config(self):
         # Multimodal target (Qwen3.5-style nested config).
-        from olmlx.engine.eagle.prepare import _build_eagle_config
+        from applerum.engine.eagle.prepare import _build_eagle_config
 
         target_cfg = {
             "model_type": "qwen3_5",
@@ -211,7 +211,7 @@ class TestBuildEagleConfig:
     def test_rope_theta_fallback_warns(self, caplog):
         import logging
 
-        from olmlx.engine.eagle.prepare import _build_eagle_config
+        from applerum.engine.eagle.prepare import _build_eagle_config
 
         target_cfg = {
             "vocab_size": 32000,
@@ -222,7 +222,7 @@ class TestBuildEagleConfig:
             "intermediate_size": 11008,
             # No rope_theta and no rope_parameters.
         }
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.eagle.prepare"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.eagle.prepare"):
             cfg = _build_eagle_config(target_cfg, num_hidden_layers=1, block_size=4)
         assert cfg.rope_theta == 10000.0
         assert any("rope_theta" in r.message for r in caplog.records)
@@ -273,7 +273,7 @@ class TestPrepareEagleDraft:
         explicitly so an operator who passes ``--batch-size 8`` against
         shards written at batch_size=4 sees an error, not silent
         ignore."""
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden = 64, 16
         _write_target_config(tmp_path, vocab, hidden)
@@ -299,7 +299,7 @@ class TestPrepareEagleDraft:
 
     def test_rejects_shard_seq_len_mismatch(self, tmp_path):
         """Same reasoning as batch_size — pin the seq_len contract."""
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden = 64, 16
         _write_target_config(tmp_path, vocab, hidden)
@@ -331,7 +331,7 @@ class TestPrepareEagleDraft:
         shuffled the order would silently train on the wrong layer
         and persist a misleading ``target_layer_id``. Validate the
         ordering up front."""
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden = 64, 16
         _write_target_config(tmp_path, vocab, hidden)
@@ -362,7 +362,7 @@ class TestPrepareEagleDraft:
         message — pinning the contract here so a future refactor of
         the loss alignment can't quietly regress it.
         """
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden = 64, 16
         _write_target_config(tmp_path, vocab, hidden)
@@ -383,7 +383,7 @@ class TestPrepareEagleDraft:
     def test_loss_decreases(self, tmp_path):
         import random as _stdlib_random
 
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         # ``_eagle_loss(sample_positions=...)`` uses stdlib ``random.sample``
         # to pick which positions get the lm_head projection per step.
@@ -429,7 +429,7 @@ class TestPrepareEagleDraft:
         # Phase E will dispatch DFlash vs EAGLE drafts by the
         # ``eagle_config`` block in the saved config.json. Lock the
         # field name in.
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -463,7 +463,7 @@ class TestPrepareEagleDraft:
         which doesn't populate it. Use real shards here so the
         precompute → train → save path is exercised end-to-end.
         """
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -496,8 +496,8 @@ class TestPrepareEagleDraft:
         # ``EagleDraftModel(EagleConfig(...))`` with matching parameter
         # shapes. This catches a save/load schema drift before Phase E
         # writes the inference loader.
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
-        from olmlx.engine.eagle.prepare import prepare_eagle_draft
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.prepare import prepare_eagle_draft
 
         vocab, hidden, num_layers = 64, 16, 4
         _write_target_config(tmp_path, vocab, hidden)
@@ -540,8 +540,8 @@ class TestEagleLossSignature:
     a scalar mx.array. Cheap unit test against a hand-built draft."""
 
     def test_loss_is_scalar_and_finite(self):
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
-        from olmlx.engine.eagle.prepare import _eagle_loss
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.prepare import _eagle_loss
 
         cfg = EagleConfig(
             hidden_size=16,
@@ -575,8 +575,8 @@ class TestEagleLossSignature:
         and per-position CE varies — instead we verify the path runs
         end-to-end and produces a sensible value within ~3 sigma of the
         full-sequence loss."""
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
-        from olmlx.engine.eagle.prepare import _eagle_loss
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.prepare import _eagle_loss
 
         cfg = EagleConfig(
             hidden_size=16,
@@ -610,8 +610,8 @@ class TestEagleLossSignature:
     def test_subsampled_loss_clamps_to_seq_len(self):
         """Asking for more sampled positions than the sequence has
         should not crash — it just scores every available position."""
-        from olmlx.engine.eagle.draft_model import EagleConfig, EagleDraftModel
-        from olmlx.engine.eagle.prepare import _eagle_loss
+        from applerum.engine.eagle.draft_model import EagleConfig, EagleDraftModel
+        from applerum.engine.eagle.prepare import _eagle_loss
 
         cfg = EagleConfig(
             hidden_size=16,

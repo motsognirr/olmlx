@@ -1,11 +1,11 @@
-"""Tests for olmlx.engine.agent.tools — agent control tools."""
+"""Tests for applerum.engine.agent.tools — agent control tools."""
 
 import pytest
 
-from olmlx.chat.config import ChatConfig
-from olmlx.engine.agent.orchestrator import AgentContext
-from olmlx.engine.agent.store import AgentStore
-from olmlx.engine.agent.tools import AgentToolManager
+from applerum.chat.config import ChatConfig
+from applerum.engine.agent.orchestrator import AgentContext
+from applerum.engine.agent.store import AgentStore
+from applerum.engine.agent.tools import AgentToolManager
 
 
 @pytest.fixture
@@ -46,12 +46,12 @@ class TestAgentToolManager:
         result = await tools.call_tool(
             "edit_file", {"path": "/nonexistent/xyz", "old_text": "a", "new_text": "b"}
         )
-        from olmlx.chat.errors import ToolError
+        from applerum.chat.errors import ToolError
 
         assert isinstance(result, ToolError)
 
     async def test_remember_recall_without_memory_errors(self, tools):
-        from olmlx.chat.errors import ToolError
+        from applerum.chat.errors import ToolError
 
         assert isinstance(await tools.call_tool("remember", {"text": "x"}), ToolError)
         assert isinstance(await tools.call_tool("recall", {"query": "x"}), ToolError)
@@ -66,7 +66,7 @@ class TestAgentToolManager:
 class TestMemoryTools:
     @pytest.fixture
     def mem_tools(self, context):
-        from olmlx.engine.agent.memory import MemoryManager
+        from applerum.engine.agent.memory import MemoryManager
 
         context.memory = MemoryManager(context.store, context.run_id)
         return AgentToolManager(ChatConfig(model_name="m"), context)

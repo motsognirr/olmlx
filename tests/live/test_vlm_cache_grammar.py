@@ -17,13 +17,13 @@ import json
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 VLM_MODEL = "mlx-community/gemma-4-26B-A4B-it-4bit"
 
 
 def _model_present() -> bool:
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return (settings.models_dir / _safe_dir_name(VLM_MODEL) / "config.json").exists()
 
@@ -55,12 +55,14 @@ async def _make_client(tmp_path, monkeypatch):
     models_config.write_text(json.dumps({}))
     aliases_path = tmp_path / "aliases.json"
     aliases_path.write_text("{}")
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr(
+        "applerum.engine.registry.settings.models_config", models_config
+    )
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -69,7 +71,7 @@ async def _make_client(tmp_path, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry
@@ -86,7 +88,7 @@ async def _make_client(tmp_path, monkeypatch):
 @pytest.fixture
 async def live_client(tmp_path, monkeypatch):
     """Default client with VLM caching enabled (slots=2)."""
-    monkeypatch.setattr("olmlx.config.settings.vlm_prompt_cache_slots", 2)
+    monkeypatch.setattr("applerum.config.settings.vlm_prompt_cache_slots", 2)
     client, manager = await _make_client(tmp_path, monkeypatch)
     async with client:
         yield client
@@ -186,7 +188,7 @@ async def _ask(client, messages, cache_id):
             "temperature": 0,
             "stream": False,
         },
-        # cache_id is supplied via the x-cache-id header (olmlx/routers/openai.py).
+        # cache_id is supplied via the x-cache-id header (applerum/routers/openai.py).
         headers={"x-cache-id": cache_id},
         timeout=600,
     )
@@ -217,7 +219,7 @@ async def test_cached_and_uncached_outputs_match(tmp_path, monkeypatch):
     equals output with caching OFF (slots=0). Two independently-built clients so
     each model's VlmPromptCacheStore is created with the intended capacity."""
     # Caching ON.
-    monkeypatch.setattr("olmlx.config.settings.vlm_prompt_cache_slots", 2)
+    monkeypatch.setattr("applerum.config.settings.vlm_prompt_cache_slots", 2)
     client_on, manager_on = await _make_client(tmp_path, monkeypatch)
     async with client_on:
         cached = [
@@ -229,7 +231,7 @@ async def test_cached_and_uncached_outputs_match(tmp_path, monkeypatch):
     await manager_on.stop()
 
     # Caching OFF (slots=0): store disabled, fresh prefill every turn.
-    monkeypatch.setattr("olmlx.config.settings.vlm_prompt_cache_slots", 0)
+    monkeypatch.setattr("applerum.config.settings.vlm_prompt_cache_slots", 0)
     off_dir = tmp_path / "off"
     off_dir.mkdir()
     client_off, manager_off = await _make_client(off_dir, monkeypatch)

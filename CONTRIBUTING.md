@@ -1,13 +1,13 @@
-# Contributing to olmlx
+# Contributing to applerum
 
 Thank you for your interest in contributing! This document outlines how to get started.
 
 ## Development Setup
 
 ```bash
-git clone git@github.com:motsognirr/olmlx.git && cd olmlx
+git clone git@github.com:motsognirr/applerum.git && cd applerum
 uv sync --no-editable
-uv run olmlx  # start server
+uv run applerum  # start server
 uv run pytest # run tests
 ```
 
@@ -40,6 +40,6 @@ See [CLAUDE.md](CLAUDE.md) for detailed project structure and key design decisio
 
 ## Git
 
-- Remote: `git@github.com:motsognirr/olmlx.git`
+- Remote: `git@github.com:motsognirr/applerum.git`
 - Use conventional commit messages
 

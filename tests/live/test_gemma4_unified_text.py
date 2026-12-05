@@ -1,11 +1,11 @@
 """Live test for mlx-community 'gemma4_unified' text loading.
 
-Loads the REAL ``gemma-4-12B-it-4bit`` checkpoint and verifies that olmlx
+Loads the REAL ``gemma-4-12B-it-4bit`` checkpoint and verifies that applerum
 loads its language tower via mlx-lm's ``gemma4_text`` module and generates
 coherent text.  This repo is an outlier: its top-level model_type is
 ``gemma4_unified`` and its vision tower is stored under ``vision_embedder.*``,
 a layout that loads in neither mlx-lm's ``gemma4_text`` nor mlx-vlm 0.4.4's
-``gemma4`` module.  olmlx drops the multimodal weights and loads the language
+``gemma4`` module.  applerum drops the multimodal weights and loads the language
 tower for text inference.
 
 Lives OUTSIDE ``tests/integration/`` on purpose: that package's autouse
@@ -18,13 +18,13 @@ model is not already downloaded so it never triggers a multi-GB download.
 
 import pytest
 
-from olmlx.config import settings
+from applerum.config import settings
 
 MODEL = "mlx-community/gemma-4-12B-it-4bit"
 
 
 def _model_dir():
-    from olmlx.models.store import _safe_dir_name
+    from applerum.models.store import _safe_dir_name
 
     return settings.models_dir / _safe_dir_name(MODEL)
 
@@ -45,7 +45,7 @@ pytestmark = [
 def test_loads_language_tower_and_generates():
     import mlx_lm
 
-    from olmlx.engine.model_manager import _load_with_model_type_fallback
+    from applerum.engine.model_manager import _load_with_model_type_fallback
 
     load_path = str(_model_dir())
     model, tokenizer = _load_with_model_type_fallback(mlx_lm, load_path)
@@ -77,7 +77,7 @@ def test_generation_terminates_without_repetition_loop():
     """
     import mlx_lm
 
-    from olmlx.engine.model_manager import _load_with_model_type_fallback
+    from applerum.engine.model_manager import _load_with_model_type_fallback
 
     model, tokenizer = _load_with_model_type_fallback(mlx_lm, str(_model_dir()))
     prompt = tokenizer.apply_chat_template(
@@ -102,7 +102,7 @@ def test_load_does_not_mutate_config_on_disk():
 
     import mlx_lm
 
-    from olmlx.engine.model_manager import _load_with_model_type_fallback
+    from applerum.engine.model_manager import _load_with_model_type_fallback
 
     config_path = _model_dir() / "config.json"
     before = config_path.read_text()
@@ -119,9 +119,9 @@ def test_session_tracker_splits_real_gemma4_turn():
     accumulated text still carries the tool call for parsing."""
     import mlx_lm
 
-    from olmlx.chat.session import ThinkingTracker
-    from olmlx.engine.model_manager import _load_with_model_type_fallback
-    from olmlx.engine.tool_parser import parse_model_output
+    from applerum.chat.session import ThinkingTracker
+    from applerum.engine.model_manager import _load_with_model_type_fallback
+    from applerum.engine.tool_parser import parse_model_output
 
     model, tokenizer = _load_with_model_type_fallback(mlx_lm, str(_model_dir()))
     tools = [

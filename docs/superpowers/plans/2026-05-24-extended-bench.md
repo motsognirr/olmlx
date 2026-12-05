@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add an extended speed + quality benchmark across all 23 configured olmlx models, producing a tiered report (Core on all, Extended on 13, Ablation on 2) with matplotlib charts and an analysis markdown.
+**Goal:** Add an extended speed + quality benchmark across all 23 configured applerum models, producing a tiered report (Core on all, Extended on 13, Ablation on 2) with matplotlib charts and an analysis markdown.
 
-**Architecture:** Reuses the existing `olmlx/bench/` worker + grader stack. Six new files: four loaders/builders in `olmlx/bench/`, two driver scripts under `scripts/`. Dataset fetching uses the HuggingFace `datasets` library; downloaded payloads are cached under `~/.olmlx/bench-cache/` so tests run offline against pre-populated cache fixtures.
+**Architecture:** Reuses the existing `applerum/bench/` worker + grader stack. Six new files: four loaders/builders in `applerum/bench/`, two driver scripts under `scripts/`. Dataset fetching uses the HuggingFace `datasets` library; downloaded payloads are cached under `~/.applerum/bench-cache/` so tests run offline against pre-populated cache fixtures.
 
-**Tech Stack:** Python 3.11+, existing olmlx bench stack, HuggingFace `datasets` (new dev dep), `matplotlib` (new dev dep), pytest, ruff.
+**Tech Stack:** Python 3.11+, existing applerum bench stack, HuggingFace `datasets` (new dev dep), `matplotlib` (new dev dep), pytest, ruff.
 
 **Spec:** `docs/superpowers/specs/2026-05-24-extended-bench-design.md`
 
@@ -16,10 +16,10 @@
 
 | File | Responsibility |
 |---|---|
-| `olmlx/bench/extended_suites.py` | Dataset loaders + subset selection + RULER generator. Returns `list[BenchPrompt]` per suite. |
-| `olmlx/bench/ifeval_grader.py` | Vendored IFEval verifiable-constraint checks; registers `"ifeval"` into `quality.GRADERS`. |
-| `olmlx/bench/tier_table.py` | Static maps of model HF path → tier (`extended` / `core_only`) + ablation anchors. |
-| `olmlx/bench/extended_runner.py` | Per-model orchestration: warmup triage, suite assembly, per-row JSON writer. |
+| `applerum/bench/extended_suites.py` | Dataset loaders + subset selection + RULER generator. Returns `list[BenchPrompt]` per suite. |
+| `applerum/bench/ifeval_grader.py` | Vendored IFEval verifiable-constraint checks; registers `"ifeval"` into `quality.GRADERS`. |
+| `applerum/bench/tier_table.py` | Static maps of model HF path → tier (`extended` / `core_only`) + ablation anchors. |
+| `applerum/bench/extended_runner.py` | Per-model orchestration: warmup triage, suite assembly, per-row JSON writer. |
 | `scripts/run_extended_bench.py` | Thin CLI around the runner; argparse, model-list discovery, fan-out across models. |
 | `scripts/build_extended_report.py` | Pure post-processor: reads `raw/`, renders matplotlib PNG charts + the README. |
 
@@ -31,7 +31,7 @@ Tests mirror the source tree under `tests/`.
 
 **Files:**
 - Modify: `pyproject.toml` (dev deps + new optional extra `bench-extended`)
-- Create: `olmlx/bench/extended_suites.py`
+- Create: `applerum/bench/extended_suites.py`
 - Create: `tests/test_extended_suites_subset.py`
 
 - [ ] **Step 1: Add dependencies**
@@ -59,7 +59,7 @@ Expected: succeeds, lockfile updated.
 Create `tests/test_extended_suites_subset.py`:
 
 ```python
-"""Tests for olmlx.bench.extended_suites: deterministic subset selection + cache dir."""
+"""Tests for applerum.bench.extended_suites: deterministic subset selection + cache dir."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_suites import bench_cache_dir, select_subset
+from applerum.bench.extended_suites import bench_cache_dir, select_subset
 
 
 class TestSelectSubset:
@@ -109,29 +109,29 @@ class TestSelectSubset:
 class TestBenchCacheDir:
     def test_default_path(self):
         d = bench_cache_dir()
-        assert d == Path("~/.olmlx/bench-cache").expanduser()
+        assert d == Path("~/.applerum/bench-cache").expanduser()
 
     def test_creates_if_missing(self, tmp_path, monkeypatch):
         target = tmp_path / "bc"
-        monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(target))
+        monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(target))
         d = bench_cache_dir()
         assert d == target
         assert d.is_dir()
 ```
 
 Run: `uv run pytest tests/test_extended_suites_subset.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.bench.extended_suites'`.
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.bench.extended_suites'`.
 
 - [ ] **Step 3: Implement the scaffolding**
 
-Create `olmlx/bench/extended_suites.py`:
+Create `applerum/bench/extended_suites.py`:
 
 ```python
 """Extended quality suites.
 
 Loaders fetch canonical datasets (HumanEval+, MBPP+, GSM8K, MATH-500,
 MMLU-Pro, GPQA-Diamond, IFEval) once, cache them under
-``~/.olmlx/bench-cache/`` (or ``OLMLX_BENCH_CACHE_DIR`` if set), and return
+``~/.applerum/bench-cache/`` (or ``APPLERUM_BENCH_CACHE_DIR`` if set), and return
 ``list[BenchPrompt]`` ready for the existing bench worker.
 
 Subset selection is deterministic — re-runs on a different machine grade the
@@ -152,8 +152,8 @@ T = TypeVar("T")
 
 def bench_cache_dir() -> Path:
     """Directory for downloaded benchmark datasets."""
-    env = os.environ.get("OLMLX_BENCH_CACHE_DIR")
-    base = Path(env).expanduser() if env else Path("~/.olmlx/bench-cache").expanduser()
+    env = os.environ.get("APPLERUM_BENCH_CACHE_DIR")
+    base = Path(env).expanduser() if env else Path("~/.applerum/bench-cache").expanduser()
     base.mkdir(parents=True, exist_ok=True)
     return base
 
@@ -206,9 +206,9 @@ Expected: PASS (all 6 tests).
 - [ ] **Step 5: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/extended_suites.py tests/test_extended_suites_subset.py
-uv run ruff format olmlx/bench/extended_suites.py tests/test_extended_suites_subset.py
-git add pyproject.toml uv.lock olmlx/bench/extended_suites.py tests/test_extended_suites_subset.py
+uv run ruff check applerum/bench/extended_suites.py tests/test_extended_suites_subset.py
+uv run ruff format applerum/bench/extended_suites.py tests/test_extended_suites_subset.py
+git add pyproject.toml uv.lock applerum/bench/extended_suites.py tests/test_extended_suites_subset.py
 git commit -m "feat(bench): add deterministic subset helper + cache dir for extended suites"
 ```
 
@@ -217,7 +217,7 @@ git commit -m "feat(bench): add deterministic subset helper + cache dir for exte
 ## Task 2: HumanEval+ and MBPP+ loaders
 
 **Files:**
-- Modify: `olmlx/bench/extended_suites.py`
+- Modify: `applerum/bench/extended_suites.py`
 - Create: `tests/test_extended_suites_coding.py`
 - Create: `tests/fixtures/bench_cache/humanevalplus_sample.json` (small fixture so tests are offline)
 - Create: `tests/fixtures/bench_cache/mbppplus_sample.json`
@@ -261,7 +261,7 @@ Create `tests/fixtures/bench_cache/mbppplus_sample.json`:
 Create `tests/test_extended_suites_coding.py`:
 
 ```python
-"""Tests for olmlx.bench.extended_suites: coding suite loaders."""
+"""Tests for applerum.bench.extended_suites: coding suite loaders."""
 
 from __future__ import annotations
 
@@ -270,13 +270,13 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_suites import load_humaneval_plus, load_mbpp_plus
+from applerum.bench.extended_suites import load_humaneval_plus, load_mbpp_plus
 
 
 @pytest.fixture
 def coding_cache(tmp_path, monkeypatch):
     """Populate a fake bench cache from tests/fixtures/bench_cache/."""
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     (tmp_path / "humanevalplus.json").write_bytes(
         (fixtures / "humanevalplus_sample.json").read_bytes()
@@ -327,12 +327,12 @@ Expected: FAIL with `ImportError: cannot import name 'load_humaneval_plus'`.
 
 - [ ] **Step 3: Implement the loaders**
 
-Append to `olmlx/bench/extended_suites.py`:
+Append to `applerum/bench/extended_suites.py`:
 
 ```python
 import json
 
-from olmlx.bench.prompts import BenchPrompt
+from applerum.bench.prompts import BenchPrompt
 
 _HUMANEVAL_PLUS_FILE = "humanevalplus.json"
 _MBPP_PLUS_FILE = "mbppplus.json"
@@ -466,9 +466,9 @@ Expected: PASS (7 tests).
 - [ ] **Step 5: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/extended_suites.py tests/test_extended_suites_coding.py
-uv run ruff format olmlx/bench/extended_suites.py tests/test_extended_suites_coding.py
-git add olmlx/bench/extended_suites.py tests/test_extended_suites_coding.py tests/fixtures/
+uv run ruff check applerum/bench/extended_suites.py tests/test_extended_suites_coding.py
+uv run ruff format applerum/bench/extended_suites.py tests/test_extended_suites_coding.py
+git add applerum/bench/extended_suites.py tests/test_extended_suites_coding.py tests/fixtures/
 git commit -m "feat(bench): add HumanEval+ and MBPP+ loaders for extended suite"
 ```
 
@@ -477,7 +477,7 @@ git commit -m "feat(bench): add HumanEval+ and MBPP+ loaders for extended suite"
 ## Task 3: GSM8K (full) and MATH-500 loaders
 
 **Files:**
-- Modify: `olmlx/bench/extended_suites.py`
+- Modify: `applerum/bench/extended_suites.py`
 - Create: `tests/test_extended_suites_math.py`
 - Create: `tests/fixtures/bench_cache/gsm8k_sample.json`
 - Create: `tests/fixtures/bench_cache/math500_sample.json`
@@ -508,7 +508,7 @@ git commit -m "feat(bench): add HumanEval+ and MBPP+ loaders for extended suite"
 Create `tests/test_extended_suites_math.py`:
 
 ```python
-"""Tests for olmlx.bench.extended_suites: math suite loaders."""
+"""Tests for applerum.bench.extended_suites: math suite loaders."""
 
 from __future__ import annotations
 
@@ -516,12 +516,12 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_suites import load_gsm8k, load_math500
+from applerum.bench.extended_suites import load_gsm8k, load_math500
 
 
 @pytest.fixture
 def math_cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     (tmp_path / "gsm8k.json").write_bytes(
         (fixtures / "gsm8k_sample.json").read_bytes()
@@ -569,7 +569,7 @@ Expected: FAIL with `ImportError: cannot import name 'load_gsm8k'`.
 
 - [ ] **Step 3: Implement loaders**
 
-Append to `olmlx/bench/extended_suites.py`:
+Append to `applerum/bench/extended_suites.py`:
 
 ```python
 import re
@@ -686,9 +686,9 @@ Expected: PASS (7 tests).
 - [ ] **Step 5: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/extended_suites.py tests/test_extended_suites_math.py
-uv run ruff format olmlx/bench/extended_suites.py tests/test_extended_suites_math.py
-git add olmlx/bench/extended_suites.py tests/test_extended_suites_math.py tests/fixtures/
+uv run ruff check applerum/bench/extended_suites.py tests/test_extended_suites_math.py
+uv run ruff format applerum/bench/extended_suites.py tests/test_extended_suites_math.py
+git add applerum/bench/extended_suites.py tests/test_extended_suites_math.py tests/fixtures/
 git commit -m "feat(bench): add GSM8K and MATH-500 loaders for extended suite"
 ```
 
@@ -697,7 +697,7 @@ git commit -m "feat(bench): add GSM8K and MATH-500 loaders for extended suite"
 ## Task 4: MMLU-Pro, GPQA-Diamond, IFEval loaders + RULER generator
 
 **Files:**
-- Modify: `olmlx/bench/extended_suites.py`
+- Modify: `applerum/bench/extended_suites.py`
 - Create: `tests/test_extended_suites_knowledge.py`
 - Create: `tests/fixtures/bench_cache/mmlu_pro_sample.json`
 - Create: `tests/fixtures/bench_cache/gpqa_diamond_sample.json`
@@ -753,7 +753,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_suites import (
+from applerum.bench.extended_suites import (
     load_gpqa_diamond,
     load_ifeval,
     load_mmlu_pro,
@@ -763,7 +763,7 @@ from olmlx.bench.extended_suites import (
 
 @pytest.fixture
 def knowledge_cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     for name in ("mmlu_pro.json", "gpqa_diamond.json", "ifeval.json"):
         src = fixtures / name.replace(".json", "_sample.json")
@@ -830,7 +830,7 @@ Expected: FAIL with `ImportError: cannot import name 'load_mmlu_pro'`.
 
 - [ ] **Step 3: Implement loaders**
 
-Append to `olmlx/bench/extended_suites.py`:
+Append to `applerum/bench/extended_suites.py`:
 
 ```python
 import random
@@ -1080,9 +1080,9 @@ Expected: PASS (12 tests).
 - [ ] **Step 5: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/extended_suites.py tests/test_extended_suites_knowledge.py
-uv run ruff format olmlx/bench/extended_suites.py tests/test_extended_suites_knowledge.py
-git add olmlx/bench/extended_suites.py tests/test_extended_suites_knowledge.py tests/fixtures/
+uv run ruff check applerum/bench/extended_suites.py tests/test_extended_suites_knowledge.py
+uv run ruff format applerum/bench/extended_suites.py tests/test_extended_suites_knowledge.py
+git add applerum/bench/extended_suites.py tests/test_extended_suites_knowledge.py tests/fixtures/
 git commit -m "feat(bench): add MMLU-Pro, GPQA-Diamond, IFEval loaders + RULER NIAH generator"
 ```
 
@@ -1091,8 +1091,8 @@ git commit -m "feat(bench): add MMLU-Pro, GPQA-Diamond, IFEval loaders + RULER N
 ## Task 5: IFEval grader
 
 **Files:**
-- Create: `olmlx/bench/ifeval_grader.py`
-- Modify: `olmlx/bench/quality.py` (register the new grader)
+- Create: `applerum/bench/ifeval_grader.py`
+- Modify: `applerum/bench/quality.py` (register the new grader)
 - Create: `tests/test_ifeval_grader.py`
 
 - [ ] **Step 1: Write failing tests**
@@ -1104,7 +1104,7 @@ Create `tests/test_ifeval_grader.py`:
 
 from __future__ import annotations
 
-from olmlx.bench.quality import grade
+from applerum.bench.quality import grade
 
 
 class TestKeywordsExistence:
@@ -1223,7 +1223,7 @@ Expected: FAIL with `unknown grader 'ifeval'`.
 
 - [ ] **Step 2: Implement the grader**
 
-Create `olmlx/bench/ifeval_grader.py`:
+Create `applerum/bench/ifeval_grader.py`:
 
 ```python
 """Vendored IFEval verifiable-constraint checks.
@@ -1245,7 +1245,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
-from olmlx.bench.quality import QualityResult
+from applerum.bench.quality import QualityResult
 
 ConstraintCheck = Callable[[str, dict[str, Any]], bool]
 
@@ -1476,11 +1476,11 @@ def grade_ifeval(output: str, expected: dict[str, Any]) -> QualityResult:
 
 - [ ] **Step 3: Register the grader**
 
-Modify `olmlx/bench/quality.py` — the existing `GRADERS` dict at the bottom of the file. Append a registration:
+Modify `applerum/bench/quality.py` — the existing `GRADERS` dict at the bottom of the file. Append a registration:
 
 ```python
 # Add at the very bottom of the file, after GRADERS is defined:
-from olmlx.bench.ifeval_grader import grade_ifeval  # noqa: E402
+from applerum.bench.ifeval_grader import grade_ifeval  # noqa: E402
 
 GRADERS["ifeval"] = grade_ifeval
 ```
@@ -1493,9 +1493,9 @@ Expected: PASS (10 tests).
 - [ ] **Step 5: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/ifeval_grader.py olmlx/bench/quality.py tests/test_ifeval_grader.py
-uv run ruff format olmlx/bench/ifeval_grader.py olmlx/bench/quality.py tests/test_ifeval_grader.py
-git add olmlx/bench/ifeval_grader.py olmlx/bench/quality.py tests/test_ifeval_grader.py
+uv run ruff check applerum/bench/ifeval_grader.py applerum/bench/quality.py tests/test_ifeval_grader.py
+uv run ruff format applerum/bench/ifeval_grader.py applerum/bench/quality.py tests/test_ifeval_grader.py
+git add applerum/bench/ifeval_grader.py applerum/bench/quality.py tests/test_ifeval_grader.py
 git commit -m "feat(bench): add vendored IFEval verifiable-constraint grader"
 ```
 
@@ -1504,7 +1504,7 @@ git commit -m "feat(bench): add vendored IFEval verifiable-constraint grader"
 ## Task 6: Model tier table
 
 **Files:**
-- Create: `olmlx/bench/tier_table.py`
+- Create: `applerum/bench/tier_table.py`
 - Create: `tests/test_tier_table.py`
 
 - [ ] **Step 1: Write failing tests**
@@ -1516,7 +1516,7 @@ Create `tests/test_tier_table.py`:
 
 from __future__ import annotations
 
-from olmlx.bench.tier_table import (
+from applerum.bench.tier_table import (
     ABLATION_ANCHORS,
     CORE_ONLY,
     EXTENDED,
@@ -1577,14 +1577,14 @@ Expected: FAIL with `ModuleNotFoundError`.
 
 - [ ] **Step 2: Implement the table**
 
-Create `olmlx/bench/tier_table.py`:
+Create `applerum/bench/tier_table.py`:
 
 ```python
 """Static tier assignment for the May 2026 extended benchmark.
 
 See `docs/superpowers/specs/2026-05-24-extended-bench-design.md` for the
 tiering rationale. Keys are HuggingFace paths (the value of ``hf_path`` in
-``~/.olmlx/models.json``), not Ollama-style ``:latest`` aliases.
+``~/.applerum/models.json``), not Ollama-style ``:latest`` aliases.
 """
 
 from __future__ import annotations
@@ -1655,9 +1655,9 @@ Expected: PASS (11 tests).
 - [ ] **Step 4: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/tier_table.py tests/test_tier_table.py
-uv run ruff format olmlx/bench/tier_table.py tests/test_tier_table.py
-git add olmlx/bench/tier_table.py tests/test_tier_table.py
+uv run ruff check applerum/bench/tier_table.py tests/test_tier_table.py
+uv run ruff format applerum/bench/tier_table.py tests/test_tier_table.py
+git add applerum/bench/tier_table.py tests/test_tier_table.py
 git commit -m "feat(bench): add extended-bench tier table for 23 configured models"
 ```
 
@@ -1666,7 +1666,7 @@ git commit -m "feat(bench): add extended-bench tier table for 23 configured mode
 ## Task 7: Extended runner with triage rule
 
 **Files:**
-- Create: `olmlx/bench/extended_runner.py`
+- Create: `applerum/bench/extended_runner.py`
 - Create: `tests/test_extended_runner.py`
 
 - [ ] **Step 1: Write failing tests**
@@ -1674,7 +1674,7 @@ git commit -m "feat(bench): add extended-bench tier table for 23 configured mode
 Create `tests/test_extended_runner.py`:
 
 ```python
-"""Tests for olmlx.bench.extended_runner."""
+"""Tests for applerum.bench.extended_runner."""
 
 from __future__ import annotations
 
@@ -1682,7 +1682,7 @@ from pathlib import Path
 
 import pytest
 
-from olmlx.bench.extended_runner import (
+from applerum.bench.extended_runner import (
     SuiteAssignment,
     apply_runtime_triage,
     assemble_core_suite,
@@ -1694,7 +1694,7 @@ from olmlx.bench.extended_runner import (
 @pytest.fixture
 def cached_datasets(tmp_path, monkeypatch):
     """Pre-populate cache so the loaders are offline."""
-    monkeypatch.setenv("OLMLX_BENCH_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("APPLERUM_BENCH_CACHE_DIR", str(tmp_path))
     fixtures = Path(__file__).parent / "fixtures" / "bench_cache"
     mapping = {
         "humanevalplus.json": "humanevalplus_sample.json",
@@ -1761,12 +1761,12 @@ Expected: FAIL with `ModuleNotFoundError`.
 
 - [ ] **Step 2: Implement the runner**
 
-Create `olmlx/bench/extended_runner.py`:
+Create `applerum/bench/extended_runner.py`:
 
 ```python
 """Per-model orchestration for the extended benchmark.
 
-Drives a single olmlx serve process per model (cold load → warmup → core →
+Drives a single applerum serve process per model (cold load → warmup → core →
 optionally extended → optionally ablation → unload), with a runtime triage
 rule that shrinks the suite for models too slow to finish Core within the
 remaining wall-clock budget. The HTTP requests reuse the existing bench
@@ -1788,7 +1788,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from olmlx.bench.extended_suites import (
+from applerum.bench.extended_suites import (
     load_gpqa_diamond,
     load_gsm8k,
     load_humaneval_plus,
@@ -1798,7 +1798,7 @@ from olmlx.bench.extended_suites import (
     load_mmlu_pro,
     make_ruler_niah,
 )
-from olmlx.bench.prompts import BenchPrompt
+from applerum.bench.prompts import BenchPrompt
 
 logger = logging.getLogger(__name__)
 
@@ -1956,9 +1956,9 @@ Expected: PASS (8 tests).
 - [ ] **Step 4: Lint + commit**
 
 ```bash
-uv run ruff check olmlx/bench/extended_runner.py tests/test_extended_runner.py
-uv run ruff format olmlx/bench/extended_runner.py tests/test_extended_runner.py
-git add olmlx/bench/extended_runner.py tests/test_extended_runner.py
+uv run ruff check applerum/bench/extended_runner.py tests/test_extended_runner.py
+uv run ruff format applerum/bench/extended_runner.py tests/test_extended_runner.py
+git add applerum/bench/extended_runner.py tests/test_extended_runner.py
 git commit -m "feat(bench): add extended-runner suite assembly + triage + scoring"
 ```
 
@@ -1968,19 +1968,19 @@ git commit -m "feat(bench): add extended-runner suite assembly + triage + scorin
 
 **Files:**
 - Create: `scripts/run_extended_bench.py`
-- Modify: `olmlx/bench/extended_runner.py` (add the `run_model` driver fn that hits HTTP)
+- Modify: `applerum/bench/extended_runner.py` (add the `run_model` driver fn that hits HTTP)
 - Create: `tests/test_run_extended_bench_cli.py`
 
 - [ ] **Step 1: Add the HTTP driver to extended_runner.py**
 
-Append to `olmlx/bench/extended_runner.py`:
+Append to `applerum/bench/extended_runner.py`:
 
 ```python
 import asyncio
 
 import httpx
 
-from olmlx.bench.quality import grade
+from applerum.bench.quality import grade
 
 
 async def _drive_prompt(
@@ -1989,7 +1989,7 @@ async def _drive_prompt(
     prompt: BenchPrompt,
     suite: str,
 ) -> PromptResult:
-    """Issue one chat request to a running olmlx server, grade the output."""
+    """Issue one chat request to a running applerum server, grade the output."""
     body = {
         "model": model,
         "messages": prompt.messages,
@@ -2174,13 +2174,13 @@ Create `scripts/run_extended_bench.py`:
 ```python
 """Orchestrate the extended benchmark across all configured models.
 
-Per model: launches ``olmlx serve`` if not already running, drives the
+Per model: launches ``applerum serve`` if not already running, drives the
 assigned Core/Extended suites via the existing HTTP API, writes per-row
 JSON to ``<output_dir>/raw/<safe-name>.json``. Server lifecycle is shared
 across models (one serve process is reused; each model loads on first
 request and unloads via keep-alive expiry).
 
-This is a thin CLI — most logic lives in olmlx.bench.extended_runner.
+This is a thin CLI — most logic lives in applerum.bench.extended_runner.
 """
 
 from __future__ import annotations
@@ -2197,8 +2197,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from olmlx.bench.extended_runner import run_model
-from olmlx.bench.tier_table import Tier, tier_for
+from applerum.bench.extended_runner import run_model
+from applerum.bench.tier_table import Tier, tier_for
 
 logger = logging.getLogger("run_extended_bench")
 
@@ -2208,7 +2208,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--models-config",
         type=Path,
-        default=Path("~/.olmlx/models.json").expanduser(),
+        default=Path("~/.applerum/models.json").expanduser(),
         help="Path to the models.json config",
     )
     parser.add_argument(
@@ -2226,7 +2226,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--base-url",
         default="http://localhost:11434",
-        help="Base URL of a running olmlx serve",
+        help="Base URL of a running applerum serve",
     )
     parser.add_argument(
         "--budget-seconds",
@@ -2237,7 +2237,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--start-server",
         action="store_true",
-        help="Launch `olmlx serve` as a subprocess and kill it on exit",
+        help="Launch `applerum serve` as a subprocess and kill it on exit",
     )
     parser.add_argument(
         "--enable-code-exec",
@@ -2269,9 +2269,9 @@ def select_models(
 def _maybe_start_server(start: bool) -> subprocess.Popen | None:
     if not start:
         return None
-    logger.info("launching olmlx serve")
+    logger.info("launching applerum serve")
     proc = subprocess.Popen(
-        ["uv", "run", "olmlx", "serve"],
+        ["uv", "run", "applerum", "serve"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.STDOUT,
     )
@@ -2315,7 +2315,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parse_args(argv)
     if args.enable_code_exec:
-        os.environ["OLMLX_BENCH_CODE_EXEC"] = "1"
+        os.environ["APPLERUM_BENCH_CODE_EXEC"] = "1"
     pairs = select_models(args.models_config, args.only)
     if not pairs:
         logger.error("no models selected")
@@ -2346,9 +2346,9 @@ Expected: PASS (all tests).
 - [ ] **Step 5: Lint + commit**
 
 ```bash
-uv run ruff check scripts/run_extended_bench.py olmlx/bench/extended_runner.py tests/test_run_extended_bench_cli.py
-uv run ruff format scripts/run_extended_bench.py olmlx/bench/extended_runner.py tests/test_run_extended_bench_cli.py
-git add scripts/run_extended_bench.py olmlx/bench/extended_runner.py tests/test_run_extended_bench_cli.py
+uv run ruff check scripts/run_extended_bench.py applerum/bench/extended_runner.py tests/test_run_extended_bench_cli.py
+uv run ruff format scripts/run_extended_bench.py applerum/bench/extended_runner.py tests/test_run_extended_bench_cli.py
+git add scripts/run_extended_bench.py applerum/bench/extended_runner.py tests/test_run_extended_bench_cli.py
 git commit -m "feat(bench): add CLI orchestrator + HTTP driver for extended bench"
 ```
 
@@ -2828,7 +2828,7 @@ def render_future_research(results: list[dict[str, Any]]) -> str:
 
 
 _METHODOLOGY_BLOCK = """
-- **Serving:** each model loaded via `olmlx serve` and hit through `/api/chat`
+- **Serving:** each model loaded via `applerum serve` and hit through `/api/chat`
   at `temperature=0`, `seed=42`, `top_p=1.0`. Per-model `options` from
   `models.json` are overridden so models are compared at the same sampling
   distribution.
@@ -2855,7 +2855,7 @@ def build_report(output_dir: Path) -> None:
     render_quant_pairs_chart(results, charts_dir / "quant_pairs.png")
     md = f"""# Extended benchmark — 23 configured models
 
-Speed + quality comparison across the models in `~/.olmlx/models.json`.
+Speed + quality comparison across the models in `~/.applerum/models.json`.
 See `docs/superpowers/specs/2026-05-24-extended-bench-design.md` for the
 design that drove this run.
 
@@ -2888,7 +2888,7 @@ design that drove this run.
 ## Caveats
 
 - HumanEval+ / MBPP+ run with sandboxed `code_exec`; acceptable for the
-  single-user local olmlx tool per `CLAUDE.md`.
+  single-user local applerum tool per `CLAUDE.md`.
 - KV-quant noise is length-dependent and not load-bearing at this set size;
   would be at full-split sizes.
 - Flash-MoE rows reflect SSD I/O variance — re-run on a quiet machine for
@@ -2900,7 +2900,7 @@ design that drove this run.
 
 ```bash
 python scripts/run_extended_bench.py \\
-    --models-config ~/.olmlx/models.json \\
+    --models-config ~/.applerum/models.json \\
     --output {output_dir} \\
     --enable-code-exec --start-server
 
@@ -2952,7 +2952,7 @@ Create `tests/integration/test_extended_bench_smoke.py`:
 ```python
 """End-to-end smoke test for the extended bench.
 
-Skipped unless `OLMLX_RUN_E2E_BENCH=1` and an `olmlx serve` is reachable at
+Skipped unless `APPLERUM_RUN_E2E_BENCH=1` and an `applerum serve` is reachable at
 the configured base URL. Verifies the full pipeline (load → grade → write
 JSON → render report) on a single tiny draft model with a 3-prompt suite.
 """
@@ -2967,10 +2967,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-# Skip if e2e is not opted in OR if olmlx isn't reachable.
+# Skip if e2e is not opted in OR if applerum isn't reachable.
 pytestmark = pytest.mark.skipif(
-    os.environ.get("OLMLX_RUN_E2E_BENCH") != "1",
-    reason="set OLMLX_RUN_E2E_BENCH=1 to run; needs a live olmlx serve",
+    os.environ.get("APPLERUM_RUN_E2E_BENCH") != "1",
+    reason="set APPLERUM_RUN_E2E_BENCH=1 to run; needs a live applerum serve",
 )
 
 
@@ -2986,8 +2986,8 @@ def is_server_up() -> bool:
 @pytest.mark.asyncio
 async def test_smoke_run_and_report(tmp_path, is_server_up):
     if not is_server_up:
-        pytest.skip("olmlx serve not reachable at localhost:11434")
-    from olmlx.bench.extended_runner import run_model
+        pytest.skip("applerum serve not reachable at localhost:11434")
+    from applerum.bench.extended_runner import run_model
 
     # Use a tiny draft model so the smoke completes in <2 minutes.
     result = await run_model(
@@ -3043,8 +3043,8 @@ Expected: PASS (~60+ tests). Address any failure before moving on.
 - [ ] **Step 2: Run ruff over the whole new surface**
 
 ```bash
-uv run ruff check olmlx/bench/extended_suites.py olmlx/bench/ifeval_grader.py olmlx/bench/tier_table.py olmlx/bench/extended_runner.py scripts/run_extended_bench.py scripts/build_extended_report.py
-uv run ruff format --check olmlx/bench/extended_suites.py olmlx/bench/ifeval_grader.py olmlx/bench/tier_table.py olmlx/bench/extended_runner.py scripts/run_extended_bench.py scripts/build_extended_report.py
+uv run ruff check applerum/bench/extended_suites.py applerum/bench/ifeval_grader.py applerum/bench/tier_table.py applerum/bench/extended_runner.py scripts/run_extended_bench.py scripts/build_extended_report.py
+uv run ruff format --check applerum/bench/extended_suites.py applerum/bench/ifeval_grader.py applerum/bench/tier_table.py applerum/bench/extended_runner.py scripts/run_extended_bench.py scripts/build_extended_report.py
 ```
 
 Expected: no errors. Fix any reported issue and re-run.
@@ -3052,7 +3052,7 @@ Expected: no errors. Fix any reported issue and re-run.
 - [ ] **Step 3: Run pyright over the new modules**
 
 ```bash
-uv run pyright olmlx/bench/extended_suites.py olmlx/bench/ifeval_grader.py olmlx/bench/tier_table.py olmlx/bench/extended_runner.py
+uv run pyright applerum/bench/extended_suites.py applerum/bench/ifeval_grader.py applerum/bench/tier_table.py applerum/bench/extended_runner.py
 ```
 
 Expected: 0 errors, 0 warnings on the new files. (Pre-existing repo-wide issues unrelated to this work are not a blocker.)
@@ -3073,7 +3073,7 @@ git commit -m "chore(bench): final lint / type cleanup for extended-bench module
 
 These spec items are intentionally deferred so this plan delivers a complete-but-minimal harness before polish:
 
-- **Per-model speed-suite integration.** The runner captures `warmup_tok_per_s` (enough for the frontier scatter) but not the full 7-prompt TTFT/throughput suite. The user can run `olmlx bench run --model <hf> --scenarios <appropriate>` separately and the report's speed columns can be enriched in a follow-up by reading the existing bench result JSON.
+- **Per-model speed-suite integration.** The runner captures `warmup_tok_per_s` (enough for the frontier scatter) but not the full 7-prompt TTFT/throughput suite. The user can run `applerum bench run --model <hf> --scenarios <appropriate>` separately and the report's speed columns can be enriched in a follow-up by reading the existing bench result JSON.
 - **`ablation_delta.png` and `ruler_position.png` charts.** Listed in the spec but require ablation-run data and per-prompt position metadata respectively. The chart builders in Task 9 can be extended once those data sources land; the report builder gracefully omits them when absent.
 - **Detailed deep-dive report sections** (Coding / Math / Knowledge / Steerability / Quant-pairs analysis prose). Task 10 ships a complete-but-minimal report (Methodology, Headline + heatmap, Findings, Future research, Caveats, Reproducing). The deeper analysis sections need real run data to be meaningful; once a run completes, the operator can extend `build_report` with per-suite sections informed by the actual numbers.
 - **2-model ablation driver script.** The spec calls for `scripts/run_ablation.py`. It can be added once `run_model` from Task 7 is stable — it's a small wrapper that calls `run_model` with patched env vars per ablation cell. Marked as follow-up because the ablation cells aren't on the wall-clock critical path for the headline report.
@@ -3089,5 +3089,5 @@ These spec items are intentionally deferred so this plan delivers a complete-but
 
 ## Future work surfaced during planning
 
-- The 2-model ablation (TurboQuant / speculative) is mentioned in the spec but its driver is *not* implemented as a separate script. Once Task 7's `run_model` is in place, a small follow-up plan can add `scripts/run_ablation.py` that re-invokes `run_model` with patched env vars. Out of scope here because the ablation can be performed by running `OLMLX_KV_CACHE_QUANT=spectral:4 python scripts/run_extended_bench.py --only ... --output docs/benchmarks/extended-2026-05/ablation/...` and the report builder can ingest those subdirectories in a later iteration.
+- The 2-model ablation (TurboQuant / speculative) is mentioned in the spec but its driver is *not* implemented as a separate script. Once Task 7's `run_model` is in place, a small follow-up plan can add `scripts/run_ablation.py` that re-invokes `run_model` with patched env vars. Out of scope here because the ablation can be performed by running `APPLERUM_KV_CACHE_QUANT=spectral:4 python scripts/run_extended_bench.py --only ... --output docs/benchmarks/extended-2026-05/ablation/...` and the report builder can ingest those subdirectories in a later iteration.
 - The IFEval `language:response_language` constraint is stubbed to always-fail; a follow-up could vendor `langid` to actually grade it.

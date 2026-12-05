@@ -6,64 +6,64 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.utils.streaming import CancellableStream, StreamToken
+from applerum.utils.streaming import CancellableStream, StreamToken
 
 
 @pytest.fixture(autouse=True)
 def _safe_memory_defaults():
     """Mock memory utils so prompt cache tests aren't affected by real Metal state."""
     with (
-        patch("olmlx.utils.memory.mx.get_active_memory", return_value=0),
-        patch("olmlx.utils.memory.mx.get_cache_memory", return_value=0),
+        patch("applerum.utils.memory.mx.get_active_memory", return_value=0),
+        patch("applerum.utils.memory.mx.get_cache_memory", return_value=0),
     ):
         yield
 
 
 class TestFindCommonPrefix:
     def test_identical(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([1, 2, 3], [1, 2, 3]) == 3
 
     def test_partial_match(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([1, 2, 3, 4], [1, 2, 5, 6]) == 2
 
     def test_no_match(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([1, 2, 3], [4, 5, 6]) == 0
 
     def test_empty_first(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([], [1, 2, 3]) == 0
 
     def test_empty_second(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([1, 2, 3], []) == 0
 
     def test_both_empty(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([], []) == 0
 
     def test_different_lengths_prefix_match(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([1, 2], [1, 2, 3, 4, 5]) == 2
 
     def test_single_element_match(self):
-        from olmlx.engine.inference import _find_common_prefix
+        from applerum.engine.inference import _find_common_prefix
 
         assert _find_common_prefix([1], [1]) == 1
 
 
 class TestTokenizeForCache:
     def test_with_bos_in_prompt(self):
-        from olmlx.engine.inference import tokenize_for_cache
+        from applerum.engine.inference import tokenize_for_cache
 
         tokenizer = MagicMock()
         tokenizer.bos_token = "<s>"
@@ -73,7 +73,7 @@ class TestTokenizeForCache:
         assert result == [1, 2, 3]
 
     def test_without_bos_in_prompt(self):
-        from olmlx.engine.inference import tokenize_for_cache
+        from applerum.engine.inference import tokenize_for_cache
 
         tokenizer = MagicMock()
         tokenizer.bos_token = "<s>"
@@ -83,7 +83,7 @@ class TestTokenizeForCache:
         assert result == [1, 2, 3]
 
     def test_no_bos_token(self):
-        from olmlx.engine.inference import tokenize_for_cache
+        from applerum.engine.inference import tokenize_for_cache
 
         tokenizer = MagicMock(spec=[])  # no bos_token attribute
         tokenizer.encode = MagicMock(return_value=[1, 2, 3])
@@ -92,7 +92,7 @@ class TestTokenizeForCache:
         assert result == [1, 2, 3]
 
     def test_bos_token_is_none(self):
-        from olmlx.engine.inference import tokenize_for_cache
+        from applerum.engine.inference import tokenize_for_cache
 
         tokenizer = MagicMock()
         tokenizer.bos_token = None
@@ -139,8 +139,8 @@ class TestCacheCreatedOnFirstRequest:
     @pytest.mark.asyncio
     async def test_fresh_cache_created_and_stored(self, mock_manager):
         """On first streaming chat request, a fresh cache is created and stored after generation."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -154,16 +154,16 @@ class TestCacheCreatedOnFirstRequest:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -194,8 +194,8 @@ class TestCacheReusedOnPrefixMatch:
     @pytest.mark.asyncio
     async def test_cache_trimmed_and_reused(self, mock_manager):
         """When cached tokens share a prefix with new tokens, cache is trimmed and reused."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt v2")
@@ -221,16 +221,16 @@ class TestCacheReusedOnPrefixMatch:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -278,8 +278,8 @@ class TestCacheReusedOnPrefixMatch:
         ``deferred_prefill`` closure reaches ``async_mlx_stream``, and that
         invoking it performs the trim.
         """
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt v2")
@@ -305,12 +305,12 @@ class TestCacheReusedOnPrefixMatch:
         mock_trim = MagicMock(return_value=2)
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream", return_value=mock_stream
+                "applerum.engine.inference.async_mlx_stream", return_value=mock_stream
             ) as mock_async_stream,
-            patch("olmlx.engine.inference.trim_prompt_cache", mock_trim),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.trim_prompt_cache", mock_trim),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -351,8 +351,8 @@ class TestNonTrimmableCacheFallback:
         the fallback, the stale untrimmed cache is passed to stream_generate
         with misaligned prompt tokens, producing garbage output.
         """
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt v2")
@@ -382,20 +382,20 @@ class TestNonTrimmableCacheFallback:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -467,18 +467,18 @@ _FakeArraysCache.__name__ = "ArraysCache"
 
 class TestCacheTrimProbe:
     def test_probe_detects_pure_kvcache_as_trimmable(self):
-        from olmlx.engine.model_manager import _cache_supports_trim
+        from applerum.engine.model_manager import _cache_supports_trim
 
         assert _cache_supports_trim([_FakeKVCache(), _FakeKVCache()]) is True
 
     def test_probe_detects_rotating_kv_cache_as_non_trimmable(self):
-        from olmlx.engine.model_manager import _cache_supports_trim
+        from applerum.engine.model_manager import _cache_supports_trim
 
         # Hybrid: KVCache for full-attn layers, RotatingKVCache for SWA layers
         assert _cache_supports_trim([_FakeKVCache(), _FakeRotatingKVCache()]) is False
 
     def test_probe_detects_unknown_cache_class_as_non_trimmable(self):
-        from olmlx.engine.model_manager import _cache_supports_trim
+        from applerum.engine.model_manager import _cache_supports_trim
 
         class _UnknownCache:
             def is_trimmable(self) -> bool:
@@ -500,7 +500,7 @@ class TestCacheTrimProbe:
 
         import mlx_lm.models.cache as mlx_cache
 
-        from olmlx.engine.model_manager import _TRIMMABLE_CACHE_CLASSES
+        from applerum.engine.model_manager import _TRIMMABLE_CACHE_CLASSES
 
         # Known non-trimmable; document reason next to each name.
         known_non_trimmable = {
@@ -518,9 +518,9 @@ class TestCacheTrimProbe:
         classified = _TRIMMABLE_CACHE_CLASSES | known_non_trimmable
         unclassified = mlx_lm_cache_classes - classified
         assert not unclassified, (
-            f"mlx-lm shipped new cache classes that olmlx has not classified: "
+            f"mlx-lm shipped new cache classes that applerum has not classified: "
             f"{sorted(unclassified)}.  Add each to _TRIMMABLE_CACHE_CLASSES in "
-            f"olmlx/engine/model_manager.py (if trim(n) removes exactly n at "
+            f"applerum/engine/model_manager.py (if trim(n) removes exactly n at "
             f"any offset) or to `known_non_trimmable` in this test."
         )
         # Reverse direction: every allowlist entry must be a real class in the
@@ -545,7 +545,7 @@ class TestCachePersistenceProbe:
     """
 
     def test_pure_kvcache_supports_persistence(self):
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         assert _cache_supports_persistence([_FakeKVCache(), _FakeKVCache()]) is True
 
@@ -560,7 +560,7 @@ class TestCachePersistenceProbe:
         covered by
         ``TestProbeCacheCapabilities::test_non_trimmable_layout_disables_persistence``
         in ``tests/test_model_manager.py``."""
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         assert (
             _cache_supports_persistence([_FakeKVCache(), _FakeRotatingKVCache()])
@@ -568,7 +568,7 @@ class TestCachePersistenceProbe:
         )
 
     def test_arrays_cache_breaks_persistence(self):
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         # Hybrid linear+full attention: ArraysCache for SSM layers,
         # KVCache for full-attention layers (Qwen3.5/Qwen3-Next layout).
@@ -577,7 +577,7 @@ class TestCachePersistenceProbe:
         )
 
     def test_arrays_cache_only_breaks_persistence(self):
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         assert _cache_supports_persistence([_FakeArraysCache()]) is False
 
@@ -591,7 +591,7 @@ class TestCachePersistenceProbe:
         inheriting from an allowlisted class would auto-pass even if the
         subclass introduces unsafe state.
         """
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         class _BadSSMCache(_FakeKVCache):
             pass
@@ -604,7 +604,7 @@ class TestCachePersistenceProbe:
         future ``MambaCache`` from mlx-lm) defaults to non-persistable.
         A false-negative here just costs a cache miss; a false-positive
         crashes mlx-lm on the next request."""
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         class _MambaCache:
             pass
@@ -617,7 +617,7 @@ class TestCachePersistenceProbe:
         reuse — the same false-positive risk that motivated the allowlist
         applies.  Trim returns vacuously True for an empty list, but a
         trim false-positive falls back gracefully; persistence does not."""
-        from olmlx.engine.model_manager import _cache_supports_persistence
+        from applerum.engine.model_manager import _cache_supports_persistence
 
         assert _cache_supports_persistence([]) is False
 
@@ -635,7 +635,7 @@ class TestCachePersistenceProbe:
 
         import mlx_lm.models.cache as mlx_cache
 
-        from olmlx.engine.model_manager import _PERSISTABLE_CACHE_CLASSES
+        from applerum.engine.model_manager import _PERSISTABLE_CACHE_CLASSES
 
         # Known non-persistable; document reason next to each name.
         known_non_persistable = {
@@ -646,7 +646,7 @@ class TestCachePersistenceProbe:
         }
 
         # Per-layer cache classes only.  Skip helpers (_BaseCache),
-        # the top-level prompt cache wrapper (LRUPromptCache — olmlx uses
+        # the top-level prompt cache wrapper (LRUPromptCache — applerum uses
         # its own PromptCacheStore), and `CacheList` is in the
         # known_non_persistable set above.
         excluded = {"_BaseCache", "LRUPromptCache"}
@@ -660,9 +660,9 @@ class TestCachePersistenceProbe:
         classified = _PERSISTABLE_CACHE_CLASSES | known_non_persistable
         unclassified = mlx_lm_cache_classes - classified
         assert not unclassified, (
-            f"mlx-lm shipped new cache classes that olmlx has not classified "
+            f"mlx-lm shipped new cache classes that applerum has not classified "
             f"for persistence: {sorted(unclassified)}.  Add each to "
-            f"_PERSISTABLE_CACHE_CLASSES in olmlx/engine/model_manager.py "
+            f"_PERSISTABLE_CACHE_CLASSES in applerum/engine/model_manager.py "
             f"(if its stored state is safe to reuse across requests) or to "
             f"`known_non_persistable` in this test."
         )
@@ -688,7 +688,7 @@ class TestCachePersistenceProbe:
         flagging a novel trimmable-but-non-persistable case.  This test
         catches that drift at test time before it ships.
         """
-        from olmlx.engine.model_manager import (
+        from applerum.engine.model_manager import (
             _PERSISTABLE_CACHE_CLASSES,
             _TRIMMABLE_CACHE_CLASSES,
         )
@@ -722,8 +722,8 @@ class TestNonPersistableLookupShortCircuit:
         """Divergent next-turn prompt against a non-persistable cache
         lands in the fresh-cache branch.  Trim must NOT be consulted
         — the persistence gate already short-circuited the lookup."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         # Only the persistence gate drives this branch — _setup_prompt_cache
@@ -753,14 +753,14 @@ class TestNonPersistableLookupShortCircuit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
-            patch("olmlx.engine.inference.trim_prompt_cache", mock_trim),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.trim_prompt_cache", mock_trim),
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -804,8 +804,8 @@ class TestNonPersistableLookupShortCircuit:
         non-trimmable layouts and the lookup short-circuits before
         examining the prefix.  Assert the fresh-cache fallback fires
         even on an artificial strict-extension setup."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         # Post-#343 probe output for a RotatingKVCache model: persistence
@@ -841,14 +841,14 @@ class TestNonPersistableLookupShortCircuit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
-            patch("olmlx.engine.inference.trim_prompt_cache", mock_trim),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.trim_prompt_cache", mock_trim),
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -883,8 +883,8 @@ class TestCacheMissCreatesFresh:
     @pytest.mark.asyncio
     async def test_no_common_prefix_creates_fresh_cache(self, mock_manager):
         """Completely different prompt creates a fresh cache."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="different prompt")
@@ -911,16 +911,16 @@ class TestCacheMissCreatesFresh:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -946,7 +946,7 @@ class TestCacheInvalidatedOnCancel:
     @pytest.mark.asyncio
     async def test_client_disconnect_clears_cache(self, mock_manager):
         """When streaming is interrupted (client disconnect), cache is invalidated."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -982,16 +982,16 @@ class TestCacheInvalidatedOnCancel:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1019,7 +1019,7 @@ class TestCacheClearedOnModelUnload:
     @pytest.mark.asyncio
     async def test_unloaded_model_has_no_cache(self, mock_manager):
         """When a model is unloaded, its cache state is released."""
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.prompt_cache_store.set(
@@ -1038,8 +1038,8 @@ class TestCacheClearedOnModelUnload:
 class TestCacheDisabledViaConfig:
     @pytest.mark.asyncio
     async def test_no_cache_when_disabled(self, mock_manager):
-        """With OLMLX_PROMPT_CACHE=false, no caching occurs."""
-        from olmlx.engine.inference import generate_chat
+        """With APPLERUM_PROMPT_CACHE=false, no caching occurs."""
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -1049,12 +1049,12 @@ class TestCacheDisabledViaConfig:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = False
             mock_settings.default_keep_alive = "5m"
@@ -1104,8 +1104,8 @@ class TestNonStreamingCacheHit:
         """
         import mlx_lm
 
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -1122,10 +1122,10 @@ class TestNonStreamingCacheHit:
         mock_mx = MagicMock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch.object(mlx_lm, "stream_generate", mock_stream_generate),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1161,8 +1161,8 @@ class TestNonStreamingCacheHit:
         """
         import mlx_lm
 
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt v2")
@@ -1188,10 +1188,10 @@ class TestNonStreamingCacheHit:
         mock_mx = MagicMock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch.object(mlx_lm, "stream_generate", mock_stream_generate),
-            patch("olmlx.engine.inference.trim_prompt_cache", mock_trim),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.trim_prompt_cache", mock_trim),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1223,7 +1223,7 @@ class TestNonStreamingCacheHit:
         """Speculative decoders manage their own internal caches and would
         receive a suffix-only prompt on a hit. Keep prompt cache OFF for
         non-streaming speculative to avoid feeding a misaligned prompt."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.speculative_decoder = MagicMock()  # is_speculative becomes True
@@ -1244,13 +1244,13 @@ class TestNonStreamingCacheHit:
             yield spec_response
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.speculative_stream.speculative_stream_generate",
+                "applerum.engine.speculative_stream.speculative_stream_generate",
                 fake_spec_stream,
             ),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1277,7 +1277,7 @@ class TestNonStreamingCacheHit:
         removed so a retry doesn't reuse a half-populated cache."""
         import mlx_lm
 
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -1285,7 +1285,7 @@ class TestNonStreamingCacheHit:
         lm.tokenizer.encode = MagicMock(return_value=[10, 20, 30, 40, 50])
 
         # Pre-populate the store so we can observe its removal on failure.
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         existing_cache = [MagicMock()]
         lm.prompt_cache_store.set(
@@ -1303,10 +1303,10 @@ class TestNonStreamingCacheHit:
         mock_mx = MagicMock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch.object(mlx_lm, "stream_generate", boom),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1340,8 +1340,8 @@ class TestStreamingSpeculativeCache:
 
     @pytest.mark.asyncio
     async def test_streaming_speculative_bypasses_cache(self, mock_manager):
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.speculative_decoder = MagicMock()  # makes is_speculative True
@@ -1372,14 +1372,14 @@ class TestStreamingSpeculativeCache:
         mock_trim = MagicMock(return_value=0)
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.speculative_stream.speculative_stream_generate",
+                "applerum.engine.speculative_stream.speculative_stream_generate",
                 fake_spec_stream,
             ),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.trim_prompt_cache", mock_trim),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.trim_prompt_cache", mock_trim),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1408,7 +1408,7 @@ class TestStreamingSpeculativeCache:
 class TestVlmUsesCache:
     def _setup_vlm(self, mock_manager):
         """Set up a VLM model for cache testing."""
-        from olmlx.engine.prompt_cache.vlm_state import VlmPromptCacheStore
+        from applerum.engine.prompt_cache.vlm_state import VlmPromptCacheStore
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.is_vlm = True
@@ -1434,7 +1434,7 @@ class TestVlmUsesCache:
         Verify that a PromptCacheState is inserted into the VLM store and that
         the text-path make_prompt_cache is never called.
         """
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = self._setup_vlm(mock_manager)
 
@@ -1452,7 +1452,7 @@ class TestVlmUsesCache:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch.dict(
                 "sys.modules",
                 {
@@ -1461,11 +1461,11 @@ class TestVlmUsesCache:
                 },
             ),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1498,7 +1498,7 @@ class TestVlmUsesCache:
         ``prompt_cache``, so without this the setting is silently ignored —
         with or without the VLM prompt-cache store.
         """
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = self._setup_vlm(mock_manager)
         lm.kv_cache_quant = "kvarn:k4v2"
@@ -1513,17 +1513,17 @@ class TestVlmUsesCache:
         )
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch.dict(
                 "sys.modules",
                 {"mlx_vlm": mock_mlx_vlm, "mlx_vlm.generate": mock_mlx_vlm_generate},
             ),
-            patch("olmlx.engine.inference.async_mlx_stream", mock_stream_fn),
+            patch("applerum.engine.inference.async_mlx_stream", mock_stream_fn),
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 return_value=quant_cache,
             ) as mock_make,
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = use_cache
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1546,7 +1546,7 @@ class TestVlmUsesCache:
     async def test_vlm_non_streaming_gets_kv_quant_cache(self, mock_manager):
         """Non-streaming VLM generation passes the quantized cache to mlx-vlm and
         finalizes it on the worker, like the streaming path."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = self._setup_vlm(mock_manager)
         lm.kv_cache_quant = "kvarn:k4v2"
@@ -1569,16 +1569,16 @@ class TestVlmUsesCache:
         mock_mlx_vlm_generate.PromptCacheState = MagicMock(return_value=MagicMock())
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch.dict(
                 "sys.modules",
                 {"mlx_vlm": mock_mlx_vlm, "mlx_vlm.generate": mock_mlx_vlm_generate},
             ),
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 return_value=quant_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1600,7 +1600,7 @@ class TestVlmUsesCache:
     @pytest.mark.asyncio
     async def test_vlm_without_kv_quant_leaves_cache_to_mlx_vlm(self, mock_manager):
         """No ``kv_cache_quant``: mlx-vlm keeps building its own plain cache."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = self._setup_vlm(mock_manager)
         lm.kv_cache_quant = None
@@ -1614,13 +1614,13 @@ class TestVlmUsesCache:
         )
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch.dict(
                 "sys.modules",
                 {"mlx_vlm": mock_mlx_vlm, "mlx_vlm.generate": mock_mlx_vlm_generate},
             ),
-            patch("olmlx.engine.inference.async_mlx_stream", mock_stream_fn),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.async_mlx_stream", mock_stream_fn),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1646,7 +1646,7 @@ class TestVlmUsesCache:
         shard calibration). That must surface before the ``cache_info`` chunk
         — the chunk starts the HTTP response, after which the router can only
         send an in-stream error instead of a clean 4xx/5xx."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = self._setup_vlm(mock_manager)
         lm.kv_cache_quant = "spectral:4"
@@ -1658,16 +1658,16 @@ class TestVlmUsesCache:
         chunks: list = []
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch.dict(
                 "sys.modules",
                 {"mlx_vlm": mock_mlx_vlm, "mlx_vlm.generate": mock_mlx_vlm_generate},
             ),
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 side_effect=ValueError("no spectral calibration"),
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1694,7 +1694,7 @@ class TestVlmUsesCache:
         stored PromptCacheState's cache in place, which stays in the VLM store
         and would otherwise be a dead-thread-bound lazy graph for the next
         request on that cache_id."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = self._setup_vlm(mock_manager)
         lm.kv_cache_quant = "kvarn:k4v2"
@@ -1718,16 +1718,16 @@ class TestVlmUsesCache:
         mock_mlx_vlm_generate.PromptCacheState = MagicMock(return_value=MagicMock())
 
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch.dict(
                 "sys.modules",
                 {"mlx_vlm": mock_mlx_vlm, "mlx_vlm.generate": mock_mlx_vlm_generate},
             ),
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 return_value=[_Quant()],
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1754,8 +1754,8 @@ class TestCacheTokenCountLogging:
     @pytest.mark.asyncio
     async def test_cache_hit_logged(self, mock_manager, caplog):
         """Cache hit logs the number of reused and new tokens."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt v2")
@@ -1780,17 +1780,17 @@ class TestCacheTokenCountLogging:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            caplog.at_level(logging.INFO, logger="olmlx.engine.inference"),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            caplog.at_level(logging.INFO, logger="applerum.engine.inference"),
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1817,8 +1817,8 @@ class TestCacheStatsInCacheInfoChunk:
     @pytest.mark.asyncio
     async def test_cache_info_chunk_emitted_first(self, mock_manager):
         """A cache_info chunk with cache stats is yielded before streaming tokens."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt v2")
@@ -1843,16 +1843,16 @@ class TestCacheStatsInCacheInfoChunk:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1896,7 +1896,7 @@ class TestTokenizeForCacheEmptyBos:
         string falls through to `not prompt.startswith("")` which is always False.
         We must match exactly to avoid token sequence divergence and cache misses.
         """
-        from olmlx.engine.inference import tokenize_for_cache
+        from applerum.engine.inference import tokenize_for_cache
 
         tokenizer = MagicMock()
         tokenizer.bos_token = ""
@@ -1910,8 +1910,8 @@ class TestCacheExactMatchTrimAlignment:
     @pytest.mark.asyncio
     async def test_exact_match_trims_to_suffix_start(self, mock_manager):
         """When prompt is exact prefix of cached tokens, trim aligns with suffix_start."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="same prompt")
@@ -1940,16 +1940,16 @@ class TestCacheExactMatchTrimAlignment:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -1995,7 +1995,7 @@ class TestPinReleasedAcrossStreamingHandoff:
         chat-template / kwargs setup code (between ensure_loaded(pin=True)
         and the dispatch try block) must release the pin so the model
         doesn't stay permanently pinned."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         # Apply chat template blows up before dispatch.
@@ -2018,7 +2018,7 @@ class TestPinReleasedAcrossStreamingHandoff:
 
     @pytest.mark.asyncio
     async def test_pin_released_on_aclose_mid_stream(self, mock_manager):
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2029,15 +2029,15 @@ class TestPinReleasedAcrossStreamingHandoff:
         mock_make_cache = MagicMock(return_value=[MagicMock()])
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=_make_mock_stream(
                     _make_stream_tokens("hi", prompt_tokens=3)
                 ),
             ),
-            patch("olmlx.engine.inference.make_prompt_cache", mock_make_cache),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.make_prompt_cache", mock_make_cache),
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -2072,7 +2072,7 @@ class TestLockReleasedOnCacheInfoDisconnect:
         self, mock_manager
     ):
         """If client disconnects right after cache_info yield, the lock must still be released."""
-        from olmlx.engine.inference import _inference_lock, generate_chat
+        from applerum.engine.inference import _inference_lock, generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2083,18 +2083,18 @@ class TestLockReleasedOnCacheInfoDisconnect:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=_make_mock_stream(
                     _make_stream_tokens("hi", prompt_tokens=3)
                 ),
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -2126,7 +2126,7 @@ class TestNoneTokenWarning:
     @pytest.mark.asyncio
     async def test_none_token_logged_not_silently_dropped(self, mock_manager, caplog):
         """When token.token is None, a debug warning is logged."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2158,17 +2158,17 @@ class TestNoneTokenWarning:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
-            caplog.at_level(logging.DEBUG, logger="olmlx.engine.inference"),
+            patch("applerum.engine.inference.settings") as mock_settings,
+            caplog.at_level(logging.DEBUG, logger="applerum.engine.inference"),
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -2197,8 +2197,8 @@ class TestSingleTokenPromptCacheEdgeCase:
     @pytest.mark.asyncio
     async def test_single_token_prompt_treated_as_miss(self, mock_manager):
         """Single-token prompt with cache hit should not wastefully trim entire cache."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="a")
@@ -2228,20 +2228,20 @@ class TestSingleTokenPromptCacheEdgeCase:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -2268,8 +2268,8 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
     @pytest.mark.asyncio
     async def test_cache_trimmed_when_over_limit(self, mock_manager):
         """When stored tokens exceed prompt_cache_max_tokens, cache is trimmed to the limit."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2289,20 +2289,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 6
@@ -2328,7 +2328,7 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
     @pytest.mark.asyncio
     async def test_trimmed_tokens_are_prefix(self, mock_manager):
         """After trimming, stored tokens contain exactly the first max_cache_tokens tokens."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2350,20 +2350,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 4
@@ -2387,7 +2387,7 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
     @pytest.mark.asyncio
     async def test_trimmed_cache_reusable_as_prefix(self, mock_manager):
         """After trimming, a longer prompt sharing the trimmed prefix reuses the cache."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2408,20 +2408,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream1,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 5
@@ -2450,20 +2450,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
         mock_trim.reset_mock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream2,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 20
@@ -2485,8 +2485,8 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
     @pytest.mark.asyncio
     async def test_trim_uses_actual_generation_steps(self, mock_manager):
         """Trim amount accounts for None-ID tokens in KV cache depth."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2533,20 +2533,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 4
@@ -2580,8 +2580,8 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
     @pytest.mark.asyncio
     async def test_trim_none_id_limit_smaller_than_prompt(self, mock_manager):
         """When max_cache_tokens < len(prompt), only a prefix of prompt is stored."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2620,20 +2620,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 3
@@ -2661,7 +2661,7 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
     @pytest.mark.asyncio
     async def test_cache_invalidated_on_trim_exception(self, mock_manager):
         """If trim_prompt_cache raises, cache is invalidated but response completes."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2677,20 +2677,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 6
@@ -2725,7 +2725,7 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
         metadata.  The storage path must invalidate in that case rather
         than store a broken cache.
         """
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2743,20 +2743,20 @@ class TestCacheTrimmedWhenExceedsTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 6
@@ -2783,8 +2783,8 @@ class TestCacheStoredWhenWithinTokenLimit:
     @pytest.mark.asyncio
     async def test_cache_stored_when_under_limit(self, mock_manager):
         """When stored tokens are within prompt_cache_max_tokens, cache is stored normally."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2799,16 +2799,16 @@ class TestCacheStoredWhenWithinTokenLimit:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 20
@@ -2834,8 +2834,8 @@ class TestCacheStoredWhenLimitDisabled:
     @pytest.mark.asyncio
     async def test_cache_stored_when_limit_is_none(self, mock_manager):
         """When prompt_cache_max_tokens is None, cache is stored regardless of size."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2850,16 +2850,16 @@ class TestCacheStoredWhenLimitDisabled:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = None
@@ -2885,7 +2885,7 @@ class TestCacheSkippedOnMemoryPressure:
     @pytest.mark.asyncio
     async def test_cache_invalidated_on_high_memory(self, mock_manager):
         """When memory pressure is high, cache is invalidated and no prompt_cache kwarg passed."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
@@ -2893,7 +2893,7 @@ class TestCacheSkippedOnMemoryPressure:
         lm.tokenizer.encode = MagicMock(return_value=[10, 20, 30])
 
         # Set up existing cache that should be invalidated
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         lm.prompt_cache_store.set(
             "", CachedPromptState(tokens=[10, 20, 30], cache=[MagicMock()])
@@ -2904,18 +2904,18 @@ class TestCacheSkippedOnMemoryPressure:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 MagicMock(return_value=[MagicMock()]),
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 return_value=True,
             ),
         ):
@@ -2947,14 +2947,14 @@ class TestCacheRebuiltAfterPressureResolves:
     @pytest.mark.asyncio
     async def test_fresh_cache_built_when_pressure_clears(self, mock_manager):
         """When memory pressure resolves after clearing, a fresh cache is built."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="prompt")
         lm.tokenizer.bos_token = None
         lm.tokenizer.encode = MagicMock(return_value=[10, 20, 30])
 
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.model_manager import CachedPromptState
 
         lm.prompt_cache_store.set(
             "", CachedPromptState(tokens=[10, 20, 30], cache=[MagicMock()])
@@ -2970,18 +2970,18 @@ class TestCacheRebuiltAfterPressureResolves:
 
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ) as mock_async_stream,
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 side_effect=pressure_returns,
             ),
         ):
@@ -3012,15 +3012,15 @@ class TestCacheRebuiltAfterPressureResolves:
 
 class TestConfigPromptCacheSetting:
     def test_default_enabled(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_PROMPT_CACHE", raising=False)
-        from olmlx.config import Settings
+        monkeypatch.delenv("APPLERUM_PROMPT_CACHE", raising=False)
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache is True
 
     def test_disabled_via_env(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE", "false")
-        from olmlx.config import Settings
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE", "false")
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache is False
@@ -3028,22 +3028,22 @@ class TestConfigPromptCacheSetting:
 
 class TestConfigPromptCacheMaxTokensSetting:
     def test_default_is_32768(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_PROMPT_CACHE_MAX_TOKENS", raising=False)
-        from olmlx.config import Settings
+        monkeypatch.delenv("APPLERUM_PROMPT_CACHE_MAX_TOKENS", raising=False)
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache_max_tokens == 32768
 
     def test_env_override(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE_MAX_TOKENS", "8192")
-        from olmlx.config import Settings
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE_MAX_TOKENS", "8192")
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache_max_tokens == 8192
 
     def test_none_disables_limit(self):
         """Setting prompt_cache_max_tokens=None in code disables the limit."""
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         s = Settings(prompt_cache_max_tokens=None)
         assert s.prompt_cache_max_tokens is None
@@ -3051,15 +3051,15 @@ class TestConfigPromptCacheMaxTokensSetting:
 
 class TestConfigPromptCacheMaxSlotsSetting:
     def test_default_is_4(self, monkeypatch):
-        monkeypatch.delenv("OLMLX_PROMPT_CACHE_MAX_SLOTS", raising=False)
-        from olmlx.config import Settings
+        monkeypatch.delenv("APPLERUM_PROMPT_CACHE_MAX_SLOTS", raising=False)
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache_max_slots == 4
 
     def test_env_override(self, monkeypatch):
-        monkeypatch.setenv("OLMLX_PROMPT_CACHE_MAX_SLOTS", "8")
-        from olmlx.config import Settings
+        monkeypatch.setenv("APPLERUM_PROMPT_CACHE_MAX_SLOTS", "8")
+        from applerum.config import Settings
 
         s = Settings()
         assert s.prompt_cache_max_slots == 8
@@ -3069,7 +3069,7 @@ class TestMultiCacheBehavior:
     @pytest.mark.asyncio
     async def test_different_cache_ids_get_separate_caches(self, mock_manager):
         """Two requests with different cache_id values get independent caches."""
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -3083,16 +3083,16 @@ class TestMultiCacheBehavior:
         mock_mx = MagicMock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3118,8 +3118,8 @@ class TestMultiCacheBehavior:
     @pytest.mark.asyncio
     async def test_cache_id_reuse_hits_correct_cache(self, mock_manager):
         """Second request with same cache_id reuses the stored cache."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -3145,20 +3145,20 @@ class TestMultiCacheBehavior:
         mock_trim = MagicMock(side_effect=lambda c, n: n)
         mock_mx = MagicMock()
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 MagicMock(return_value=[MagicMock()]),
             ),
             patch(
-                "olmlx.engine.inference.trim_prompt_cache",
+                "applerum.engine.inference.trim_prompt_cache",
                 mock_trim,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3186,8 +3186,8 @@ class TestMultiCacheBehavior:
     @pytest.mark.asyncio
     async def test_cache_id_miss_does_not_affect_other_caches(self, mock_manager):
         """A miss on one cache_id doesn't invalidate caches for other IDs."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -3206,16 +3206,16 @@ class TestMultiCacheBehavior:
         mock_mx = MagicMock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3243,8 +3243,8 @@ class TestMultiCacheBehavior:
     @pytest.mark.asyncio
     async def test_memory_pressure_clears_all_caches(self, mock_manager):
         """Memory pressure clears all cache slots, not just the active one."""
-        from olmlx.engine.inference import generate_chat
-        from olmlx.engine.model_manager import CachedPromptState
+        from applerum.engine.inference import generate_chat
+        from applerum.engine.model_manager import CachedPromptState
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.tokenizer.apply_chat_template = MagicMock(return_value="formatted prompt")
@@ -3265,20 +3265,20 @@ class TestMultiCacheBehavior:
         mock_mx = MagicMock()
 
         with (
-            patch("olmlx.engine.inference.mx", mock_mx),
+            patch("applerum.engine.inference.mx", mock_mx),
             patch(
-                "olmlx.engine.inference.async_mlx_stream",
+                "applerum.engine.inference.async_mlx_stream",
                 return_value=mock_stream,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache",
+                "applerum.engine.inference.make_prompt_cache",
                 mock_make_cache,
             ),
             patch(
-                "olmlx.utils.memory.is_memory_pressure_high",
+                "applerum.utils.memory.is_memory_pressure_high",
                 side_effect=[True, False],
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3314,9 +3314,9 @@ class TestCacheListContainsLazyState:
     def test_flags_turboquant_not_plain_kvcache(self):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.inference import _cache_list_contains_lazy_state
-        from olmlx.engine.turboquant import TurboQuantRotation
-        from olmlx.engine.turboquant_cache import TurboQuantKVCache
+        from applerum.engine.inference import _cache_list_contains_lazy_state
+        from applerum.engine.turboquant import TurboQuantRotation
+        from applerum.engine.turboquant_cache import TurboQuantKVCache
 
         tq = TurboQuantKVCache(
             bits=4,
@@ -3332,7 +3332,7 @@ class TestCacheListContainsLazyState:
     def test_magicmock_layer_does_not_spuriously_match(self):
         from unittest.mock import MagicMock
 
-        from olmlx.engine.inference import _cache_list_contains_lazy_state
+        from applerum.engine.inference import _cache_list_contains_lazy_state
 
         # MagicMock answers True to any hasattr; the class-name match must not
         # be fooled (guards the prompt-cache flat-path tests that use mocks).
@@ -3356,19 +3356,19 @@ class TestKvCacheAttach:
         return lm
 
     def test_quant_attaches_when_no_cache_was_set_up(self):
-        from olmlx.engine.inference import _attach_kv_cache
+        from applerum.engine.inference import _attach_kv_cache
 
         lm = self._lm()
         gen_kwargs: dict = {}
         with patch(
-            "olmlx.engine.inference._make_prompt_cache_for_lm", return_value=["q"]
+            "applerum.engine.inference._make_prompt_cache_for_lm", return_value=["q"]
         ) as make:
             _attach_kv_cache(lm, gen_kwargs, will_speculate=False)
         make.assert_called_once_with(lm)
         assert gen_kwargs["prompt_cache"] == ["q"]
 
     def test_eviction_attaches_when_bounds_cache_holds(self):
-        from olmlx.engine.inference import _attach_kv_cache
+        from applerum.engine.inference import _attach_kv_cache
 
         lm = self._lm(
             kv_cache_quant=None, kv_eviction="4:64", kv_eviction_effective=True
@@ -3376,11 +3376,11 @@ class TestKvCacheAttach:
         gen_kwargs: dict = {}
         with (
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 return_value=["evict"],
             ) as make,
             patch(
-                "olmlx.engine.inference._kv_eviction_bounds_cache", return_value=True
+                "applerum.engine.inference._kv_eviction_bounds_cache", return_value=True
             ) as bounds,
         ):
             _attach_kv_cache(lm, gen_kwargs, will_speculate=False)
@@ -3391,7 +3391,7 @@ class TestKvCacheAttach:
     def test_eviction_not_bounded_never_attaches(self):
         # VLM / hybrid / no-eviction models: an mlx-lm RotatingKVCache would
         # mask wrongly or silently do nothing — window logic stays intact.
-        from olmlx.engine.inference import _attach_kv_cache
+        from applerum.engine.inference import _attach_kv_cache
 
         for kwargs in (
             {"kv_cache_quant": None, "kv_eviction": None},
@@ -3399,9 +3399,9 @@ class TestKvCacheAttach:
         ):
             gen_kwargs: dict = {}
             with (
-                patch("olmlx.engine.inference._make_prompt_cache_for_lm") as make,
+                patch("applerum.engine.inference._make_prompt_cache_for_lm") as make,
                 patch(
-                    "olmlx.engine.inference._kv_eviction_bounds_cache",
+                    "applerum.engine.inference._kv_eviction_bounds_cache",
                     return_value=False,
                 ),
             ):
@@ -3410,11 +3410,11 @@ class TestKvCacheAttach:
             assert "prompt_cache" not in gen_kwargs
 
     def test_keeps_cache_from_prompt_cache_setup(self):
-        from olmlx.engine.inference import _attach_kv_cache
+        from applerum.engine.inference import _attach_kv_cache
 
         existing = ["existing"]
         gen_kwargs = {"prompt_cache": existing}
-        with patch("olmlx.engine.inference._make_prompt_cache_for_lm") as make:
+        with patch("applerum.engine.inference._make_prompt_cache_for_lm") as make:
             _attach_kv_cache(self._lm(), gen_kwargs, will_speculate=False)
         make.assert_not_called()
         assert gen_kwargs["prompt_cache"] is existing
@@ -3445,15 +3445,15 @@ class TestKvCacheAttach:
         ],
     )
     def test_skips(self, overrides, will_speculate):
-        from olmlx.engine.inference import _attach_kv_cache
+        from applerum.engine.inference import _attach_kv_cache
 
         gen_kwargs: dict = {}
         with (
-            patch("olmlx.engine.inference._make_prompt_cache_for_lm") as make,
+            patch("applerum.engine.inference._make_prompt_cache_for_lm") as make,
             # return False (not a truthy MagicMock): a MagicMock probe would
             # claim the eviction layout is bounded.
             patch(
-                "olmlx.engine.inference._kv_eviction_bounds_cache",
+                "applerum.engine.inference._kv_eviction_bounds_cache",
                 MagicMock(return_value=False),
             ),
         ):
@@ -3470,7 +3470,7 @@ class TestKvCacheAttach:
     ):
         import mlx_lm
 
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.kv_cache_quant = "turboquant:4"
@@ -3486,14 +3486,14 @@ class TestKvCacheAttach:
             )
         )
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.async_mlx_stream", mock_stream_fn),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.async_mlx_stream", mock_stream_fn),
             patch.object(mlx_lm, "stream_generate", mock_stream_generate),
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 return_value=quant_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = False
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3520,13 +3520,13 @@ class TestKvCacheAttach:
     ):
         """#755: kv_eviction reaches generation on the prompt-cache-off path.
 
-        Mirrors the quant test above: with ``OLMLX_PROMPT_CACHE=false`` (or the
+        Mirrors the quant test above: with ``APPLERUM_PROMPT_CACHE=false`` (or the
         per-model toggle), `_setup_prompt_cache` never runs, and before #755
         mlx-lm silently built an unbounded fp16 cache instead.
         """
         import mlx_lm
 
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.kv_cache_quant = None
@@ -3546,14 +3546,14 @@ class TestKvCacheAttach:
             )
         )
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
-            patch("olmlx.engine.inference.async_mlx_stream", mock_stream_fn),
+            patch("applerum.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.async_mlx_stream", mock_stream_fn),
             patch.object(mlx_lm, "stream_generate", mock_stream_generate),
             patch(
-                "olmlx.engine.inference._make_prompt_cache_for_lm",
+                "applerum.engine.inference._make_prompt_cache_for_lm",
                 return_value=evict_cache,
             ),
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = False
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3583,7 +3583,7 @@ class TestSpeculativeSnapshotStorePlumbing:
     whole conversation every turn."""
 
     def _setup(self, mock_manager):
-        from olmlx.engine.speculative import _SpecCacheStore
+        from applerum.engine.speculative import _SpecCacheStore
 
         lm = mock_manager._loaded["qwen3:latest"]
         lm.speculative_decoder = MagicMock()
@@ -3594,7 +3594,7 @@ class TestSpeculativeSnapshotStorePlumbing:
         return lm
 
     async def _run(self, mock_manager, *, stream: bool):
-        from olmlx.engine.inference import generate_chat
+        from applerum.engine.inference import generate_chat
 
         spec_response = _make_gen_response(
             "hi", 50, prompt_tokens=3, generation_tokens=1
@@ -3608,16 +3608,16 @@ class TestSpeculativeSnapshotStorePlumbing:
 
         segmented = MagicMock(name="segmented")
         with (
-            patch("olmlx.engine.inference.mx", MagicMock()),
+            patch("applerum.engine.inference.mx", MagicMock()),
             patch(
-                "olmlx.engine.speculative_stream.speculative_stream_generate",
+                "applerum.engine.speculative_stream.speculative_stream_generate",
                 fake_spec_stream,
             ),
             patch(
-                "olmlx.engine.inference.tokenize_segmented_chat",
+                "applerum.engine.inference.tokenize_segmented_chat",
                 MagicMock(return_value=segmented),
             ) as seg_mock,
-            patch("olmlx.engine.inference.settings") as mock_settings,
+            patch("applerum.engine.inference.settings") as mock_settings,
         ):
             mock_settings.prompt_cache = True
             mock_settings.prompt_cache_max_tokens = 32768
@@ -3655,7 +3655,7 @@ class TestSpeculativeSnapshotStorePlumbing:
 
     @pytest.mark.asyncio
     async def test_disabled_store_skips_segmentation(self, mock_manager):
-        from olmlx.engine.speculative import _SpecCacheStore
+        from applerum.engine.speculative import _SpecCacheStore
 
         lm = self._setup(mock_manager)
         lm.speculative_decoder._cache_store = _SpecCacheStore(0)

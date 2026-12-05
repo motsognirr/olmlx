@@ -8,7 +8,7 @@
 
 **Tech Stack:** `mlx-lm` 0.31.2 (`convert`/`lora`/`fuse`/`generate`), MLX, the Stage-1 dataset (`data/proxy_tuning/{train,valid}.jsonl`), pytest (verifier only).
 
-**Scope:** Stage 2 only of `docs/superpowers/specs/2026-06-15-olmlx-proxy-tuning-pair-design.md` §6. Stage 3 (α-sweep eval + serve) is a separate plan, blocked on this stage's artifacts.
+**Scope:** Stage 2 only of `docs/superpowers/specs/2026-06-15-applerum-proxy-tuning-pair-design.md` §6. Stage 3 (α-sweep eval + serve) is a separate plan, blocked on this stage's artifacts.
 
 **Grounded facts (verified during planning):**
 - `Qwen/Qwen3-1.7B-Base` exists on HF and **ships a `chat_template`** (4,116 chars) → LoRA on our chat-format data needs no template workaround.
@@ -17,7 +17,7 @@
 
 **Execution note (important):** only **Task 1** (the verifier) is TDD code suitable for subagent/inline execution. **Tasks 2–8 are an operator runbook** — they run real `mlx-lm` on the user's Mac with their models (downloads + ~30–90 min training), like Stage-1's real-run tasks. The agent implements Task 1; the operator runs Tasks 2–8 and pastes results back.
 
-**All artifacts live under** `~/.olmlx/proxy_tuning/` (checkout-independent, near the user's other models; the Stage-3 serving config will reference these by absolute path).
+**All artifacts live under** `~/.applerum/proxy_tuning/` (checkout-independent, near the user's other models; the Stage-3 serving config will reference these by absolute path).
 
 ---
 
@@ -27,15 +27,15 @@
 - ✅ **Task 2** done — M⁻ converted to bf16. **Deviation:** the `chat_template` survived as a sidecar `chat_template.jinja` (4116 chars), so the Step-3 `tokenizer_config.json` check prints `False` but the loaded tokenizer *does* expose the template (`apply_chat_template` works). **The Task-2 Step-3 "copy from instruct sibling" remedy is unnecessary — skip it.**
 - ✅ **Task 3** done — clean `sft/` dir (7954 train + 692 valid).
 - ✅ **Task 4** done — 20-iter smoke-train passed (val loss 2.804→2.220, peak mem 6.5 GB); smoke adapters removed.
-- ✅ **Task 5** done, **with a deviation from the constant-LR recipe.** A first run at constant `lr 1e-4` plateaued (val min ~2.017 @ iter 800, then rose). Re-ran with a **linear-warmup → cosine-decay** schedule (`~/.olmlx/proxy_tuning/lora_cosine.yaml`: warmup 100 @ 1e-7→1e-4, cosine 1e-4→1e-5 over 3900 post-warmup steps). Val bottomed at **iter 1800 (1.814)** then overfit, so the run was stopped early. **Best checkpoint = iter 1800**, staged into `~/.olmlx/proxy_tuning/adapters_best/` (md5-verified copy of `0001800_adapters.safetensors`).
-- ✅ **Task 6** done — fused M⁻ + the **iter-1800** adapter (from `adapters_best/`, not the final weights) → `qwen3-1.7b-olmlx-expert-bf16/`; generates coherent, code/olmlx-flavored text.
+- ✅ **Task 5** done, **with a deviation from the constant-LR recipe.** A first run at constant `lr 1e-4` plateaued (val min ~2.017 @ iter 800, then rose). Re-ran with a **linear-warmup → cosine-decay** schedule (`~/.applerum/proxy_tuning/lora_cosine.yaml`: warmup 100 @ 1e-7→1e-4, cosine 1e-4→1e-5 over 3900 post-warmup steps). Val bottomed at **iter 1800 (1.814)** then overfit, so the run was stopped early. **Best checkpoint = iter 1800**, staged into `~/.applerum/proxy_tuning/adapters_best/` (md5-verified copy of `0001800_adapters.safetensors`).
+- ✅ **Task 6** done — fused M⁻ + the **iter-1800** adapter (from `adapters_best/`, not the final weights) → `qwen3-1.7b-olmlx-expert-bf16/`; generates coherent, code/applerum-flavored text.
 - ✅ **Task 7** done — both quantized to 4-bit (4.501 bpw, 934 MB each): `qwen3-1.7b-olmlx-expert-4bit/`, `qwen3-1.7b-base-4bit/`; both load + generate.
 - ✅ **Task 8** done — gate PASSED: `OK: M-/M+ share one tokenizer and match the base vocabulary.`
 - **Hazard hit:** a parallel session checked this shared checkout out to `main` mid-train (per the parallel-session interference noted in project memory). All commits survived on `feat/proxy-tuning-stage2`; recovered with `git checkout`. Watch for branch thrash on long runs.
 
 **Stage 2 complete.** Stage-3 serving artifacts:
-- M⁺ (expert): `~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit`
-- M⁻ (anti-expert): `~/.olmlx/proxy_tuning/qwen3-1.7b-base-4bit`
+- M⁺ (expert): `~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit`
+- M⁻ (anti-expert): `~/.applerum/proxy_tuning/qwen3-1.7b-base-4bit`
 
 ---
 
@@ -43,23 +43,23 @@
 
 | File | Responsibility | Action |
 |---|---|---|
-| `olmlx/proxy_tuning_pipeline/verify.py` | `assert_serveable_pair()` — gate that M⁻/M⁺ share one tokenizer and match the base vocab; thin CLI | Create |
+| `applerum/proxy_tuning_pipeline/verify.py` | `assert_serveable_pair()` — gate that M⁻/M⁺ share one tokenizer and match the base vocab; thin CLI | Create |
 | `tests/test_proxy_tuning_verify.py` | Unit tests for the verifier (injected fake tokenizers) | Create |
-| `~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16/` | M⁻ in bf16 (training base) | Artifact (Task 2) |
-| `~/.olmlx/proxy_tuning/sft/{train,valid}.jsonl` | Clean SFT data dir for `mlx_lm lora` | Artifact (Task 3) |
-| `~/.olmlx/proxy_tuning/adapters/` | LoRA adapter weights | Artifact (Task 5) |
-| `~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16/` | M⁺ fused, bf16 | Artifact (Task 6) |
-| `~/.olmlx/proxy_tuning/qwen3-1.7b-{base,olmlx-expert}-4bit/` | M⁻ and M⁺ at 4-bit (serving) | Artifacts (Task 7) |
+| `~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16/` | M⁻ in bf16 (training base) | Artifact (Task 2) |
+| `~/.applerum/proxy_tuning/sft/{train,valid}.jsonl` | Clean SFT data dir for `mlx_lm lora` | Artifact (Task 3) |
+| `~/.applerum/proxy_tuning/adapters/` | LoRA adapter weights | Artifact (Task 5) |
+| `~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16/` | M⁺ fused, bf16 | Artifact (Task 6) |
+| `~/.applerum/proxy_tuning/qwen3-1.7b-{base,applerum-expert}-4bit/` | M⁻ and M⁺ at 4-bit (serving) | Artifacts (Task 7) |
 
 ---
 
 ## Task 1: Tokenizer-identity / serveability verifier (TDD)
 
 **Files:**
-- Create: `olmlx/proxy_tuning_pipeline/verify.py`
+- Create: `applerum/proxy_tuning_pipeline/verify.py`
 - Test: `tests/test_proxy_tuning_verify.py`
 
-**Context:** Proxy-tuning adds logits across M, M⁻, M⁺ token-by-token, so all three must share one exact tokenizer. M⁺ inherits M⁻'s tokenizer by construction (it *is* M⁻ fine-tuned), but quantization/fuse round-trips can in principle perturb tokenizer files — and the pair must also match the steered base's vocab (Qwen3 = 151936). This verifier is the **gate** before serving. It reuses the already-tested `check_vocab_identity` from the engine (`olmlx/engine/proxy_tuning.py`) for the M⁻↔M⁺ mapping check, and adds the base-vocab-size check.
+**Context:** Proxy-tuning adds logits across M, M⁻, M⁺ token-by-token, so all three must share one exact tokenizer. M⁺ inherits M⁻'s tokenizer by construction (it *is* M⁻ fine-tuned), but quantization/fuse round-trips can in principle perturb tokenizer files — and the pair must also match the steered base's vocab (Qwen3 = 151936). This verifier is the **gate** before serving. It reuses the already-tested `check_vocab_identity` from the engine (`applerum/engine/proxy_tuning.py`) for the M⁻↔M⁺ mapping check, and adds the base-vocab-size check.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -72,7 +72,7 @@ from __future__ import annotations
 
 import pytest
 
-from olmlx.proxy_tuning_pipeline.verify import assert_serveable_pair
+from applerum.proxy_tuning_pipeline.verify import assert_serveable_pair
 
 
 class _FakeTokenizer:
@@ -115,11 +115,11 @@ def test_assert_serveable_pair_raises_on_base_vocab_mismatch():
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `uv run pytest tests/test_proxy_tuning_verify.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.proxy_tuning_pipeline.verify'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.proxy_tuning_pipeline.verify'`
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `olmlx/proxy_tuning_pipeline/verify.py`:
+Create `applerum/proxy_tuning_pipeline/verify.py`:
 
 ```python
 """Gate a trained M-/M+ pair: do they share one tokenizer + match the base vocab?
@@ -134,7 +134,7 @@ from __future__ import annotations
 import argparse
 from typing import Any, Callable
 
-from olmlx.engine.proxy_tuning import check_vocab_identity
+from applerum.engine.proxy_tuning import check_vocab_identity
 
 
 def _load_tokenizer(path: str) -> Any:
@@ -201,11 +201,11 @@ Expected: 3 passed
 
 - [ ] **Step 5: Run ruff, then commit**
 
-Run: `uv run ruff check olmlx/proxy_tuning_pipeline/verify.py tests/test_proxy_tuning_verify.py && uv run ruff format olmlx/proxy_tuning_pipeline/verify.py tests/test_proxy_tuning_verify.py`
+Run: `uv run ruff check applerum/proxy_tuning_pipeline/verify.py tests/test_proxy_tuning_verify.py && uv run ruff format applerum/proxy_tuning_pipeline/verify.py tests/test_proxy_tuning_verify.py`
 Expected: no errors
 
 ```bash
-git add olmlx/proxy_tuning_pipeline/verify.py tests/test_proxy_tuning_verify.py
+git add applerum/proxy_tuning_pipeline/verify.py tests/test_proxy_tuning_verify.py
 git commit -m "feat(proxy-tuning): M-/M+ serveability verifier (tokenizer identity + base vocab)"
 ```
 
@@ -213,7 +213,7 @@ git commit -m "feat(proxy-tuning): M-/M+ serveability verifier (tokenizer identi
 
 ## Task 2: Source + convert M⁻ (Qwen3-1.7B-Base → bf16 MLX)
 
-**Files:** Artifact only — `~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16/` (operator-run; needs network for the HF download)
+**Files:** Artifact only — `~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16/` (operator-run; needs network for the HF download)
 
 > M⁻ is the **untuned base** — used as-is as the anti-expert, and the starting point M⁺ is fine-tuned from. bf16 (not quantized) because LoRA trains on it; a separate 4-bit copy for serving comes in Task 7.
 
@@ -221,10 +221,10 @@ git commit -m "feat(proxy-tuning): M-/M+ serveability verifier (tokenizer identi
 
 Run:
 ```bash
-mkdir -p ~/.olmlx/proxy_tuning
+mkdir -p ~/.applerum/proxy_tuning
 uv run python -m mlx_lm convert \
   --hf-path Qwen/Qwen3-1.7B-Base \
-  --mlx-path ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --mlx-path ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
   --dtype bfloat16
 ```
 Expected: downloads `Qwen/Qwen3-1.7B-Base`, writes `model.safetensors`, `config.json`, `tokenizer*.json`, `tokenizer_config.json` into the target dir; exits 0.
@@ -234,7 +234,7 @@ Expected: downloads `Qwen/Qwen3-1.7B-Base`, writes `model.safetensors`, `config.
 Run:
 ```bash
 uv run python -m mlx_lm generate \
-  --model ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --model ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
   --prompt "A KV cache in transformer inference is" --max-tokens 40
 ```
 Expected: coherent continuation (base-model completion, not chat). Confirms weights + tokenizer round-tripped.
@@ -243,7 +243,7 @@ Expected: coherent continuation (base-model completion, not chat). Confirms weig
 
 Run:
 ```bash
-uv run python -c "import json; c=json.load(open('$HOME/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16/tokenizer_config.json')); print('chat_template present:', bool(c.get('chat_template')))"
+uv run python -c "import json; c=json.load(open('$HOME/.applerum/proxy_tuning/qwen3-1.7b-base-bf16/tokenizer_config.json')); print('chat_template present:', bool(c.get('chat_template')))"
 ```
 Expected: `chat_template present: True` (required for Task 5's chat-format LoRA). If `False`, copy it from the instruct sibling:
 ```bash
@@ -251,7 +251,7 @@ uv run python - <<'PY'
 import json
 from huggingface_hub import hf_hub_download
 src = json.load(open(hf_hub_download("Qwen/Qwen3-1.7B", "tokenizer_config.json")))
-dst_path = f"{__import__('os').path.expanduser('~')}/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16/tokenizer_config.json"
+dst_path = f"{__import__('os').path.expanduser('~')}/.applerum/proxy_tuning/qwen3-1.7b-base-bf16/tokenizer_config.json"
 dst = json.load(open(dst_path))
 dst["chat_template"] = src["chat_template"]
 json.dump(dst, open(dst_path, "w"), indent=2)
@@ -265,7 +265,7 @@ PY
 
 ## Task 3: Prepare a clean SFT data directory
 
-**Files:** Artifact only — `~/.olmlx/proxy_tuning/sft/{train,valid}.jsonl`
+**Files:** Artifact only — `~/.applerum/proxy_tuning/sft/{train,valid}.jsonl`
 
 > `mlx_lm lora --data DIR` reads `train.jsonl`/`valid.jsonl`/`test.jsonl` by name. Copy just those two out of `data/proxy_tuning/` (which also holds `raw.jsonl`/`raw.meta.json`) into a clean dir so nothing else is in scope. The Stage-1 files are already mlx-lm chat format (`{"messages": [...]}`), which `mlx_lm lora` auto-detects.
 
@@ -273,9 +273,9 @@ PY
 
 Run (from the repo root, where `data/proxy_tuning/` lives):
 ```bash
-mkdir -p ~/.olmlx/proxy_tuning/sft
-cp data/proxy_tuning/train.jsonl data/proxy_tuning/valid.jsonl ~/.olmlx/proxy_tuning/sft/
-wc -l ~/.olmlx/proxy_tuning/sft/train.jsonl ~/.olmlx/proxy_tuning/sft/valid.jsonl
+mkdir -p ~/.applerum/proxy_tuning/sft
+cp data/proxy_tuning/train.jsonl data/proxy_tuning/valid.jsonl ~/.applerum/proxy_tuning/sft/
+wc -l ~/.applerum/proxy_tuning/sft/train.jsonl ~/.applerum/proxy_tuning/sft/valid.jsonl
 ```
 Expected: `train.jsonl` ~7954 lines, `valid.jsonl` ~692 lines (the rebalanced 8,646-example set).
 
@@ -283,7 +283,7 @@ Expected: `train.jsonl` ~7954 lines, `valid.jsonl` ~692 lines (the rebalanced 8,
 
 Run:
 ```bash
-head -1 ~/.olmlx/proxy_tuning/sft/train.jsonl | uv run python -c "import sys,json; r=json.loads(sys.stdin.read()); print('keys:', list(r)); print('roles:', [m['role'] for m in r['messages']])"
+head -1 ~/.applerum/proxy_tuning/sft/train.jsonl | uv run python -c "import sys,json; r=json.loads(sys.stdin.read()); print('keys:', list(r)); print('roles:', [m['role'] for m in r['messages']])"
 ```
 Expected: `keys: ['messages']` and `roles: ['user', 'assistant']`.
 
@@ -293,7 +293,7 @@ Expected: `keys: ['messages']` and `roles: ['user', 'assistant']`.
 
 ## Task 4: Smoke-train (20 iters) — validate the wiring cheaply
 
-**Files:** Artifact only — a throwaway `~/.olmlx/proxy_tuning/adapters_smoke/`
+**Files:** Artifact only — a throwaway `~/.applerum/proxy_tuning/adapters_smoke/`
 
 > Catch data-format / template / memory errors in ~1 minute before committing to the full run.
 
@@ -302,12 +302,12 @@ Expected: `keys: ['messages']` and `roles: ['user', 'assistant']`.
 Run:
 ```bash
 uv run python -m mlx_lm lora \
-  --model ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
-  --train --data ~/.olmlx/proxy_tuning/sft \
+  --model ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --train --data ~/.applerum/proxy_tuning/sft \
   --fine-tune-type lora --num-layers 16 --batch-size 4 \
   --iters 20 --steps-per-eval 10 --val-batches 5 \
   --learning-rate 1e-4 --max-seq-length 2048 --mask-prompt --grad-checkpoint \
-  --adapter-path ~/.olmlx/proxy_tuning/adapters_smoke
+  --adapter-path ~/.applerum/proxy_tuning/adapters_smoke
 ```
 Expected: prints `Loading pretrained model`, tokenizes the data without a chat-template error, runs 20 iters printing `Iter N: Train loss ...`, a couple of `Val loss` lines, and writes `adapters.safetensors` under `adapters_smoke/`. Train loss should be finite and trending down.
 
@@ -318,7 +318,7 @@ Expected: prints `Loading pretrained model`, tokenizes the data without a chat-t
 
 - [ ] **Step 3: Clean up the smoke adapters**
 
-Run: `rm -rf ~/.olmlx/proxy_tuning/adapters_smoke`
+Run: `rm -rf ~/.applerum/proxy_tuning/adapters_smoke`
 
 - [ ] **Step 4: No commit.**
 
@@ -326,7 +326,7 @@ Run: `rm -rf ~/.olmlx/proxy_tuning/adapters_smoke`
 
 ## Task 5: Full LoRA fine-tune → M⁺ adapters
 
-**Files:** Artifact only — `~/.olmlx/proxy_tuning/adapters/`
+**Files:** Artifact only — `~/.applerum/proxy_tuning/adapters/`
 
 > ~7,954 train examples / batch 4 ≈ ~1,989 iters/epoch. `--iters 4000` ≈ 2 epochs — a sound starting point for a LoRA style/convention delta on a 1.7B. Expect **~30–90 min** on Apple Silicon. Watch the validation loss: if it bottoms then rises, that's overfitting — mlx-lm saves adapter checkpoints (`--steps-per-eval` cadence), so an earlier checkpoint can be used.
 
@@ -335,12 +335,12 @@ Run: `rm -rf ~/.olmlx/proxy_tuning/adapters_smoke`
 Run:
 ```bash
 uv run python -m mlx_lm lora \
-  --model ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
-  --train --data ~/.olmlx/proxy_tuning/sft \
+  --model ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --train --data ~/.applerum/proxy_tuning/sft \
   --fine-tune-type lora --num-layers 16 --batch-size 4 \
   --iters 4000 --steps-per-eval 200 --val-batches 25 \
   --learning-rate 1e-4 --max-seq-length 2048 --mask-prompt --grad-checkpoint \
-  --adapter-path ~/.olmlx/proxy_tuning/adapters 2>&1 | tee ~/.olmlx/proxy_tuning/train.log
+  --adapter-path ~/.applerum/proxy_tuning/adapters 2>&1 | tee ~/.applerum/proxy_tuning/train.log
 ```
 Expected: periodic `Iter N: Train loss X, ...` and `Iter N: Val loss Y` lines; final `Saved final weights to .../adapters/adapters.safetensors`. Train loss should fall well below the iter-1 value; val loss should fall then plateau.
 
@@ -349,13 +349,13 @@ Expected: periodic `Iter N: Train loss X, ...` and `Iter N: Val loss Y` lines; f
 Run:
 ```bash
 uv run python -m mlx_lm generate \
-  --model ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
-  --adapter-path ~/.olmlx/proxy_tuning/adapters \
-  --prompt "Explain the olmlx Metal stream invariant." --max-tokens 80
+  --model ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --adapter-path ~/.applerum/proxy_tuning/adapters \
+  --prompt "Explain the applerum Metal stream invariant." --max-tokens 80
 ```
-Expected: coherent, and noticeably more olmlx-flavored / on-topic than the base (Task 2 Step 2) — a qualitative sign the delta took. (Deep quality is Stage-3's eval gate, not here.)
+Expected: coherent, and noticeably more applerum-flavored / on-topic than the base (Task 2 Step 2) — a qualitative sign the delta took. (Deep quality is Stage-3's eval gate, not here.)
 
-- [ ] **Step 3: Note the final val loss** from `~/.olmlx/proxy_tuning/train.log` (the `Val loss` of the last eval). If val loss was still falling at iter 4000, consider re-running with more iters; if it rose after a minimum, note the iter of the minimum for a possible earlier checkpoint.
+- [ ] **Step 3: Note the final val loss** from `~/.applerum/proxy_tuning/train.log` (the `Val loss` of the last eval). If val loss was still falling at iter 4000, consider re-running with more iters; if it rose after a minimum, note the iter of the minimum for a possible earlier checkpoint.
 
 - [ ] **Step 4: No commit** — artifacts only.
 
@@ -363,7 +363,7 @@ Expected: coherent, and noticeably more olmlx-flavored / on-topic than the base 
 
 ## Task 6: Fuse → M⁺ (full bf16 weights)
 
-**Files:** Artifact only — `~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16/`
+**Files:** Artifact only — `~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16/`
 
 > Proxy-tuning needs M⁺ as a standalone full model that produces logits (not a base+adapter pair). `fuse` merges the LoRA adapters into the base weights.
 
@@ -372,9 +372,9 @@ Expected: coherent, and noticeably more olmlx-flavored / on-topic than the base 
 Run:
 ```bash
 uv run python -m mlx_lm fuse \
-  --model ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
-  --adapter-path ~/.olmlx/proxy_tuning/adapters \
-  --save-path ~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16
+  --model ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --adapter-path ~/.applerum/proxy_tuning/adapters \
+  --save-path ~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16
 ```
 Expected: writes a full model dir (`model.safetensors`, `config.json`, `tokenizer*`) and exits 0.
 
@@ -383,8 +383,8 @@ Expected: writes a full model dir (`model.safetensors`, `config.json`, `tokenize
 Run:
 ```bash
 uv run python -m mlx_lm generate \
-  --model ~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16 \
-  --prompt "Explain the olmlx Metal stream invariant." --max-tokens 80
+  --model ~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16 \
+  --prompt "Explain the applerum Metal stream invariant." --max-tokens 80
 ```
 Expected: coherent output similar to Task 5 Step 2 (fusing is exact — same behavior as base+adapter). Confirms the fused weights are valid.
 
@@ -394,7 +394,7 @@ Expected: coherent output similar to Task 5 Step 2 (fusing is exact — same beh
 
 ## Task 7: Quantize M⁻ and M⁺ to 4-bit (serving copies)
 
-**Files:** Artifacts only — `~/.olmlx/proxy_tuning/qwen3-1.7b-base-4bit/`, `~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit/`
+**Files:** Artifacts only — `~/.applerum/proxy_tuning/qwen3-1.7b-base-4bit/`, `~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit/`
 
 > Serve both at 4-bit to match the steered base's precision and minimize the decode-time memory/compute of running M⁻+M⁺ every token (q-group-size 64 matches mlx-community's Qwen3 4-bit convention).
 
@@ -403,8 +403,8 @@ Expected: coherent output similar to Task 5 Step 2 (fusing is exact — same beh
 Run:
 ```bash
 uv run python -m mlx_lm convert \
-  --hf-path ~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16 \
-  --mlx-path ~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit \
+  --hf-path ~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-bf16 \
+  --mlx-path ~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit \
   -q --q-bits 4 --q-group-size 64
 ```
 Expected: writes the 4-bit dir; exits 0.
@@ -414,8 +414,8 @@ Expected: writes the 4-bit dir; exits 0.
 Run:
 ```bash
 uv run python -m mlx_lm convert \
-  --hf-path ~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16 \
-  --mlx-path ~/.olmlx/proxy_tuning/qwen3-1.7b-base-4bit \
+  --hf-path ~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16 \
+  --mlx-path ~/.applerum/proxy_tuning/qwen3-1.7b-base-4bit \
   -q --q-bits 4 --q-group-size 64
 ```
 Expected: writes the 4-bit dir; exits 0.
@@ -426,8 +426,8 @@ Run:
 ```bash
 for d in qwen3-1.7b-base-4bit qwen3-1.7b-olmlx-expert-4bit; do
   echo "=== $d ==="
-  uv run python -m mlx_lm generate --model ~/.olmlx/proxy_tuning/$d \
-    --prompt "olmlx is" --max-tokens 15
+  uv run python -m mlx_lm generate --model ~/.applerum/proxy_tuning/$d \
+    --prompt "applerum is" --max-tokens 15
 done
 ```
 Expected: both produce coherent output (no shape/load errors).
@@ -446,18 +446,18 @@ Expected: both produce coherent output (no shape/load errors).
 
 Run:
 ```bash
-uv run python -m olmlx.proxy_tuning_pipeline.verify \
-  ~/.olmlx/proxy_tuning/qwen3-1.7b-base-4bit \
-  ~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit \
+uv run python -m applerum.proxy_tuning_pipeline.verify \
+  ~/.applerum/proxy_tuning/qwen3-1.7b-base-4bit \
+  ~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit \
   --base-vocab 151936
 ```
 Expected: `OK: M-/M+ share one tokenizer and match the base vocabulary.`
 
-- [ ] **Step 2: If it raises** a vocab mismatch, the quantize/fuse perturbed the tokenizer (rare) — re-copy `tokenizer*.json` + `tokenizer_config.json` from `~/.olmlx/proxy_tuning/qwen3-1.7b-base-bf16/` into both 4-bit dirs and re-run Step 1.
+- [ ] **Step 2: If it raises** a vocab mismatch, the quantize/fuse perturbed the tokenizer (rare) — re-copy `tokenizer*.json` + `tokenizer_config.json` from `~/.applerum/proxy_tuning/qwen3-1.7b-base-bf16/` into both 4-bit dirs and re-run Step 1.
 
 - [ ] **Step 3: Record the final artifact paths** for Stage 3 serving:
-  - M⁺ (expert): `~/.olmlx/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit`
-  - M⁻ (anti-expert): `~/.olmlx/proxy_tuning/qwen3-1.7b-base-4bit`
+  - M⁺ (expert): `~/.applerum/proxy_tuning/qwen3-1.7b-olmlx-expert-4bit`
+  - M⁻ (anti-expert): `~/.applerum/proxy_tuning/qwen3-1.7b-base-4bit`
 
 - [ ] **Step 4: No commit** — this is a validation gate.
 

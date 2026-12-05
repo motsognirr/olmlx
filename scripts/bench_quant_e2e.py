@@ -6,14 +6,14 @@ kernels, once with the inlined pre-compile baseline. Reports prefill
 throughput, decode throughput, and total wall time.
 
 The baseline run is realized by monkey-patching
-``olmlx.engine.turboquant.turboquant_quantize`` /
+``applerum.engine.turboquant.turboquant_quantize`` /
 ``turboquant_dequantize`` for the duration of that run, so the same
 ``TurboQuantKVCache`` plumbing (and the same model forward) is exercised
 under both implementations.
 
 Usage:
     uv run python scripts/bench_quant_e2e.py \\
-        --model ~/.olmlx/models/mlx-community_Qwen2.5-0.5B-Instruct-4bit \\
+        --model ~/.applerum/models/mlx-community_Qwen2.5-0.5B-Instruct-4bit \\
         --bits 4 --prompt-tokens 512 --gen-tokens 128
 """
 
@@ -28,8 +28,8 @@ import mlx.core as mx
 import mlx_lm
 from mlx_lm.utils import load
 
-from olmlx.engine import turboquant as tq
-from olmlx.engine.turboquant_cache import make_turboquant_cache
+from applerum.engine import turboquant as tq
+from applerum.engine.turboquant_cache import make_turboquant_cache
 
 
 # ---- Inlined pre-compile baseline ----------------------------------------
@@ -71,7 +71,7 @@ def _baseline_dequantize(packed, norms, rotation, bits, dtype=None):
 def use_baseline():
     """Swap in the pre-compile baseline implementations for the duration."""
     # turboquant_cache imports the names at module load — patch there too.
-    from olmlx.engine import turboquant_cache as tqc
+    from applerum.engine import turboquant_cache as tqc
 
     real_q = tq.turboquant_quantize
     real_d = tq.turboquant_dequantize

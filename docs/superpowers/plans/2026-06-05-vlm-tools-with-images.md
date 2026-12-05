@@ -14,12 +14,12 @@
 
 ## File Structure
 
-- **Create:** `olmlx/utils/images.py` — `normalize_image_block(block) -> str`, mapping OpenAI `image_url` / Anthropic `image` blocks to a `load_image`-acceptable string (URL, path, or data URI).
-- **Modify:** `olmlx/engine/inference.py` — `_apply_chat_template_vlm` tools branch: inject image markers + count guard; add `_inject_image_markers` and `_vlm_image_token` helpers.
-- **Modify:** `olmlx/schemas/openai.py` — widen `OpenAIChatMessage.content` to accept a content-parts list.
-- **Modify:** `olmlx/routers/openai.py` — add `_normalize_multimodal_messages` and call it after `model_dump`.
-- **Modify:** `olmlx/schemas/anthropic.py` — add `source` field to `AnthropicContentBlock`.
-- **Modify:** `olmlx/routers/anthropic.py` — handle `image` blocks in `_convert_messages`.
+- **Create:** `applerum/utils/images.py` — `normalize_image_block(block) -> str`, mapping OpenAI `image_url` / Anthropic `image` blocks to a `load_image`-acceptable string (URL, path, or data URI).
+- **Modify:** `applerum/engine/inference.py` — `_apply_chat_template_vlm` tools branch: inject image markers + count guard; add `_inject_image_markers` and `_vlm_image_token` helpers.
+- **Modify:** `applerum/schemas/openai.py` — widen `OpenAIChatMessage.content` to accept a content-parts list.
+- **Modify:** `applerum/routers/openai.py` — add `_normalize_multimodal_messages` and call it after `model_dump`.
+- **Modify:** `applerum/schemas/anthropic.py` — add `source` field to `AnthropicContentBlock`.
+- **Modify:** `applerum/routers/anthropic.py` — handle `image` blocks in `_convert_messages`.
 - **Create/Modify tests:** `tests/test_images_util.py`, `tests/test_inference.py`, `tests/test_routers_openai.py`, `tests/test_routers_anthropic.py`, `tests/integration/test_vlm_tools_images.py`.
 - **Modify:** `CLAUDE.md` — update the VLM-gating design note.
 
@@ -28,7 +28,7 @@
 ## Task 1: Shared image-normalization helper
 
 **Files:**
-- Create: `olmlx/utils/images.py`
+- Create: `applerum/utils/images.py`
 - Test: `tests/test_images_util.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -37,7 +37,7 @@
 # tests/test_images_util.py
 import pytest
 
-from olmlx.utils.images import normalize_image_block
+from applerum.utils.images import normalize_image_block
 
 
 def test_openai_image_url_passthrough():
@@ -88,12 +88,12 @@ def test_not_an_image_block_raises():
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `uv run pytest tests/test_images_util.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'olmlx.utils.images'`
+Expected: FAIL with `ModuleNotFoundError: No module named 'applerum.utils.images'`
 
 - [ ] **Step 3: Write the implementation**
 
 ```python
-# olmlx/utils/images.py
+# applerum/utils/images.py
 """Normalize image references from API surfaces into mlx_vlm-loadable strings.
 
 ``mlx_vlm.utils.load_image`` accepts file paths, http(s) URLs, and
@@ -152,7 +152,7 @@ Expected: PASS (8 passed)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add olmlx/utils/images.py tests/test_images_util.py
+git add applerum/utils/images.py tests/test_images_util.py
 git commit -m "feat(images): shared image-block normalization helper (#428)"
 ```
 
@@ -160,10 +160,10 @@ git commit -m "feat(images): shared image-block normalization helper (#428)"
 
 ## Task 2: Engine fix — inject image markers in the VLM native-tools path
 
-This is the core change. The current `_apply_chat_template_vlm` tools branch (`olmlx/engine/inference.py`, around lines 2153-2176) logs a warning and ignores images. Replace it so images become content-parts on the last user message and add a guard that the rendered prompt has the expected placeholder count.
+This is the core change. The current `_apply_chat_template_vlm` tools branch (`applerum/engine/inference.py`, around lines 2153-2176) logs a warning and ignores images. Replace it so images become content-parts on the last user message and add a guard that the rendered prompt has the expected placeholder count.
 
 **Files:**
-- Modify: `olmlx/engine/inference.py` (`_apply_chat_template_vlm`, ~2138-2176; add two module-level helpers just above it)
+- Modify: `applerum/engine/inference.py` (`_apply_chat_template_vlm`, ~2138-2176; add two module-level helpers just above it)
 - Test: `tests/test_inference.py`
 
 - [ ] **Step 1: Write the failing tests**
@@ -174,7 +174,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from olmlx.engine.inference import _apply_chat_template_vlm
+from applerum.engine.inference import _apply_chat_template_vlm
 
 
 def _fake_gemma_processor():
@@ -357,7 +357,7 @@ Expected: PASS (no regressions in existing VLM/template tests)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/engine/inference.py tests/test_inference.py
+git add applerum/engine/inference.py tests/test_inference.py
 git commit -m "feat(vlm): thread images through native-tools path (#428)"
 ```
 
@@ -366,16 +366,16 @@ git commit -m "feat(vlm): thread images through native-tools path (#428)"
 ## Task 3: OpenAI surface — accept multimodal content
 
 **Files:**
-- Modify: `olmlx/schemas/openai.py` (`OpenAIChatMessage.content`, line 18)
-- Modify: `olmlx/routers/openai.py` (add `_normalize_multimodal_messages`; call after `model_dump`, ~line 311)
+- Modify: `applerum/schemas/openai.py` (`OpenAIChatMessage.content`, line 18)
+- Modify: `applerum/routers/openai.py` (add `_normalize_multimodal_messages`; call after `model_dump`, ~line 311)
 - Test: `tests/test_routers_openai.py`
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
 # tests/test_routers_openai.py  (add)
-from olmlx.routers.openai import _normalize_multimodal_messages
-from olmlx.schemas.openai import OpenAIChatRequest
+from applerum.routers.openai import _normalize_multimodal_messages
+from applerum.schemas.openai import OpenAIChatRequest
 
 
 def test_openai_request_accepts_multimodal_content():
@@ -430,7 +430,7 @@ Expected: FAIL — `OpenAIChatRequest` rejects list content (validation error) a
 
 - [ ] **Step 3: Widen the schema content type**
 
-In `olmlx/schemas/openai.py`, change line 18 inside `OpenAIChatMessage`:
+In `applerum/schemas/openai.py`, change line 18 inside `OpenAIChatMessage`:
 
 ```python
     content: str | list[dict[str, Any]] | None = None
@@ -440,10 +440,10 @@ In `olmlx/schemas/openai.py`, change line 18 inside `OpenAIChatMessage`:
 
 - [ ] **Step 4: Add the normalization helper to the OpenAI router**
 
-In `olmlx/routers/openai.py`, add the import near the other engine imports:
+In `applerum/routers/openai.py`, add the import near the other engine imports:
 
 ```python
-from olmlx.utils.images import normalize_image_block
+from applerum.utils.images import normalize_image_block
 ```
 
 Add this function at module scope (e.g. just above `openai_chat`):
@@ -507,7 +507,7 @@ Expected: PASS
 - [ ] **Step 8: Commit**
 
 ```bash
-git add olmlx/schemas/openai.py olmlx/routers/openai.py tests/test_routers_openai.py
+git add applerum/schemas/openai.py applerum/routers/openai.py tests/test_routers_openai.py
 git commit -m "feat(openai): accept multimodal image content (#428)"
 ```
 
@@ -516,16 +516,16 @@ git commit -m "feat(openai): accept multimodal image content (#428)"
 ## Task 4: Anthropic surface — convert image blocks
 
 **Files:**
-- Modify: `olmlx/schemas/anthropic.py` (`AnthropicContentBlock`, add `source`, ~line 34)
-- Modify: `olmlx/routers/anthropic.py` (`_convert_messages` user-block loop, ~lines 219-241)
+- Modify: `applerum/schemas/anthropic.py` (`AnthropicContentBlock`, add `source`, ~line 34)
+- Modify: `applerum/routers/anthropic.py` (`_convert_messages` user-block loop, ~lines 219-241)
 - Test: `tests/test_routers_anthropic.py`
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
 # tests/test_routers_anthropic.py  (add)
-from olmlx.routers.anthropic import _convert_messages
-from olmlx.schemas.anthropic import AnthropicMessagesRequest
+from applerum.routers.anthropic import _convert_messages
+from applerum.schemas.anthropic import AnthropicMessagesRequest
 
 
 def test_anthropic_converts_base64_image_block():
@@ -596,7 +596,7 @@ Expected: FAIL — image blocks are dropped, so `user["images"]` is missing / th
 
 - [ ] **Step 3: Add the `source` field to the content-block schema**
 
-In `olmlx/schemas/anthropic.py`, inside `AnthropicContentBlock` (after the `tool_result fields`, ~line 35), add:
+In `applerum/schemas/anthropic.py`, inside `AnthropicContentBlock` (after the `tool_result fields`, ~line 35), add:
 
 ```python
     # image fields
@@ -605,10 +605,10 @@ In `olmlx/schemas/anthropic.py`, inside `AnthropicContentBlock` (after the `tool
 
 - [ ] **Step 4: Handle image blocks in `_convert_messages`**
 
-Add the import near the top of `olmlx/routers/anthropic.py`:
+Add the import near the top of `applerum/routers/anthropic.py`:
 
 ```python
-from olmlx.utils.images import normalize_image_block
+from applerum.utils.images import normalize_image_block
 ```
 
 In the `elif msg.role == "user":` branch (currently ~lines 219-241), replace the loop and the trailing append with:
@@ -662,7 +662,7 @@ Expected: PASS
 - [ ] **Step 7: Commit**
 
 ```bash
-git add olmlx/schemas/anthropic.py olmlx/routers/anthropic.py tests/test_routers_anthropic.py
+git add applerum/schemas/anthropic.py applerum/routers/anthropic.py tests/test_routers_anthropic.py
 git commit -m "feat(anthropic): convert image content blocks to images (#428)"
 ```
 
@@ -729,14 +729,14 @@ async def real_ctx(tmp_path, monkeypatch):
     models_dir = tmp_path / "models"
     models_dir.mkdir()
 
-    monkeypatch.setattr("olmlx.config.settings.models_dir", models_dir)
-    monkeypatch.setattr("olmlx.config.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.engine.registry.settings.models_config", models_config)
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.config.settings.models_dir", models_dir)
+    monkeypatch.setattr("applerum.config.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.engine.registry.settings.models_config", models_config)
+    monkeypatch.setattr("applerum.models.store.settings.models_dir", models_dir)
 
-    from olmlx.engine.model_manager import ModelManager
-    from olmlx.engine.registry import ModelRegistry
-    from olmlx.models.store import ModelStore
+    from applerum.engine.model_manager import ModelManager
+    from applerum.engine.registry import ModelRegistry
+    from applerum.models.store import ModelStore
 
     registry = ModelRegistry()
     registry._aliases_path = aliases_path
@@ -745,7 +745,7 @@ async def real_ctx(tmp_path, monkeypatch):
     manager = ModelManager(registry, store)
     manager.start_expiry_checker()
 
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry
@@ -874,7 +874,7 @@ Expected: PASS (no regressions).
 
 - [ ] **Lint and format (required before pushing)**
 
-Run: `uv run ruff check olmlx tests && uv run ruff format olmlx tests`
+Run: `uv run ruff check applerum tests && uv run ruff format applerum tests`
 Expected: clean; commit any formatting changes.
 
 - [ ] **Manual live confirmation** (if not already done in Task 5): `uv run pytest tests/integration/test_vlm_tools_images.py -m real_model -v` passes on Gemma 4.

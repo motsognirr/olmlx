@@ -24,8 +24,8 @@ import mlx.core as mx
 from mlx_lm import load
 from mlx_lm.models.cache import make_prompt_cache
 
-from olmlx.engine.dflash.decoder import DFlashDecoder
-from olmlx.engine.spec_decoder_base import _patch_model, _unpatch_model
+from applerum.engine.dflash.decoder import DFlashDecoder
+from applerum.engine.spec_decoder_base import _patch_model, _unpatch_model
 
 import sys
 

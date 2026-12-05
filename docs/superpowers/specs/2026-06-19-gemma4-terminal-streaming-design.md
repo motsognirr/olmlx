@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-19
 **Status:** Approved (ready for implementation plan)
-**Scope:** `olmlx chat` (in‑process terminal agent) only. HTTP routers and the
+**Scope:** `applerum chat` (in‑process terminal agent) only. HTTP routers and the
 engine are out of scope — they already handle Gemma‑4.
 
 ## Background
@@ -47,7 +47,7 @@ state is correct; only the live scroll is wrong.
 
 ## Goal
 
-While streaming a Gemma‑4 turn in `olmlx chat`:
+While streaming a Gemma‑4 turn in `applerum chat`:
 
 - `<|channel>thought…<channel|>` is routed to the **thinking** channel
   (`thinking_start` / `thinking_token` / `thinking_end` events), respecting the

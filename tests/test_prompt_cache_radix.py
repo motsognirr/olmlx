@@ -3,9 +3,9 @@
 import pytest
 from unittest.mock import MagicMock, patch
 
-from olmlx.engine.prompt_cache.radix import PrefixCacheIndex
-from olmlx.engine.prompt_cache.metrics import CacheMetrics
-from olmlx.engine.prompt_cache import CachedPromptState, PromptCacheStore
+from applerum.engine.prompt_cache.radix import PrefixCacheIndex
+from applerum.engine.prompt_cache.metrics import CacheMetrics
+from applerum.engine.prompt_cache import CachedPromptState, PromptCacheStore
 
 
 class TestPrefixCacheIndexInsertLookup:
@@ -190,7 +190,7 @@ class TestPromptCacheStoreRadixIntegration:
         # `find_longest_prefix(min_depth=...)` parameter — when the
         # descent ends below min_depth, the function must return
         # (None, 0) without touching any subtree node.
-        from olmlx.engine.prompt_cache.radix import PrefixCacheIndex
+        from applerum.engine.prompt_cache.radix import PrefixCacheIndex
 
         idx = PrefixCacheIndex()
         # Fat subtree under BOS=1, no terminal at depth 1.
@@ -266,8 +266,8 @@ class TestPromptCacheStoreRadixIntegration:
 def _safe_memory_defaults():
     """Mock memory utils so prompt cache tests aren't affected by real Metal state."""
     with (
-        patch("olmlx.utils.memory.mx.get_active_memory", return_value=0),
-        patch("olmlx.utils.memory.mx.get_cache_memory", return_value=0),
+        patch("applerum.utils.memory.mx.get_active_memory", return_value=0),
+        patch("applerum.utils.memory.mx.get_cache_memory", return_value=0),
     ):
         yield
 
@@ -288,7 +288,7 @@ def _make_lm_for_radix(store: PromptCacheStore) -> MagicMock:
 @pytest.mark.asyncio
 class TestRadixFallbackInSetup:
     async def test_sibling_prefix_hit_triggers_takeover(self):
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         store = PromptCacheStore(max_slots=4)
         shared_prompt = list(range(1, 1025))  # 1024-token system prefix
@@ -308,9 +308,10 @@ class TestRadixFallbackInSetup:
         gen_kwargs: dict = {}
 
         with (
-            patch("olmlx.engine.inference.trim_prompt_cache", return_value=3),
+            patch("applerum.engine.inference.trim_prompt_cache", return_value=3),
             patch(
-                "olmlx.engine.inference.make_prompt_cache", return_value=[MagicMock()]
+                "applerum.engine.inference.make_prompt_cache",
+                return_value=[MagicMock()],
             ),
         ):
             result = await _setup_prompt_cache(
@@ -331,7 +332,7 @@ class TestRadixFallbackInSetup:
         assert "prompt_cache" in gen_kwargs
 
     async def test_radix_below_threshold_falls_to_fresh(self):
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         store = PromptCacheStore(max_slots=4)
         store.set("A", CachedPromptState(tokens=[1, 2, 3], cache=[MagicMock()]))
@@ -339,11 +340,12 @@ class TestRadixFallbackInSetup:
 
         with (
             patch(
-                "olmlx.engine.inference.settings.prompt_cache_radix_min_prefix_tokens",
+                "applerum.engine.inference.settings.prompt_cache_radix_min_prefix_tokens",
                 1000,
             ),
             patch(
-                "olmlx.engine.inference.make_prompt_cache", return_value=[MagicMock()]
+                "applerum.engine.inference.make_prompt_cache",
+                return_value=[MagicMock()],
             ),
         ):
             result = await _setup_prompt_cache(
@@ -359,16 +361,17 @@ class TestRadixFallbackInSetup:
         assert store.peek("A") is not None
 
     async def test_radix_disabled_skips_lookup(self):
-        from olmlx.engine.inference import _setup_prompt_cache
+        from applerum.engine.inference import _setup_prompt_cache
 
         store = PromptCacheStore(max_slots=4)
         store.set("A", CachedPromptState(tokens=list(range(1024)), cache=[MagicMock()]))
         lm = _make_lm_for_radix(store)
 
         with (
-            patch("olmlx.engine.inference.settings.prompt_cache_radix", False),
+            patch("applerum.engine.inference.settings.prompt_cache_radix", False),
             patch(
-                "olmlx.engine.inference.make_prompt_cache", return_value=[MagicMock()]
+                "applerum.engine.inference.make_prompt_cache",
+                return_value=[MagicMock()],
             ),
         ):
             result = await _setup_prompt_cache(

@@ -1,8 +1,8 @@
-"""Unit tests for detect_format() in olmlx.engine.awq_gptq_converter."""
+"""Unit tests for detect_format() in applerum.engine.awq_gptq_converter."""
 
 import json
 
-from olmlx.engine.awq_gptq_converter import detect_format
+from applerum.engine.awq_gptq_converter import detect_format
 
 
 def test_detect_awq_via_quantization_config_quant_type(tmp_path):

@@ -14,7 +14,7 @@ included): 80 tok/s single stream → 120 aggregate at 2 concurrent (1.49×),
 path at 3-way concurrency. Phase 2 adds the prompt-cache round trip
 (move semantics via `PromptCacheStore.take`/`async_take`, re-store from the
 worker's done event), the non-streaming path, per-sequence grammar, batch
-occupancy on `/api/ps` + `olmlx_batch_*` Prometheus metrics, and the two
+occupancy on `/api/ps` + `applerum_batch_*` Prometheus metrics, and the two
 PR #507 refactors (shared `_enter_inference_lock`/`_exit_inference_lock`,
 one `StopScanner`). Phases 3+ remain.
 
@@ -46,7 +46,7 @@ What the installed mlx-lm (0.31.x) already provides — all line refs into
   tick (1762) decodes the running batch, then advances pending prefills by
   `prefill_step_size` chunks and migrates finished prefills into the generation
   batch. Everything runs under `mx.stream(generation_stream)` (1846) — one
-  thread, one stream, consistent with olmlx's #284 discipline.
+  thread, one stream, consistent with applerum's #284 discipline.
 - Per-sequence state is first-class: samplers, `logits_processors` lists, KV
   caches, `max_tokens`, and Aho-Corasick `SequenceStateMachine` stop matchers
   (943) are all per-uid.
@@ -56,7 +56,7 @@ What the installed mlx-lm (0.31.x) already provides — all line refs into
   the hooks the prompt-cache store needs. `prompt_cache_nbytes` (1843) gives
   live KV memory for admission control.
 - Responses are **token-level** (`GenerationBatch.Response`: uid, token,
-  logprobs, finish_reason — 1238): olmlx must detokenize per sequence.
+  logprobs, finish_reason — 1238): applerum must detokenize per sequence.
   `TokenizerWrapper.detokenizer` returns a fresh streaming-detokenizer instance
   per access (tokenizer_utils.py:447–451), so per-sequence detokenizers are
   cheap.
@@ -68,7 +68,7 @@ Hard constraints discovered:
 - **Cache-type restriction** (`_make_cache`, 838–867): only `KVCache` →
   `BatchKVCache`, `ArraysCache` (native left_padding), `RotatingKVCache` with
   `keep == 0`, and `CacheList` are batch-convertible. Anything else raises.
-  Consequences: olmlx's TurboQuant/Spectral/Shard KV-quant caches **cannot
+  Consequences: applerum's TurboQuant/Spectral/Shard KV-quant caches **cannot
   batch** in v1; `RotatingKVCache` with keep tokens (sink-style SWA configs)
   cannot either.
 - **`mx.fast.rope` bug** (mlx 0.31.x, pinned `<0.31.2`): corrupts batch rows
@@ -80,12 +80,12 @@ Hard constraints discovered:
   `mx.random` state. Per-request seeds are not reproducible under concurrent
   batching.
 
-olmlx-side seams that stay unchanged:
+applerum-side seams that stay unchanged:
 
 - `generate_chat`'s per-request async-generator contract (`{"text", "done",
   "stats"}` chunks). Routers, `thinking_split`, `streaming_common`, tool
   parsing all consume text deltas downstream and need no changes.
-- Stop-sequence matching is already olmlx-side text matching in the consumer
+- Stop-sequence matching is already applerum-side text matching in the consumer
   loop (inference.py:2850–2878) — it moves into the per-request consumer
   unchanged. EOS goes through `BatchGenerator`'s `stop_tokens` state machine.
 - Sampler/processors are already built per request by `_convert_options`
@@ -155,7 +155,7 @@ Key decisions:
   ```
 
 - **Per-request consumer** (in `_stream_completion_batched`): owns a fresh
-  `tokenizer.detokenizer`, feeds tokens through it, applies olmlx stop-sequence
+  `tokenizer.detokenizer`, feeds tokens through it, applies applerum stop-sequence
   text matching, gpt-oss channel filter (moot in v1 — see eligibility),
   `inference_timeout`, and emits today's chunk dicts. On `GeneratorExit` /
   timeout it calls `scheduler.cancel(uid)`; the scheduler removes the sequence
@@ -256,11 +256,11 @@ plain `KVCache`) do.
 
 ## 7. Config
 
-New settings (pydantic, `OLMLX_` prefix), per-model overridable at top level of
+New settings (pydantic, `APPLERUM_` prefix), per-model overridable at top level of
 `models.json` (consistent with flash/speculative):
 
 ```
-batching: bool = False                  # OLMLX_BATCHING
+batching: bool = False                  # APPLERUM_BATCHING
 batch_completion_size: int = 8          # BatchGenerator completion_batch_size
 batch_prefill_size: int = 4             # prefill_batch_size
 batch_prefill_step: int = 2048          # prefill_step_size (matches _PREFILL_CHUNK)
@@ -271,8 +271,8 @@ fairness guard has the inbox paused).
 
 ## 8. Observability
 
-- Metrics: `olmlx_batch_active_sequences` gauge, `olmlx_batch_inserts_total`,
-  `olmlx_batch_aggregate_tokens_total`; batch occupancy on `/api/ps`.
+- Metrics: `applerum_batch_active_sequences` gauge, `applerum_batch_inserts_total`,
+  `applerum_batch_aggregate_tokens_total`; batch occupancy on `/api/ps`.
 - Tracing: per-request `inference` span stays (consumer side); scheduler emits
   a low-cardinality `batch.step` span only under sampling (same stance as
   per-step speculative spans).
@@ -311,7 +311,7 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
 - **Phase 1 — core** (the bulk): `BatchScheduler` + async bridge +
   `_stream_completion_batched`; streaming chat only; no prompt-cache reuse
   (fresh prefill per request), no grammar; dense-`KVCache` models only;
-  `OLMLX_BATCHING=true` opt-in. Even `completion_batch_size=8` with fresh
+  `APPLERUM_BATCHING=true` opt-in. Even `completion_batch_size=8` with fresh
   prefills delivers the two headline wins (aggregate throughput + prefill
   interleaving).
 - **Phase 2 — integration** (done): prompt-cache store move/extract round
@@ -326,18 +326,18 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
   `GenerationBatch._step` calls per-sequence processors with `[1, vocab]`
   rows + per-sequence `TokenBuffer` history, prompt included on first call
   — exactly the `GrammarLogitsProcessor` contract; live JSON-mode batch
-  test); `/api/ps` `batch_metrics` + `olmlx_batch_*` metrics. Also from the
+  test); `/api/ps` `batch_metrics` + `applerum_batch_*` metrics. Also from the
   PR #507 review: shared `_enter_inference_lock`/`_exit_inference_lock`
   helpers (used by `_inference_locked`, `_stream_completion`, and the batch
   scheduler's `acquire_gpu`/`release_gpu`), and one `StopScanner`
   (`engine/stop_sequences.py`) replacing the three inline copies.
 - **Phase 3 — hardening** (done): consumer backpressure (done —
-  `OLMLX_BATCH_CONSUMER_LAG_LIMIT`, drop-the-laggard, see §11) and user
+  `APPLERUM_BATCH_CONSUMER_LAG_LIMIT`, drop-the-laggard, see §11) and user
   docs (done — USER_MANUAL "Continuous Batching"). Per-request KV admission
-  vs `OLMLX_MEMORY_LIMIT_FRACTION` landed in Phase 2 (`_batched_kv_preflight`);
-  aggregate (cross-sequence) admission **done** (`OLMLX_BATCH_KV_ADMISSION`,
+  vs `APPLERUM_MEMORY_LIMIT_FRACTION` landed in Phase 2 (`_batched_kv_preflight`);
+  aggregate (cross-sequence) admission **done** (`APPLERUM_BATCH_KV_ADMISSION`,
   default on — see §11). Per-model config **done**: a `batching: bool` at
-  the top of a `models.json` entry overrides the global `OLMLX_BATCHING`
+  the top of a `models.json` entry overrides the global `APPLERUM_BATCHING`
   opt-in for that model ("default-on per-model" — enable batching for one
   known-good dense model without flipping the global, or opt a model out;
   mechanical eligibility still applies on top), and `batch_completion_size`
@@ -345,14 +345,14 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
   overridable (resolved in `_get_batch_scheduler`, `ModelConfig` →
   `LoadedModel` → `_batch_eligible` mirroring the `prompt_cache`/
   `enable_thinking` override plumbing). Fairness-guard tuning **done**:
-  `OLMLX_BATCH_FAIRNESS_QUANTUM` (seconds, default `0.0` = today's
+  `APPLERUM_BATCH_FAIRNESS_QUANTUM` (seconds, default `0.0` = today's
   immediate yield; per-model overridable) gives the batch a minimum
   admission-open service window per busy period before it latches the
   exclusive-pending pause — a throughput floor under interleaved mixed
   traffic, bounding the *extra* wait imposed on the exclusive waiter to one
   quantum (`held` only grows, so the latch always fires within a quantum —
   exclusive is never starved). Observability: a `batch_fairness_pauses`
-  counter (`/api/ps` + `olmlx_batch_fairness_pauses_total`) plus an info log
+  counter (`/api/ps` + `applerum_batch_fairness_pauses_total`) plus an info log
   on each yield, so the formerly-misleading `_queue_depth` "queued"
   semantics (a depth of 1 behind a batch means "waiting for K sequences to
   drain") are now visible from the batch side. The deep "starvation in
@@ -377,7 +377,7 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
   resets `offset = keys.shape[2]` — a clean B=1 prefix. The live round-trip
   test stores from a mixed-length batch (real left-padding) and reuses at
   exact greedy parity with the exclusive path.
-- **Hybrid models**: mlx-lm batches `ArraysCache` mechanically, but olmlx has
+- **Hybrid models**: mlx-lm batches `ArraysCache` mechanically, but applerum has
   a documented history of GDN/Metal-stream corruption (#284/#396). Keep out of
   v1; admit only with dedicated long-prompt parity tests.
 - **Detokenizer fidelity**: streaming detokenizers differ subtly from
@@ -385,7 +385,7 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
   parity test #4 covers it.
 - **Starvation in reverse** (partially mitigated, Phase 3): the fairness
   guard means heavy exclusive traffic (e.g. KV-quant model in rotation) can
-  keep collapsing the batch. `OLMLX_BATCH_FAIRNESS_QUANTUM` (Phase 3) softens
+  keep collapsing the batch. `APPLERUM_BATCH_FAIRNESS_QUANTUM` (Phase 3) softens
   this — a non-zero quantum guarantees each busy period a minimum admission
   window, so under interleaved traffic the batch holds a duty cycle instead
   of collapsing to one sequence, at the cost of bounded extra exclusive
@@ -395,7 +395,7 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
 - **Consumer backpressure** (PR #507 review; **resolved, Phase 3**): the
   per-sequence event bridge is still an unbounded `asyncio.Queue`, but the
   worker now drops a sequence whose unconsumed backlog exceeds
-  `OLMLX_BATCH_CONSUMER_LAG_LIMIT` (default 2048; `0` disables). Lag is
+  `APPLERUM_BATCH_CONSUMER_LAG_LIMIT` (default 2048; `0` disables). Lag is
   `BatchSequence._emitted` (worker writer) minus `_consumed` (consumer
   writer, bumped via `note_consumed()` after every `out.get()`) — each is
   single-writer so plain-int reads are torn-free under the GIL, the same
@@ -409,10 +409,10 @@ Live (`tests/live/test_batching_real.py`, `real_model`):
   without stalling its co-tenants, so the v1 policy is drop-the-laggard.
 - **Aggregate KV admission** (Phase 3, **resolved**): per-request
   `_batched_kv_preflight` rejects a single request whose own KV would blow
-  `OLMLX_MEMORY_LIMIT_FRACTION`, but N consumers each pass it concurrently
+  `APPLERUM_MEMORY_LIMIT_FRACTION`, but N consumers each pass it concurrently
   against the *same* pre-admission Metal reading and can collectively
   oversubscribe (none sees the others' not-yet-allocated KV). The worker
-  closes the gap in `_admit` (`OLMLX_BATCH_KV_ADMISSION`, default on): it
+  closes the gap in `_admit` (`APPLERUM_BATCH_KV_ADMISSION`, default on): it
   measures headroom once per tick (`limit − get_metal_memory()`, which nets
   out resident sequences' KV) and accumulates a `promised` total for
   sequences admitted earlier in the *same* tick whose prefill hasn't run yet

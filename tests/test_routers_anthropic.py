@@ -1,4 +1,4 @@
-"""Tests for olmlx.routers.anthropic."""
+"""Tests for applerum.routers.anthropic."""
 
 import asyncio
 import json
@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from olmlx.routers.anthropic import (
+from applerum.routers.anthropic import (
     _anthropic_stop_reason,
     _build_options,
     _convert_messages,
@@ -17,7 +17,7 @@ from olmlx.routers.anthropic import (
     _strip_billing_headers,
 )
 
-from olmlx.schemas.anthropic import (
+from applerum.schemas.anthropic import (
     AnthropicContentBlock,
     AnthropicMessage,
     AnthropicMessagesRequest,
@@ -25,9 +25,9 @@ from olmlx.schemas.anthropic import (
     AnthropicTool,
     AnthropicToolInputSchema,
 )
-from olmlx.utils.timing import TimingStats
+from applerum.utils.timing import TimingStats
 
-MAP_PATCH = "olmlx.routers.anthropic._anthropic_model_map"
+MAP_PATCH = "applerum.routers.anthropic._anthropic_model_map"
 
 
 def _content_block_start_types(sse_text: str) -> list[str]:
@@ -176,7 +176,7 @@ class TestStripBillingHeaders:
             ),
             AnthropicContentBlock(type="text", text="Real content."),
         ]
-        with caplog.at_level(logging.INFO, logger="olmlx.routers.anthropic"):
+        with caplog.at_level(logging.INFO, logger="applerum.routers.anthropic"):
             _strip_billing_headers(system)
         assert any("billing" in r.message.lower() for r in caplog.records)
 
@@ -479,7 +479,7 @@ class TestAnthropicEndpoint:
         mock_result = {"text": "Hello from MLX!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -507,7 +507,7 @@ class TestAnthropicEndpoint:
         # stop_reason "stop_sequence", not "end_turn" (#627).
         stats = TimingStats(prompt_eval_count=5, eval_count=3)
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = {
                 "text": "partial",
@@ -533,7 +533,7 @@ class TestAnthropicEndpoint:
         # string matched); exclude_none must not strip it.
         stats = TimingStats(prompt_eval_count=5, eval_count=3)
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = {"text": "hi", "done": True, "stats": stats}
             resp = await app_client.post(
@@ -555,7 +555,7 @@ class TestAnthropicEndpoint:
         # #711: the response must name the matched sequence in `stop_sequence`.
         stats = TimingStats(prompt_eval_count=5, eval_count=3)
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = {
                 "text": "partial",
@@ -589,7 +589,7 @@ class TestAnthropicEndpoint:
         # forward is faked) through the real router.
         import contextlib
 
-        from olmlx.engine import inference as _inf_mod
+        from applerum.engine import inference as _inf_mod
 
         @contextlib.asynccontextmanager
         async def fake_locked(*a, **k):
@@ -626,7 +626,7 @@ class TestAnthropicEndpoint:
             )
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", side_effect=fake_generate_chat
+            "applerum.routers.anthropic.generate_chat", side_effect=fake_generate_chat
         ):
             resp = await app_client.post(
                 "/v1/messages",
@@ -659,7 +659,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -688,7 +688,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -783,8 +783,8 @@ class TestAnthropicEndpoint:
             "server": ("test", 80),
         }
         with (
-            patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream),
-            patch("olmlx.routers.anthropic.KEEPALIVE_PING_INTERVAL", 0.05),
+            patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream),
+            patch("applerum.routers.anthropic.KEEPALIVE_PING_INTERVAL", 0.05),
         ):
             await asyncio.wait_for(app(scope, receive, send), timeout=10)
         assert gate.is_set(), f"no keepalive reached the client: {seen}"
@@ -808,7 +808,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -841,12 +841,12 @@ class TestAnthropicEndpoint:
         stats = TimingStats(prompt_eval_count=1, eval_count=1)
         with (
             patch(
-                "olmlx.routers.anthropic.panel_generate_chat", new_callable=AsyncMock
+                "applerum.routers.anthropic.panel_generate_chat", new_callable=AsyncMock
             ) as mock_panel,
             patch(
-                "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+                "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
             ) as mock_gen,
-            patch("olmlx.engine.registry.ModelRegistry.is_panel", return_value=True),
+            patch("applerum.engine.registry.ModelRegistry.is_panel", return_value=True),
         ):
             mock_panel.return_value = {
                 "text": "panel answer",
@@ -930,7 +930,7 @@ class TestAnthropicEndpoint:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -959,7 +959,7 @@ class TestAnthropicEndpoint:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1003,7 +1003,7 @@ class TestAnthropicEndpoint:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1032,7 +1032,7 @@ class TestAnthropicEndpoint:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1067,7 +1067,7 @@ class TestAnthropicEndpoint:
         mock_result = {"text": "", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1100,7 +1100,7 @@ class TestAnthropicEndpoint:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1127,7 +1127,7 @@ class TestAnthropicEndpoint:
         mock_result = {"text": "ok", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1159,7 +1159,7 @@ class TestAnthropicEndpoint:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -1186,7 +1186,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1225,7 +1225,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1253,7 +1253,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1283,7 +1283,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1327,7 +1327,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1366,7 +1366,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1408,7 +1408,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1440,7 +1440,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1468,7 +1468,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1496,7 +1496,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1526,7 +1526,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1558,7 +1558,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1620,7 +1620,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1688,7 +1688,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1747,7 +1747,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1792,7 +1792,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1834,7 +1834,7 @@ class TestAnthropicEndpoint:
         buffer crosses `INIT_ORPHAN_DETECT_LIMIT`, the state machine must
         give up and emit the buffered content as text_delta rather than
         silently dropping it."""
-        from olmlx.engine.inference import INIT_ORPHAN_DETECT_LIMIT
+        from applerum.engine.inference import INIT_ORPHAN_DETECT_LIMIT
 
         long_text = "x" * (INIT_ORPHAN_DETECT_LIMIT + 50)
 
@@ -1848,7 +1848,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1902,7 +1902,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1953,7 +1953,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -1998,7 +1998,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2032,7 +2032,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2082,7 +2082,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2118,7 +2118,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2159,7 +2159,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2181,7 +2181,7 @@ class TestAnthropicEndpoint:
         mock_result = {"text": "I am helpful", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2212,7 +2212,7 @@ class TestAnthropicEndpoint:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2497,9 +2497,9 @@ class TestPingBeforeCacheInfo:
                 yield item
 
         with (
-            patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream),
+            patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream),
             patch(
-                "olmlx.routers.anthropic.with_keepalive_pings",
+                "applerum.routers.anthropic.with_keepalive_pings",
                 side_effect=pings_then_passthrough,
             ),
         ):
@@ -2549,7 +2549,7 @@ class TestPingBeforeCacheInfo:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -2610,9 +2610,9 @@ class TestResolveAnthropicModel:
 
     def test_equal_length_keys_sorted_alphabetically(self):
         """Equal-length keys use alphabetical order for deterministic tie-breaking."""
-        from olmlx.routers.anthropic import _build_anthropic_model_map
+        from applerum.routers.anthropic import _build_anthropic_model_map
 
-        with patch("olmlx.routers.anthropic.settings") as mock_settings:
+        with patch("applerum.routers.anthropic.settings") as mock_settings:
             mock_settings.anthropic_models = {
                 "llama": "llama-model",
                 "haiku": "haiku-model",
@@ -2623,17 +2623,17 @@ class TestResolveAnthropicModel:
 
     def test_empty_value_skipped(self):
         """_build_anthropic_model_map filters out empty values at build time."""
-        from olmlx.routers.anthropic import _build_anthropic_model_map
+        from applerum.routers.anthropic import _build_anthropic_model_map
 
-        with patch("olmlx.routers.anthropic.settings") as mock_settings:
+        with patch("applerum.routers.anthropic.settings") as mock_settings:
             mock_settings.anthropic_models = {"sonnet": ""}
             assert _build_anthropic_model_map() == []
 
     def test_empty_key_skipped(self):
         """_build_anthropic_model_map filters out empty keys at build time."""
-        from olmlx.routers.anthropic import _build_anthropic_model_map
+        from applerum.routers.anthropic import _build_anthropic_model_map
 
-        with patch("olmlx.routers.anthropic.settings") as mock_settings:
+        with patch("applerum.routers.anthropic.settings") as mock_settings:
             mock_settings.anthropic_models = {"": "rogue-model"}
             assert _build_anthropic_model_map() == []
 
@@ -2650,9 +2650,9 @@ class TestResolveAnthropicModel:
 
     def test_whitespace_value_skipped(self):
         """Whitespace-only values should be filtered out at build time."""
-        from olmlx.routers.anthropic import _build_anthropic_model_map
+        from applerum.routers.anthropic import _build_anthropic_model_map
 
-        with patch("olmlx.routers.anthropic.settings") as mock_settings:
+        with patch("applerum.routers.anthropic.settings") as mock_settings:
             mock_settings.anthropic_models = {"sonnet": "   "}
             assert _build_anthropic_model_map() == []
 
@@ -2669,7 +2669,7 @@ class TestAnthropicModelResolution:
         with (
             patch(MAP_PATCH, [("sonnet", "qwen3-8b:latest")]),
             patch(
-                "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+                "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
             ) as mock_gen,
         ):
             mock_gen.return_value = mock_result
@@ -2701,7 +2701,7 @@ class TestAnthropicModelResolution:
         with (
             patch(MAP_PATCH, [("haiku", "qwen3:latest")]),
             patch(
-                "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+                "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
             ) as mock_gen,
         ):
             mock_gen.return_value = fake_stream()
@@ -2734,7 +2734,7 @@ class TestAnthropicModelResolution:
         manager = app_client._transport.app.state.model_manager  # type: ignore[union-attr]
         with (
             patch(MAP_PATCH, [("sonnet", "qwen3-8b:latest")]),
-            patch("olmlx.routers.anthropic.count_chat_tokens", return_value=42),
+            patch("applerum.routers.anthropic.count_chat_tokens", return_value=42),
             patch.object(
                 manager, "ensure_loaded", new_callable=AsyncMock
             ) as mock_ensure,
@@ -2762,7 +2762,7 @@ class TestXCacheIDHeader:
         mock_result = {"text": "response", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2785,7 +2785,7 @@ class TestXCacheIDHeader:
         mock_result = {"text": "response", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2882,7 +2882,7 @@ class TestThinkingParamRouter:
         mock_result = {"text": "Hello!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2904,7 +2904,7 @@ class TestThinkingParamRouter:
         mock_result = {"text": "Hello!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2926,7 +2926,7 @@ class TestThinkingParamRouter:
         mock_result = {"text": "Hello!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2948,7 +2948,7 @@ class TestThinkingParamRouter:
         mock_result = {"text": "Hello!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2971,7 +2971,7 @@ class TestThinkingParamRouter:
         mock_result = {"text": "Hello!", "done": True, "stats": stats}
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -2998,7 +2998,7 @@ class TestThinkingParamRouter:
         }
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(
@@ -3036,7 +3036,7 @@ class TestThinkingParamRouter:
             return gen()
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat", side_effect=mock_stream
+            "applerum.routers.anthropic.generate_chat", side_effect=mock_stream
         ) as mock_gen:
             resp = await app_client.post(
                 "/v1/messages",
@@ -3058,7 +3058,7 @@ class TestThinkingParamRouter:
         mock_loaded_model.tokenizer.apply_chat_template.return_value = [1, 2, 3]
 
         with patch(
-            "olmlx.routers.anthropic.count_chat_tokens", return_value=3
+            "applerum.routers.anthropic.count_chat_tokens", return_value=3
         ) as mock_count:
             resp = await app_client.post(
                 "/v1/messages/count_tokens",
@@ -3093,7 +3093,7 @@ class TestStreamSseEarlyMessageStart:
 
             return gen()
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -3129,8 +3129,8 @@ class TestStreamSseEarlyMessageStart:
             return gen()
 
         with (
-            patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream),
-            patch("olmlx.routers.anthropic.KEEPALIVE_PING_INTERVAL", 0.1),
+            patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream),
+            patch("applerum.routers.anthropic.KEEPALIVE_PING_INTERVAL", 0.1),
         ):
             resp = await app_client.post(
                 "/v1/messages",
@@ -3192,7 +3192,7 @@ class TestStreamCloseOnce:
             tracker = _CloseCountingStream(gen())
             return tracker
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -3233,7 +3233,7 @@ class TestStreamCloseOnce:
             tracker = _CloseCountingStream(gen())
             return tracker
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -3275,7 +3275,7 @@ class TestStreamCloseOnce:
             tracker = _CloseCountingStream(gen())
             return tracker
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -3307,7 +3307,7 @@ class TestStreamCloseOnce:
             tracker = _CloseCountingStream(gen())
             return tracker
 
-        with patch("olmlx.routers.anthropic.generate_chat", side_effect=mock_stream):
+        with patch("applerum.routers.anthropic.generate_chat", side_effect=mock_stream):
             resp = await app_client.post(
                 "/v1/messages",
                 json={
@@ -3337,7 +3337,7 @@ class TestAnthropicStreamingCleanup:
         )
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat",
+            "applerum.routers.anthropic.generate_chat",
             return_value=error_stream,
         ):
             resp = await app_client.post(
@@ -3368,7 +3368,7 @@ class TestAnthropicStreamingCleanup:
         )
 
         with patch(
-            "olmlx.routers.anthropic.generate_chat",
+            "applerum.routers.anthropic.generate_chat",
             return_value=error_stream,
         ):
             resp = await app_client.post(
@@ -3390,7 +3390,7 @@ class TestResolveToolNames:
     """Test _resolve_tool_names mapping parsed names to declared tool names."""
 
     def test_exact_match_unchanged(self):
-        from olmlx.engine.tool_parser import resolve_tool_names
+        from applerum.engine.tool_parser import resolve_tool_names
 
         tools = [{"function": {"name": "Bash"}}]
         uses = [{"name": "Bash", "id": "1", "input": {}}]
@@ -3398,7 +3398,7 @@ class TestResolveToolNames:
         assert uses[0]["name"] == "Bash"
 
     def test_case_insensitive_match(self):
-        from olmlx.engine.tool_parser import resolve_tool_names
+        from applerum.engine.tool_parser import resolve_tool_names
 
         tools = [{"function": {"name": "Bash"}}]
         uses = [{"name": "bash", "id": "1", "input": {}}]
@@ -3407,7 +3407,7 @@ class TestResolveToolNames:
 
     def test_colon_prefix_match(self):
         """Gemma 4 generates 'bash:run_command' for tool 'Bash'."""
-        from olmlx.engine.tool_parser import resolve_tool_names
+        from applerum.engine.tool_parser import resolve_tool_names
 
         tools = [
             {"function": {"name": "Bash"}},
@@ -3418,14 +3418,14 @@ class TestResolveToolNames:
         assert uses[0]["name"] == "Bash"
 
     def test_no_declared_tools(self):
-        from olmlx.engine.tool_parser import resolve_tool_names
+        from applerum.engine.tool_parser import resolve_tool_names
 
         uses = [{"name": "bash", "id": "1", "input": {}}]
         resolve_tool_names(uses, None)
         assert uses[0]["name"] == "bash"
 
     def test_no_match_unchanged(self):
-        from olmlx.engine.tool_parser import resolve_tool_names
+        from applerum.engine.tool_parser import resolve_tool_names
 
         tools = [{"function": {"name": "Read"}}]
         uses = [{"name": "unknown_tool", "id": "1", "input": {}}]
@@ -3433,7 +3433,7 @@ class TestResolveToolNames:
         assert uses[0]["name"] == "unknown_tool"
 
     def test_multiple_tool_uses(self):
-        from olmlx.engine.tool_parser import resolve_tool_names
+        from applerum.engine.tool_parser import resolve_tool_names
 
         tools = [
             {"function": {"name": "Bash"}},
@@ -3457,7 +3457,7 @@ class TestStreamBufferedWithTools:
     @pytest.mark.asyncio
     async def test_many_chunks_accumulated_correctly(self):
         """500+ chunks should be accumulated into correct full_text."""
-        from olmlx.routers.anthropic import _stream_buffered_with_tools
+        from applerum.routers.anthropic import _stream_buffered_with_tools
 
         words = [f"word{i} " for i in range(500)]
 
@@ -3611,8 +3611,8 @@ class TestConvertMessagesImages:
 
 
 def test_convert_messages_collects_audio_block():
-    from olmlx.routers.anthropic import _convert_messages
-    from olmlx.schemas.anthropic import AnthropicMessagesRequest
+    from applerum.routers.anthropic import _convert_messages
+    from applerum.schemas.anthropic import AnthropicMessagesRequest
 
     req = AnthropicMessagesRequest(
         model="m",
@@ -3660,7 +3660,7 @@ class TestToolChoiceHonored:
     async def test_none_suppresses_tool_use(self, app_client):
         mock_result = {"text": self.TOOL_OUTPUT, "done": True, "stats": TimingStats()}
         with patch(
-            "olmlx.routers.anthropic.generate_chat", new_callable=AsyncMock
+            "applerum.routers.anthropic.generate_chat", new_callable=AsyncMock
         ) as mock_gen:
             mock_gen.return_value = mock_result
             resp = await app_client.post(

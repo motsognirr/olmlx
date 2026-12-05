@@ -1,5 +1,5 @@
 {
-  "include": ["olmlx"],
+  "include": ["applerum"],
   "exclude": ["**/__pycache__", "**/.venv", "tests"],
   "stubPath": "typings",
   "pythonVersion": "3.11",

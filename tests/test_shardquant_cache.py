@@ -15,9 +15,9 @@ def _random_orthogonal(dim, seed):
 
 def _make_cache(D=16, H=2, bits=4, rank=None, sink=4, window=8, rope=True):
     """Build a ShardKVCache with synthetic (but valid) calibration tensors."""
-    from olmlx.engine.shardquant import RopeSpec, fit_vq_codebooks, make_v_rotation
-    from olmlx.engine.shardquant_cache import ShardKVCache
-    from olmlx.engine.spectralquant import fit_codebook
+    from applerum.engine.shardquant import RopeSpec, fit_vq_codebooks, make_v_rotation
+    from applerum.engine.shardquant_cache import ShardKVCache
+    from applerum.engine.spectralquant import fit_codebook
 
     rank = rank if rank is not None else D
     basis = mx.array(np.stack([_random_orthogonal(D, 10 + h) for h in range(H)]))
@@ -281,8 +281,8 @@ class TestShardKVCacheStateAndCopy:
 
 class TestMakeShardCache:
     def _calib_entry(self, D=16, H=2, bits=4):
-        from olmlx.engine.shardquant import fit_vq_codebooks, make_v_rotation
-        from olmlx.engine.spectralquant import fit_codebook
+        from applerum.engine.shardquant import fit_vq_codebooks, make_v_rotation
+        from applerum.engine.spectralquant import fit_codebook
 
         rng = np.random.RandomState(0)
         sample = rng.randn(1024, D).astype(np.float32)
@@ -306,11 +306,11 @@ class TestMakeShardCache:
     def test_make_shard_cache_quantizes_attention_layers(self, tmp_path, monkeypatch):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         calibration = {0: self._calib_entry(), 1: self._calib_entry()}
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: (calibration, {"bits": 4, "head_dim": 16, "n_kv_heads": 2}),
         )
 
@@ -327,11 +327,11 @@ class TestMakeShardCache:
     def test_make_shard_cache_preserves_non_attention(self, tmp_path, monkeypatch):
         from mlx_lm.models.cache import ArraysCache, KVCache
 
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         calibration = {0: self._calib_entry(), 1: self._calib_entry()}
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: (calibration, {"bits": 4, "head_dim": 16, "n_kv_heads": 2}),
         )
 
@@ -350,22 +350,22 @@ class TestMakeShardCache:
     def test_none_calibration_dir_raises_with_remedy(self):
         """A store-less manager leaves shard_calibration_dir as None; the
         factory must fail with the prepare command, not Path(None)."""
-        from olmlx.engine.shardquant_cache import make_shard_cache
+        from applerum.engine.shardquant_cache import make_shard_cache
 
         class Model:
             layers = [object()]
 
-        with pytest.raises(ValueError, match="olmlx shard prepare"):
+        with pytest.raises(ValueError, match="applerum shard prepare"):
             make_shard_cache(Model(), None, bits=4)
 
     def test_missing_layer_calibration_falls_back(self, tmp_path, monkeypatch):
         from mlx_lm.models.cache import KVCache
 
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         calibration = {0: self._calib_entry()}  # layer 1 missing
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: (calibration, {"bits": 4, "head_dim": 16, "n_kv_heads": 2}),
         )
 
@@ -391,11 +391,11 @@ class TestVlmCacheLayout:
         from mlx_vlm.models.cache import KVCache as VlmKVCache
         from mlx_vlm.models.cache import RotatingKVCache as VlmRotating
 
-        from olmlx.engine.shardquant_cache import ShardKVCache, make_shard_cache
+        from applerum.engine.shardquant_cache import ShardKVCache, make_shard_cache
 
         entry = TestMakeShardCache._calib_entry(TestMakeShardCache())
         monkeypatch.setattr(
-            "olmlx.engine.shardquant_calibrate.load_shard_calibration",
+            "applerum.engine.shardquant_calibrate.load_shard_calibration",
             lambda d: ({0: entry, 1: entry}, {"bits": 4}),
         )
         sliding = VlmRotating(max_size=8)

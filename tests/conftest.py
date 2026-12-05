@@ -1,4 +1,4 @@
-"""Shared fixtures for olmlx tests."""
+"""Shared fixtures for applerum tests."""
 
 import json
 from unittest.mock import AsyncMock, MagicMock
@@ -10,11 +10,11 @@ import mlx_vlm
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-import olmlx.engine.inference as _inf_mod
-from olmlx.engine.model_manager import LoadedModel, ModelManager
-from olmlx.engine.registry import ModelRegistry
-from olmlx.engine.template_caps import TemplateCaps
-from olmlx.models.store import ModelStore
+import applerum.engine.inference as _inf_mod
+from applerum.engine.model_manager import LoadedModel, ModelManager
+from applerum.engine.registry import ModelRegistry
+from applerum.engine.template_caps import TemplateCaps
+from applerum.models.store import ModelStore
 
 
 @pytest.fixture(autouse=True)
@@ -26,10 +26,10 @@ def block_real_model_loads(request, monkeypatch):
     autouse-mocks MLX, so a forgotten marker either downloads gigabytes
     in CI or silently passes against a mock — the false-positive gap
     that let the VLM image-drop bug through (#429). Guarded seams:
-    ``mlx_lm.load``, ``mlx_vlm.load`` (every olmlx text/VLM load goes
+    ``mlx_lm.load``, ``mlx_vlm.load`` (every applerum text/VLM load goes
     through them; both modules are already imported transitively) and
     ``huggingface_hub.snapshot_download`` (every fresh weight download
-    — olmlx resolves it at call time via function-local imports).
+    — applerum resolves it at call time via function-local imports).
     Cached whisper/TTS weights are *not* covered; importing
     ``mlx_audio`` here would drag in spaCy.
 
@@ -62,7 +62,7 @@ def block_real_model_loads(request, monkeypatch):
                 "coverage under tests/live/), or mock the load."
             )
 
-        _fail._olmlx_real_model_guard = True
+        _fail._applerum_real_model_guard = True
         return _fail
 
     def _offline(entry: str):
@@ -70,12 +70,12 @@ def block_real_model_loads(request, monkeypatch):
 
         def _raise(*_args, **_kwargs):
             raise LocalEntryNotFoundError(
-                f"{entry} blocked by the olmlx real-model guard (no "
+                f"{entry} blocked by the applerum real-model guard (no "
                 "@pytest.mark.real_model on this test); raising the "
                 "offline-mode error so designed fallbacks engage."
             )
 
-        _raise._olmlx_real_model_guard = True
+        _raise._applerum_real_model_guard = True
         return _raise
 
     monkeypatch.setattr(mlx_lm, "load", _blocked("mlx_lm.load"))
@@ -102,7 +102,7 @@ def block_real_model_loads(request, monkeypatch):
 def metal_default_device():
     """Run a test with the GPU as MLX's default device.
 
-    ``OLMLX_TESTS_CPU_DEVICE=1`` (see tests/__init__.py) moves the suite's
+    ``APPLERUM_TESTS_CPU_DEVICE=1`` (see tests/__init__.py) moves the suite's
     default device to the CPU so unit-test compute can't contend with real
     inference on the shared CI Mac. Tests whose subject *is* the Metal
     kernel path (shardquant kernel parity, the rope batched-decode parity
@@ -159,7 +159,7 @@ def tmp_models_config(tmp_path):
 def registry(tmp_models_config, monkeypatch):
     """A ModelRegistry loaded from a temp config."""
     monkeypatch.setattr(
-        "olmlx.engine.registry.settings.models_config", tmp_models_config
+        "applerum.engine.registry.settings.models_config", tmp_models_config
     )
     reg = ModelRegistry()
     reg.load()
@@ -203,14 +203,16 @@ def mock_manager(registry, mock_loaded_model, mock_store):
 @pytest.fixture
 def mock_store(registry, tmp_path, monkeypatch):
     """A ModelStore using a temp directory."""
-    monkeypatch.setattr("olmlx.models.store.settings.models_dir", tmp_path / "models")
+    monkeypatch.setattr(
+        "applerum.models.store.settings.models_dir", tmp_path / "models"
+    )
     return ModelStore(registry)
 
 
 @pytest.fixture
 async def app_client(mock_manager, mock_store, registry):
     """An async test client for the FastAPI app."""
-    from olmlx.app import create_app
+    from applerum.app import create_app
 
     app = create_app()
     app.state.registry = registry

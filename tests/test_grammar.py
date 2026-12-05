@@ -1,4 +1,4 @@
-"""Unit tests for ``olmlx/engine/grammar.py`` (issue #361).
+"""Unit tests for ``applerum/engine/grammar.py`` (issue #361).
 
 Uses the gpt2 tokenizer because it's small (~50k vocab) and almost
 always present in the local HF cache. The actual matcher / mask
@@ -13,7 +13,7 @@ import pytest
 
 import mlx.core as mx
 
-from olmlx.engine.grammar import (
+from applerum.engine.grammar import (
     GrammarSpec,
     _sanitize_xgrammar_error,
     clear_caches,
@@ -298,7 +298,7 @@ class TestCompileCache:
         signal because xgrammar's own ``GrammarCompiler`` can intern
         compiled-grammar objects.
         """
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         spec = GrammarSpec("json_object")
         compile_for_tokenizer(gpt2_tokenizer, gpt2_tokenizer.vocab_size, spec)
@@ -323,7 +323,7 @@ class TestStaleEntryProtection:
         share the lookup id must be ignored (recompiled), not served."""
         import weakref
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         spec = GrammarSpec("json_object")
         other_tokenizer = type("FakeTok", (), {})()  # weakref-able stand-in
@@ -345,7 +345,7 @@ class TestStaleEntryProtection:
         """Same hazard for the per-tokenizer ``GrammarCompiler`` cache."""
         import weakref
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         other_tokenizer = type("FakeTok", (), {})()
         bogus_compiler = object()  # would blow up if actually used
@@ -370,7 +370,7 @@ class TestStaleEntryProtection:
         import gc
         import weakref
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         spec = GrammarSpec("json_object")
         dead_tok = type("FakeTok", (), {})()
@@ -395,7 +395,7 @@ class TestStaleEntryProtection:
         import gc
         import weakref
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         dead_tok = type("FakeTok", (), {})()
         dead_ref = weakref.ref(dead_tok)
@@ -421,7 +421,7 @@ class TestMakeRefWarning:
 
     @pytest.fixture(autouse=True)
     def _reset_warned(self):
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         _grammar._unrefable_warned_classes.clear()
         yield
@@ -430,9 +430,9 @@ class TestMakeRefWarning:
     def test_warns_once_per_class(self, caplog):
         import logging
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.grammar"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.grammar"):
             assert _grammar._make_ref(42) is None
             assert _grammar._make_ref(43) is None  # same class: no second warning
 
@@ -443,9 +443,9 @@ class TestMakeRefWarning:
     def test_distinct_classes_each_warn(self, caplog):
         import logging
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.grammar"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.grammar"):
             assert _grammar._make_ref(42) is None
             assert _grammar._make_ref("not refable") is None
 
@@ -455,10 +455,10 @@ class TestMakeRefWarning:
     def test_no_warning_for_weakrefable(self, caplog):
         import logging
 
-        from olmlx.engine import grammar as _grammar
+        from applerum.engine import grammar as _grammar
 
         tok = type("FakeTok", (), {})()
-        with caplog.at_level(logging.WARNING, logger="olmlx.engine.grammar"):
+        with caplog.at_level(logging.WARNING, logger="applerum.engine.grammar"):
             assert _grammar._make_ref(tok) is not None
 
         assert not [r for r in caplog.records if "not weakref-able" in r.message]

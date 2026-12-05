@@ -1,12 +1,12 @@
-"""Tests for olmlx.engine.edge0.pack: the Edge0 latent pack reader."""
+"""Tests for applerum.engine.edge0.pack: the Edge0 latent pack reader."""
 
 import json
 
 import numpy as np
 import pytest
 
-from olmlx.engine.edge0 import ggml_quants as gq
-from olmlx.engine.edge0.pack import Edge0Pack, Edge0PackError, is_edge0_pack
+from applerum.engine.edge0 import ggml_quants as gq
+from applerum.engine.edge0.pack import Edge0Pack, Edge0PackError, is_edge0_pack
 from tests.edge0_factories import make_pack
 
 
@@ -33,7 +33,7 @@ class TestGeometry:
         assert g.down_offset == 2 * 32 * 110
 
     def test_real_145b_record_size(self):
-        from olmlx.engine.edge0.pack import LatentGeometry
+        from applerum.engine.edge0.pack import LatentGeometry
 
         g = LatentGeometry(48, 512, 8, 2560, 1792, 640, gq.GGML_Q3_K, gq.GGML_IQ4_NL)
         assert g.record_bytes == 1_630_720

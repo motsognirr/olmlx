@@ -6,7 +6,7 @@ import shutil
 import huggingface_hub
 import pytest
 
-from olmlx.engine.edge0 import convert
+from applerum.engine.edge0 import convert
 from tests.edge0_factories import make_full_pack
 
 HF_PATH = "Edge0/Edge0-tiny-q3k"
@@ -46,7 +46,7 @@ class TestEnsureDownloaded:
         convert.convert_pack(local, projection_bits=4)
         stamp = (local / "config.json").stat().st_mtime_ns
         monkeypatch.setattr(
-            "olmlx.engine.edge0.convert.convert_pack",
+            "applerum.engine.edge0.convert.convert_pack",
             lambda *a, **k: pytest.fail("converted again"),
         )
         # The suite's guard fails the test if snapshot_download is reached.
@@ -84,7 +84,7 @@ class TestEnsureDownloaded:
 
         monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_download)
         monkeypatch.setattr(
-            "olmlx.engine.edge0.convert.convert_pack",
+            "applerum.engine.edge0.convert.convert_pack",
             lambda *a, **k: pytest.fail("converted a non-pack"),
         )
         local = mock_store.ensure_downloaded("org/plain-model")
@@ -95,7 +95,7 @@ class TestManagerRouting:
     def test_converted_pack_forces_flash_moe(
         self, mock_manager, mock_store, pack_template
     ):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         local = _place(mock_store, pack_template)
         convert.convert_pack(local)
@@ -125,7 +125,7 @@ class TestManagerRouting:
         mock_manager._require_edge0_bundle("org/plain-model", None)
 
     def test_other_models_follow_the_flag(self, mock_manager, mock_store):
-        from olmlx.engine.registry import ModelConfig
+        from applerum.engine.registry import ModelConfig
 
         local = mock_store.local_path("org/plain-model")
         local.mkdir(parents=True)
@@ -141,23 +141,23 @@ class TestProjectionSetting:
     ):
         local = _place(mock_store, pack_template)
         convert.convert_pack(local, projection_bits=8)
-        monkeypatch.setattr("olmlx.models.store.settings.edge0_projection_bits", 8)
+        monkeypatch.setattr("applerum.models.store.settings.edge0_projection_bits", 8)
         mock_store.ensure_downloaded(HF_PATH)
         assert convert.read_edge0_config(local)["latent"]["projection_bits"] == 8
-        monkeypatch.setattr("olmlx.models.store.settings.edge0_projection_bits", 4)
+        monkeypatch.setattr("applerum.models.store.settings.edge0_projection_bits", 4)
         mock_store.ensure_downloaded(HF_PATH)
         assert convert.read_edge0_config(local)["latent"]["projection_bits"] == 4
 
     def test_default_is_four_bit(self):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
         assert Settings().edge0_projection_bits == 4
 
     def test_setting_is_read_from_the_environment(self, monkeypatch):
-        from olmlx.config import Settings
+        from applerum.config import Settings
 
-        monkeypatch.setenv("OLMLX_EDGE0_PROJECTION_BITS", "8")
+        monkeypatch.setenv("APPLERUM_EDGE0_PROJECTION_BITS", "8")
         assert Settings().edge0_projection_bits == 8
-        monkeypatch.setenv("OLMLX_EDGE0_PROJECTION_BITS", "5")
+        monkeypatch.setenv("APPLERUM_EDGE0_PROJECTION_BITS", "5")
         with pytest.raises(ValueError):
             Settings()

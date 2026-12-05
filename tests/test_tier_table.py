@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from olmlx.bench.tier_table import (
+from applerum.bench.tier_table import (
     ABLATION_ANCHORS,
     CORE_ONLY,
     EXTENDED,

@@ -12,7 +12,7 @@ import mlx.core as mx
 import pytest
 from mlx.utils import tree_flatten
 
-from olmlx.engine.qwen4_mlx_lm_layout import (
+from applerum.engine.qwen4_mlx_lm_layout import (
     _FOLDED_NORMS,
     _reshard,
     convert_to_mlx_vlm_layout,
@@ -223,8 +223,8 @@ class TestHook:
 
 class TestModelTypeRouting:
     def test_qwen4_moe_stays_on_mlx_vlm_and_takes_checkpoints(self):
-        from olmlx.engine.cache_capabilities import _VLM_CHECKPOINT_MODEL_TYPES
-        from olmlx.engine.model_manager import ModelManager
+        from applerum.engine.cache_capabilities import _VLM_CHECKPOINT_MODEL_TYPES
+        from applerum.engine.model_manager import ModelManager
 
         assert "qwen4_moe" in ModelManager._MLX_VLM_NATIVE_HYBRIDS
         assert "qwen4_moe" in _VLM_CHECKPOINT_MODEL_TYPES

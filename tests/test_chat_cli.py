@@ -1,8 +1,8 @@
-"""Tests for chat CLI integration in olmlx.cli."""
+"""Tests for chat CLI integration in applerum.cli."""
 
 from unittest.mock import MagicMock
 
-from olmlx.cli import build_parser, cli_main
+from applerum.cli import build_parser, cli_main
 
 
 class TestChatParser:
@@ -89,8 +89,8 @@ class TestChatThinkingControl:
 
 class TestCliMainChat:
     def test_chat_calls_handler(self, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["olmlx", "chat", "qwen3:8b"])
+        monkeypatch.setattr("sys.argv", ["applerum", "chat", "qwen3:8b"])
         mock_fn = MagicMock()
-        monkeypatch.setattr("olmlx.cli.cmd_chat", mock_fn)
+        monkeypatch.setattr("applerum.cli.cmd_chat", mock_fn)
         cli_main()
         mock_fn.assert_called_once()

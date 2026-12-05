@@ -40,7 +40,7 @@ class _SelfSpecTarget(nn.Module):
 
 
 def _make_decoder():
-    from olmlx.engine.self_speculative import SelfSpeculativeDecoder
+    from applerum.engine.self_speculative import SelfSpeculativeDecoder
 
     return SelfSpeculativeDecoder(
         target_model=_SelfSpecTarget(),
@@ -74,7 +74,7 @@ class TestSelfSpeculativePrefillCancelConformance:
         disconnected request releases the GPU instead of running prefill out."""
         import pytest
 
-        from olmlx.engine.speculative import PrefillCancelled
+        from applerum.engine.speculative import PrefillCancelled
 
         decoder = _make_decoder()
         prompt = mx.zeros((1, 8), dtype=mx.int32)
@@ -90,7 +90,7 @@ class TestSelfSpeculativePrefillCancelConformance:
         through ``SelfSpeculativeDecoder.prefill``, not just the helper."""
         import pytest
 
-        from olmlx.engine.speculative import PrefillCancelled
+        from applerum.engine.speculative import PrefillCancelled
 
         decoder = _make_decoder()
         prompt = mx.zeros((1, 8), dtype=mx.int32)
